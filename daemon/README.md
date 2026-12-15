@@ -21,8 +21,7 @@ The phone must be unlocked and on Wi-Fi, with the developer disk image mounted a
 
 ## Running the service by hand
 
-Normally `airswipe` (see `../cli`) starts it. Until onboarding exists, put the phone's files in the data folder (`AIRSWIPE_DATA`, or on a Mac
-`~/Library/Application Support/airswipe`): `devices/<udid>.json` and `pairing/<udid>.json`.
+Normally `airswipe` (see `../cli`) starts it, and `airswipe device onboard` adds phones.
 
 ```sh
 go build ./cmd/airswiped && ./airswiped &

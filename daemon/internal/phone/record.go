@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+
+	"github.com/nicorobinreal/airswipe/daemon/internal/files"
 )
 
 // Record is a pairing record. It gives developer access to the phone: never log it.
@@ -39,4 +41,13 @@ func LoadRecord(path string) (Record, error) {
 		return Record{}, errors.New("pairing record is incomplete")
 	}
 	return r, nil
+}
+
+// SaveRecord writes a pairing record that only this user can read.
+func SaveRecord(path string, r Record) error {
+	raw, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	return files.Write(path, raw)
 }

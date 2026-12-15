@@ -16,8 +16,8 @@ func TestFind(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	add("00001111-A.json", `{"udid":"00001111-A","alias":"main","ip":"100.1.1.1","wda_bundle_id":"w"}`)
-	add("00001111-B.json", `{"udid":"00001111-B","ip":"100.1.1.2","wda_bundle_id":"w"}`)
+	add("00001111-A.json", `{"udid":"00001111-A","alias":"main","ip":"100.1.1.1"}`)
+	add("00001111-B.json", `{"udid":"00001111-B","ip":"100.1.1.2"}`)
 	r := Registry{dir}
 	for name, want := range map[string]string{"main": "00001111-A", "00001111-B": "00001111-B", "00001111": "", "nope": "", "": ""} {
 		d, err := r.Find(name)
@@ -28,8 +28,31 @@ func TestFind(t *testing.T) {
 	if d, _ := r.Find("main"); d.Port != 49152 {
 		t.Errorf("port %d", d.Port)
 	}
-	add("evil.json", `{"udid":"../../evil","ip":"100.1.1.3","wda_bundle_id":"w"}`)
+	add("evil.json", `{"udid":"../../evil","ip":"100.1.1.3"}`)
 	if _, err := r.List(); err == nil {
 		t.Error("accepted a path as UDID")
+	}
+}
+
+func TestSaveAndRemove(t *testing.T) {
+	r := Registry{t.TempDir()}
+	d := Device{UDID: "00001111-A", Alias: "main", IP: "100.1.1.1", Port: PairingPort}
+	if err := r.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.Find("main"); err != nil || got != d {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	for _, bad := range []Device{{UDID: "00002222-B", Alias: "main"}, {UDID: "00002222-B", Alias: "my phone"}, {UDID: "../../evil"}} {
+		bad.IP = "100.1.1.2"
+		if err := r.Save(bad); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+	if err := r.Remove(d); err != nil {
+		t.Fatal(err)
+	}
+	if all, err := r.List(); err != nil || len(all) != 0 {
+		t.Fatalf("got %v, %v", all, err)
 	}
 }

@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/airswipe/daemon/internal/files"
+	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
 )
 
 // Device is devices/<udid>.json.
@@ -20,12 +22,18 @@ type Device struct {
 	TailscaleID string `json:"tailscale_id,omitempty"` // stable; the IP can change
 	IP          string `json:"ip"`                     // last known Tailscale IP
 	Port        int    `json:"port"`                   // pairing port
-	WDABundleID string `json:"wda_bundle_id"`
+	WDABundleID string `json:"-"`                      // from the signed WDA; "" if there is none
 }
+
+// PairingPort is where iPhones listen for paired computers.
+const PairingPort = 49152
 
 type Registry struct{ Dir string }
 
-var udidPattern = regexp.MustCompile(`^[0-9A-Za-z-]{8,64}$`)
+var (
+	udidPattern  = regexp.MustCompile(`^[0-9A-Za-z-]{8,64}$`)
+	aliasPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z_-]{0,39}$`)
+)
 
 func (r Registry) PairingPath(d Device) string {
 	return filepath.Join(r.Dir, "pairing", d.UDID+".json")
@@ -45,26 +53,67 @@ func (r Registry) List() ([]Device, error) {
 	if err != nil {
 		return nil, err
 	}
+	bundleID := ""
+	if app, err := phone.ReadSignedApp(r.WDAPath()); err == nil {
+		bundleID = app.BundleID
+	}
 	devices := []Device{}
 	for _, f := range files {
 		raw, err := os.ReadFile(f)
 		if err != nil {
 			return nil, err
 		}
-		d := Device{Port: 49152}
+		d := Device{Port: PairingPort, WDABundleID: bundleID}
 		if err := json.Unmarshal(raw, &d); err != nil {
 			return nil, fmt.Errorf("%s: %w", f, err)
 		}
 		if !udidPattern.MatchString(d.UDID) || d.UDID+".json" != filepath.Base(f) {
 			return nil, fmt.Errorf("%s: the udid is invalid or doesn't match the file name", f)
 		}
-		if d.IP == "" || d.WDABundleID == "" {
-			return nil, errors.New(f + ": ip and wda_bundle_id are required")
+		if d.IP == "" {
+			return nil, errors.New(f + ": ip is required")
 		}
 		devices = append(devices, d)
 	}
 	return devices, nil
 }
+
+// Save adds or replaces a phone.
+func (r Registry) Save(d Device) error {
+	all, err := r.List()
+	if err != nil {
+		return err
+	}
+	if !udidPattern.MatchString(d.UDID) {
+		return fault.New(fault.Usage, "that is not a UDID", "")
+	}
+	if d.Alias != "" && !aliasPattern.MatchString(d.Alias) {
+		return fault.New(fault.Usage, fmt.Sprintf("%q can't be a name", d.Alias), "use letters, digits, - and _")
+	}
+	for _, other := range all {
+		if d.Alias != "" && other.Alias == d.Alias && other.UDID != d.UDID {
+			return fault.New(fault.Usage, fmt.Sprintf("another phone is already called %q", d.Alias), "choose another name")
+		}
+	}
+	raw, err := json.MarshalIndent(d, "", "  ")
+	if err != nil {
+		return err
+	}
+	return files.Write(filepath.Join(r.Dir, "devices", d.UDID+".json"), append(raw, '\n'))
+}
+
+// Remove deletes a phone and its pairing record from this computer.
+func (r Registry) Remove(d Device) error {
+	for _, f := range []string{r.PairingPath(d), filepath.Join(r.Dir, "devices", d.UDID+".json")} {
+		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+// ValidUDID reports whether s looks like a UDID, and so is safe in a file name.
+func ValidUDID(s string) bool { return udidPattern.MatchString(s) }
 
 // Find returns the phone with this alias, UDID or unique start of a UDID.
 func (r Registry) Find(name string) (Device, error) {

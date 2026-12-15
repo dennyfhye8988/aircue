@@ -16,8 +16,12 @@ export function socketPath(): string {
   return `/tmp/airswipe-${process.getuid!()}/d.sock`;
 }
 
-export const logPath = () =>
-  process.env.AIRSWIPE_LOG || join(homedir(), ".cache", "airswipe", "daemon.log");
+export const dataDir = () =>
+  process.env.AIRSWIPE_DATA ||
+  (process.platform === "darwin" ? join(homedir(), "Library", "Application Support", "airswipe") : join(homedir(), ".local", "share", "airswipe"));
+
+export const cacheDir = () => process.env.AIRSWIPE_CACHE || join(homedir(), ".cache", "airswipe");
+export const logPath = () => join(cacheDir(), "daemon.log");
 
 /** The service is next to this program, or in dist/ when running from source. */
 export function daemonPath(): string {

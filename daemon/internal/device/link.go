@@ -3,7 +3,6 @@ package device
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"slices"
 	"strings"
@@ -130,24 +129,21 @@ func (l *phoneLink) PrepareImage(ctx context.Context) (string, bool, error) {
 }
 
 func (l *phoneLink) PrepareWDA(ctx context.Context) (string, bool, error) {
-	installed, err := l.InstalledBuild(ctx, l.dev.WDABundleID)
-	if err != nil {
-		return "", false, err
-	}
 	file := l.reg.WDAPath()
 	app, err := phone.ReadSignedApp(file)
 	if err != nil {
-		if installed != "" {
-			return "no signed file here; using the installed build " + installed, true, nil
-		}
-		return "", false, fault.Wrap(fault.WDANotSigned, err, "WDA isn't installed and there is no usable signed file", renewFix)
+		return "", false, fault.Wrap(fault.WDANotSigned, err, "there is no usable signed WDA here", renewFix)
+	}
+	installed, err := l.InstalledBuild(ctx, app.BundleID)
+	if err != nil {
+		return "", false, err
 	}
 	if installed == app.Build {
 		return "build " + installed, true, nil
 	}
 	switch {
-	case app.BundleID != l.dev.WDABundleID:
-		return "", false, fault.New(fault.WDANotSigned, fmt.Sprintf("the signed WDA has bundle ID %s, not %s", app.BundleID, l.dev.WDABundleID), renewFix)
+	case app.BundleID != l.dev.WDABundleID: // signed again since this phone was looked up
+		return "", false, fault.New(fault.WDANotSigned, "the signed WDA just changed", "try again")
 	case time.Now().After(app.Expires):
 		return "", false, fault.New(fault.SignatureExpired, "the signed WDA expired on "+app.Expires.Format(time.DateOnly), renewFix)
 	case !slices.ContainsFunc(app.UDIDs, func(u string) bool { return strings.EqualFold(u, l.dev.UDID) }):

@@ -15,7 +15,7 @@ How it works:
 
 **Main use:** the owner asks an agent for something from the phone itself, for example in a chat app, and the agent then carries it out on that same phone. It's a personal phone with a passcode, and the owner is usually holding it.
 
-**Status:** the daemon and the CLI work on an iPhone 15 Pro with iOS 26.5.2 (milestones M0 to M3). Signing and onboarding are next; until then a phone must be added by hand.
+**Status:** setup, signing, the daemon and the CLI work on an iPhone 15 Pro with iOS 26.5.2 (milestones M0 to M4, except changes to the Apple account). Sync with other computers is next.
 
 ## Feasibility results
 
@@ -175,16 +175,16 @@ After every WDA version change, repeat the G2 port checks before using it. WDA h
 `airswipe signing renew` builds and signs WDA from source, pinned to a release tag, with one `xcodebuild build-for-testing` call. The private key stays in Keychain, and `airswipe` stores no signing secrets.
 
 1. Check that Xcode is installed. Use the only signing team, or ask for `signing.team` if there are several.
-2. Build with our own bundle ID and build number, so the daemon can tell which build is installed.
+2. Build with our own bundle ID, then set a build number and sign the app again with the same certificate, so the daemon can tell which build is installed. The team's development profile for any app covers the ID.
 3. Build **without** `-allowProvisioningUpdates` first. This uses the existing certificate and profile and changes nothing on the Apple account.
-4. Stop and explain if that fails, if the profile leaves out a known phone, or if it has less than 30 days left. `airswipe signing renew --allow-account-changes` then lets Xcode register phones, renew profiles and, if none exists, create a certificate. **Never revoke certificates.**
+4. Stop and explain if that fails, if the profile leaves out a known phone, or if it has expired. `airswipe signing renew --allow-account-changes` then lets Xcode register phones, renew profiles and, if none exists, create a certificate. **Never revoke certificates.**
 5. Save one signed file for all phones, with its build number, expiry date and the phones it covers.
 
 The Mac must be unlocked, and macOS may ask for permission to use the signing key. Over SSH, Keychain may be locked; detect this and say so.
 
 **Nothing signs automatically.** `wda up` and `wda forward` only install a file that is already signed. If it's missing, doesn't cover the phone, or has expired, they stop with exit code 13 or 14. On the master, the error says to run `airswipe signing renew`. On a runner, it says to do that on the master, then run `airswipe sync`. `status` and `doctor` warn 30 days before expiry.
 
-**Tested:** building with an existing certificate and profile. **Not tested:** `--allow-account-changes`, meaning renewing an expired profile or adding a phone.
+**Tested:** building, signing and installing with an existing certificate and profile. **Not tested:** `--allow-account-changes`, meaning renewing an expired profile or adding a phone.
 
 **Fallback:** signing Appium's ready-made WDA with go-ios and an API key also works (gate G3, `spikes/g3-signing`).
 
@@ -199,7 +199,7 @@ Every command supports `--json` and fixed exit codes. Commands marked TTY need a
 | `airswipe doctor [device]` | no | Check everything and suggest a fix for each failure |
 | `airswipe status [device]` | no | Daemon and device state, lock holder, expiry dates, last error |
 | `airswipe logs [device]` | no | Daemon or device logs |
-| `airswipe device onboard` | yes | Set up a phone over the cable. `--resume`, `--step <name>` |
+| `airswipe device onboard` | no | Set up a phone over the cable. `--name`, `--new-key`, `--allow-account-changes` |
 | `airswipe device remove <device>` | no | Remove it from the registry. Says clearly that old copies of the key still work until the phone is paired again |
 | `airswipe wda up <device>` | no | Connect, lock, prepare and start WDA. Safe to repeat |
 | `airswipe wda down <device>` | no | Stop WDA and release the lock |
@@ -249,7 +249,8 @@ HTTP/1.1 on one Unix socket per user.
 | `GET /v1/devices/{d}/doctor` | Step-by-step checks |
 | `POST /v1/shutdown` | Stop, unless a phone is in use |
 | `POST /v1/sync` | Pull now |
-| `POST /v1/onboard/{step}` | One call per onboarding step |
+| `GET /v1/usb`, `POST /v1/usb/{udid}/developer-mode`, `/pair`, `/link` | Onboarding steps |
+| `DELETE /v1/devices/{d}` | Remove a phone |
 | `ANY /d/{d}/…` | Proxy to WDA on port 8100 in the tunnel |
 | `GET /d/{d}/mjpeg` | Proxy to the video stream on port 9100 |
 
@@ -274,19 +275,17 @@ HTTP/1.1 on one Unix socket per user.
 
 ## Onboarding
 
-On the master (a Mac with Xcode), with the cable. Each step can be repeated and is saved to `onboard/<udid>.json`.
+On the master (a Mac with Xcode), with the cable: `airswipe device onboard`. Each step first checks whether it's already done, so running the command again continues after a problem. There is nothing to type, so an agent can run it while a person holds the phone.
 
-1. **Detect** the phone over USB: UDID, name, model, iOS version (18.2 or later).
-2. **Trust:** the person taps Trust and enters the passcode.
-3. **Developer Mode:** show the setting, then wait while the person turns it on, the phone restarts and they confirm. Skip if already on.
-4. **Phone checklist:** joined to Wi-Fi, Tailscale signed in and always connected, Low Power Mode off. Suggest turning automatic iOS updates off. Explain what the pairing record gives access to, and offer to fill in the blocked apps list.
-5. **Pairing record:** create it over the cable through `com.apple.dt.remotepairingdeviced.lockdown`, which shows no prompt. Save every field listed under Pairing record.
-6. **Pairing port:** browse `_remotepairing._tcp` on the local network. If nothing is found, use 49152.
-7. **Tailscale link:** find online iOS devices in Tailscale, and confirm the right one with pair-verify. Save its stable ID and IP.
-8. **Access rules:** connect to the pairing port from the master, and show the rule that runners need.
-9. **Signing:** if no signed WDA covers this phone, run the steps of `airswipe signing renew`, asking before any change to the Apple account. Then install it.
-10. **Remote test:** unplug the cable, then run `wda up`, a screenshot and `wda down`.
-11. **Save** the phone with its alias and publish it to sync.
+1. **Detect** the phone over USB: iOS 18.2 or later, trusted (the person taps Trust) and unlocked.
+2. **Developer Mode:** show the setting, then wait while the person turns it on, the phone restarts and they confirm. Skip if already on.
+3. **Explain** what the pairing key gives access to, and that the phone needs Wi-Fi and Tailscale.
+4. **Pairing record:** create it over the cable through `com.apple.dt.remotepairingdeviced.lockdown`. Skip if the phone accepts an existing one. `--new-key` replaces the key under the same host identifier, which should stop copies of the old one (**not tested**).
+5. **Tailscale link:** connect to each online iPhone in Tailscale with the record. Only the right one accepts it. Save its stable ID and IP.
+6. **Signing:** if no signed WDA covers this phone, do what `airswipe signing renew` does. Without `--allow-account-changes` it never changes the Apple account.
+7. **Test without the cable:** wait until it's unplugged, then run `wda up`, take a screenshot and run `wda down`.
+
+The pairing port is assumed to be 49152. No question is asked about blocked apps.
 
 ## `wda up`
 
@@ -352,7 +351,6 @@ This also leaves out ports 8100 and 9100, as a second layer of protection for WD
   devices/ pairing/ wda/       synced
   state/<udid>.json            local only
   lockdown/<udid>.plist        master only
-  onboard/<udid>.json          master only
 ~/.cache/airswipe/             daemon log and binary
 ```
 
@@ -414,11 +412,12 @@ G1 to G3 must pass before the rest is built.
 - [x] Commands, JSON output, exit codes, daemon start, settings, `doctor`, `status`, `logs`, `wda forward`.
 - [x] Done when: `wda up` and `wda down` work from a new shell, and a standard WebDriver library works through `wda forward`.
 
-**M4 — Signing and onboarding**
+**M4 — Signing and onboarding. Done Dec 15, except the open items** (see `docs/m4.md`)
 
-- [ ] `signing renew` with Xcode; expiry warnings and errors; the onboarding steps, with resume.
+- [x] `signing renew` with Xcode; expiry warnings and errors; the onboarding steps, with resume.
 - [ ] Test `--allow-account-changes`. Ask the user first.
-- [ ] Done when: a person sets up a phone from start to finish in one session.
+- [ ] Test `--new-key`: the old key must stop working.
+- [x] Done when: a person sets up a phone from start to finish in one session.
 
 **M5 — Sync and runners**
 

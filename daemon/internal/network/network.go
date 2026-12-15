@@ -29,6 +29,8 @@ type Peer struct {
 	ID           string
 	TailscaleIPs []string
 	Online       bool
+	OS           string
+	HostName     string
 }
 
 // ReadStatus asks the local Tailscale.
@@ -62,12 +64,20 @@ func (s Status) Find(d registry.Device) (Peer, bool) {
 // doesn't know the phone.
 func (s Status) Address(d registry.Device) string {
 	p, _ := s.Find(d)
+	if ip := p.IPv4(); ip != "" {
+		return ip
+	}
+	return d.IP
+}
+
+// IPv4 returns the Tailscale IPv4 address, or "".
+func (p Peer) IPv4() string {
 	for _, a := range p.TailscaleIPs {
 		if ip := net.ParseIP(a); ip != nil && ip.To4() != nil {
 			return a
 		}
 	}
-	return d.IP
+	return ""
 }
 
 // Dialer returns how to open connections to the phone, and the name of the mode. Both the

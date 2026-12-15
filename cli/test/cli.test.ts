@@ -15,7 +15,7 @@ beforeEach(() => {
     AIRSWIPE_SOCKET: join(dir, "s", "d.sock"),
     AIRSWIPE_DATA: join(dir, "data"),
     AIRSWIPE_CONFIG: join(dir, "config.toml"),
-    AIRSWIPE_LOG: join(dir, "log"),
+    AIRSWIPE_CACHE: dir,
     AIRSWIPE_TIMEOUTS_DAEMON_GRACE: "3s", // none stays behind
   };
 });
@@ -29,13 +29,13 @@ async function run(...args: string[]) {
 
 function addPhone(udid: string, alias: string) {
   mkdirSync(join(dir, "data", "devices"), { recursive: true });
-  writeFileSync(join(dir, "data", "devices", udid + ".json"), JSON.stringify({ udid, alias, ip: "100.64.0.1", wda_bundle_id: "w" }));
+  writeFileSync(join(dir, "data", "devices", udid + ".json"), JSON.stringify({ udid, alias, ip: "100.64.0.1" }));
 }
 
 test("starts the service when needed, only once", async () => {
   const all = await Promise.all(Array.from({ length: 5 }, () => run("status", "--json")));
   for (const r of all) expect([r.code, r.json()]).toEqual([0, []]);
-  const started = readFileSync(env.AIRSWIPE_LOG!, "utf8").match(/"msg":"started"/g);
+  const started = readFileSync(join(dir, "daemon.log"), "utf8").match(/"msg":"started"/g);
   expect(started?.length).toBe(1);
 });
 
@@ -50,12 +50,19 @@ test("finds the phone", async () => {
   expect((await run("wda", "forward", "one", "--listen", "0.0.0.0:80")).code).toBe(17);
 });
 
+test("removes a phone", async () => {
+  addPhone("00001111-AAAA", "one");
+  expect((await run("device", "remove")).code).toBe(2);
+  expect((await run("device", "remove", "one", "--json")).json()).toEqual({ udid: "00001111-AAAA", removed: true });
+  expect((await run("status", "--json")).json()).toEqual([]);
+});
+
 test("wrong arguments", async () => {
   for (const args of [["fly"], ["wda"], ["status", "a", "b"], ["status", "--wait"], ["--nope"], ["config", "get"], ["config", "set", "x", "1"], ["logs", "-n", "x"], ["toString"]]) {
     const r = await run(...args, "--json");
     expect([args, r.code, r.json().code]).toEqual([args, 2, "usage"]);
   }
-  expect(existsSync(env.AIRSWIPE_LOG!)).toBe(false); // none of them started the service
+  expect(existsSync(join(dir, "daemon.log"))).toBe(false); // none of them started the service
   expect((await run()).out).toContain("airswipe wda up");
 });
 
@@ -80,7 +87,7 @@ test("a wrong settings file gives its own message", async () => {
 });
 
 test("settings changed by hand apply to a running service", async () => {
-  const starts = () => readFileSync(env.AIRSWIPE_LOG!, "utf8").match(/"msg":"started"/g)?.length;
+  const starts = () => readFileSync(join(dir, "daemon.log"), "utf8").match(/"msg":"started"/g)?.length;
   await run("status");
   await run("status");
   expect(starts()).toBe(1);
@@ -92,10 +99,11 @@ test("settings changed by hand apply to a running service", async () => {
 });
 
 test("replaces an idle service of another version", async () => {
-  const old = Bun.spawn([join(import.meta.dir, "..", "dist", "airswiped-old")], { env: { ...env, AIRSWIPE_TIMEOUTS_DAEMON_GRACE: "60s" }, stdout: "ignore", stderr: "ignore" });
+  const old = Bun.spawn([join(import.meta.dir, "..", "dist", "airswiped-old")], { env: { ...env, AIRSWIPE_TIMEOUTS_DAEMON_GRACE: "60s" }, stdout: "ignore", stderr: Bun.file(join(dir, "daemon.log")) });
   while (!existsSync(env.AIRSWIPE_SOCKET!)) await Bun.sleep(20);
   expect((await run("status")).code).toBe(0);
   expect(await old.exited).toBe(0);
+  expect(readFileSync(join(dir, "daemon.log"), "utf8")).not.toContain("airswiped:");
 });
 
 test("refuses a socket folder that others can open", async () => {

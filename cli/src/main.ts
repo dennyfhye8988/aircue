@@ -1,13 +1,23 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { call, ensure, events, running, stop, type Check, type Phone } from "./daemon.ts";
+import { call, ensure, events, running, stop, wda, type Check, type Phone } from "./daemon.ts";
 import { CliError, fail, type Failure } from "./errors.ts";
 import { logPath, socketPath } from "./paths.ts";
+import { onboard } from "./onboard.ts";
+import * as signing from "./signing.ts";
 import * as settings from "./settings.ts";
 import { version } from "./version.ts";
 
 const help = `airswipe ${version}: control an iPhone over Tailscale
 
+  airswipe device onboard [--name NAME]   Set up the iPhone on the cable. Needs a person at the
+                                          phone. Run it again to continue after a problem
+      --new-key                           Replace the pairing key; copies of the old one stop
+                                          working
+  airswipe device remove <phone>          Forget a phone
+  airswipe signing renew                  Build and sign WDA with Xcode, for all phones
+      --allow-account-changes             Let Xcode change the Apple account if it must. Also
+                                          for device onboard
   airswipe status [phone]                 Phones, whether they are in use, last error
   airswipe doctor [phone]                 Check everything, with a fix for each problem
   airswipe wda up [phone]                 Connect to the phone and start WDA
@@ -33,6 +43,9 @@ const options = {
   "no-return": { type: "boolean" },
   listen: { type: "string" },
   detach: { type: "boolean" },
+  name: { type: "string" },
+  "new-key": { type: "boolean" },
+  "allow-account-changes": { type: "boolean" },
   lines: { type: "string", short: "n" },
 } as const;
 
@@ -59,7 +72,7 @@ async function findPhone(name?: string): Promise<Phone> {
   if (name) return call<Phone>("GET", phonePath(name));
   const all = await call<Phone[]>("GET", "/v1/devices");
   if (all.length === 1) return all[0]!;
-  if (all.length === 0) throw fail("not_configured", "no phone is set up on this computer");
+  if (all.length === 0) throw fail("not_configured", "no phone is set up on this computer", "run `airswipe device onboard`");
   throw fail("usage", "there are several phones; say which one", all.map((p) => p.alias ?? p.udid).join(", "));
 }
 
@@ -115,6 +128,41 @@ const commands: Record<string, Command> = {
         checks.map((c) => `${mark[c.status]}  ${c.name.padEnd(11)} ${c.detail ?? ""}${c.fix ? `\n                  Fix: ${c.fix}` : ""}`.trimEnd()).join("\n"),
       );
       if (checks.some((c) => c.status === "fail")) process.exitCode = 1;
+    },
+  },
+
+  "device onboard": {
+    maxArgs: 0,
+    flags: ["name", "new-key", "allow-account-changes"],
+    async run(_, flags) {
+      await ensure();
+      const p = await onboard({ name: flags.name, newKey: !!flags["new-key"], allowAccountChanges: !!flags["allow-account-changes"], up: (p) => up(p, {}), wda, note });
+      print({ udid: p.udid, alias: p.alias, ready: true }, `\n${nameOf(p)} is ready. Try: airswipe wda up`);
+    },
+  },
+
+  "device remove": {
+    maxArgs: 1,
+    async run([name]) {
+      if (!name) throw fail("usage", "say which phone", "airswipe device remove PHONE");
+      await ensure();
+      const p = await call<Phone>("DELETE", phonePath(name));
+      print(
+        { udid: p.udid, removed: true },
+        `${nameOf(p)} is removed from this computer. Copies of its pairing key on other computers still work. To end those, run \`airswipe device onboard --new-key\` before removing it.`,
+      );
+    },
+  },
+
+  "signing renew": {
+    maxArgs: 0,
+    flags: ["allow-account-changes"],
+    async run(_, flags) {
+      await ensure();
+      const phones = (await call<Phone[]>("GET", "/v1/devices")).map((p) => p.udid);
+      const usb = process.platform === "darwin" ? await call<{ udid: string }[]>("GET", "/v1/usb").catch(() => []) : [];
+      const s = await signing.renew(phones, !!flags["allow-account-changes"], usb[0]?.udid, note);
+      print(s, `Signed WDA build ${s.build}, valid until ${s.expires.slice(0, 10)}. The next \`airswipe wda up\` installs it.`);
     },
   },
 

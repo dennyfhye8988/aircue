@@ -25,6 +25,7 @@ export const settings: Record<string, Setting> = {
   "timeouts.tunnel_grace": { default: "30s", check: duration },
   "timeouts.daemon_grace": { default: "60s", check: duration },
   "apps.blocked": { default: [] },
+  "signing.team": { default: null, check: (v) => (/^[A-Z0-9]{10}$/.test(v) ? undefined : "use the 10-character team ID") },
 };
 
 /** Settings of later versions and other commands, which must survive a change. */

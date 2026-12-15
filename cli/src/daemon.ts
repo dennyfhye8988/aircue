@@ -94,6 +94,15 @@ export async function call<T>(method: string, path: string): Promise<T> {
   }
 }
 
+/** Sends a request to WDA and returns the size of the answer. */
+export async function wda(udid: string, path: string): Promise<number> {
+  try {
+    return (await body(await checked(await open("GET", `/d/${udid}${path}`)))).length;
+  } catch (e) {
+    throw errno(e) ? lost() : e;
+  }
+}
+
 /** Yields progress events. Ending the loop closes the connection, which cancels the work. */
 export async function* events(method: string, path: string): AsyncGenerator<Event> {
   let res: IncomingMessage | undefined;

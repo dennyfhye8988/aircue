@@ -18,8 +18,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/nicorobinreal/airswipe/daemon/internal/config"
 	"github.com/nicorobinreal/airswipe/daemon/internal/device"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
 )
 
 // ErrRunning means another daemon already serves this user.
@@ -79,6 +81,8 @@ func Listen(path string) (net.Listener, func(), error) {
 
 type Server struct {
 	devices *device.Manager
+	reg     registry.Registry
+	cfg     config.Config
 	log     *slog.Logger
 	version string
 	stale   func() bool // the settings changed since the start
@@ -89,8 +93,8 @@ type Server struct {
 	once    sync.Once
 }
 
-func New(devices *device.Manager, log *slog.Logger, version string, stale func() bool) *Server {
-	s := &Server{devices: devices, log: log, version: version, stale: stale, started: time.Now(), stop: make(chan struct{})}
+func New(devices *device.Manager, reg registry.Registry, cfg config.Config, log *slog.Logger, version string, stale func() bool) *Server {
+	s := &Server{devices: devices, reg: reg, cfg: cfg, log: log, version: version, stale: stale, started: time.Now(), stop: make(chan struct{})}
 	s.last.Store(time.Now().UnixNano())
 	return s
 }
@@ -144,6 +148,7 @@ func (s *Server) Handler() http.Handler {
 		writeJSON(w, d.Doctor(r.Context()))
 	}))
 	mux.HandleFunc("POST /v1/devices/{d}/forward", s.withDevice(s.forward))
+	s.setupRoutes(mux)
 	// For a CLI of another version, or new settings. Never interrupts a phone in use.
 	mux.HandleFunc("POST /v1/shutdown", func(w http.ResponseWriter, _ *http.Request) {
 		if s.devices.Busy() {

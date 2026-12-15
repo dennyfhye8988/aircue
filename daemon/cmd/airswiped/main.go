@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -58,7 +59,7 @@ func run() error {
 
 	reg := registry.Registry{Dir: paths.Data}
 	devices := device.NewManager(reg, cfg, device.NewConnector(cfg, reg, version), log)
-	s := server.New(devices, log, version, func() bool {
+	s := server.New(devices, reg, cfg, log, version, func() bool {
 		now, err := config.Load(paths.Config)
 		return err != nil || !reflect.DeepEqual(now, cfg)
 	})
@@ -80,5 +81,8 @@ func run() error {
 	closeCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	devices.Close(closeCtx)
-	return srv.Shutdown(closeCtx)
+	if err := srv.Shutdown(closeCtx); !errors.Is(err, net.ErrClosed) { // closed above
+		return err
+	}
+	return nil
 }
