@@ -280,7 +280,7 @@ On the master (a Mac with Xcode), with the cable: `airswipe device onboard`. Eac
 1. **Detect** the phone over USB: iOS 18.2 or later, trusted (the person taps Trust) and unlocked.
 2. **Developer Mode:** show the setting, then wait while the person turns it on, the phone restarts and they confirm. Skip if already on.
 3. **Explain** what the pairing key gives access to, and that the phone needs Wi-Fi and Tailscale.
-4. **Pairing record:** create it over the cable through `com.apple.dt.remotepairingdeviced.lockdown`. Skip if the phone accepts an existing one. `--new-key` replaces the key under the same host identifier, which should stop copies of the old one (**not tested**).
+4. **Pairing record:** create it over the cable through `com.apple.dt.remotepairingdeviced.lockdown`. Skip if the phone accepts an existing one. `--new-key` replaces the key under the same host identifier, which makes the phone refuse copies of the old one. Keys from other tools or other masters keep working.
 5. **Tailscale link:** connect to each online iPhone in Tailscale with the record. Only the right one accepts it. Save its stable ID and IP.
 6. **Signing:** if no signed WDA covers this phone, do what `airswipe signing renew` does. Without `--allow-account-changes` it never changes the Apple account.
 7. **Test without the cable:** wait until it's unplugged, then run `wda up`, take a screenshot and run `wda down`.
@@ -414,7 +414,7 @@ G1 to G3 must pass before the rest is built.
 
 - [x] `signing renew` with Xcode; expiry warnings and errors; the onboarding steps, with resume.
 - [ ] Test `--allow-account-changes`. Ask the user first.
-- [ ] Test `--new-key`: the old key must stop working.
+- [x] Test `--new-key`: the old key must stop working.
 - [x] Done when: a person sets up a phone from start to finish in one session.
 
 **M5 — Sync and runners. Done Dec 15** (see `docs/m5.md`)
