@@ -1,0 +1,51 @@
+# Tests, builds and publishes a release when a version tag is pushed:
+#   git tag v0.1.0 && git push origin v0.1.0
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write # to create the release
+jobs:
+  release:
+    runs-on: macos-latest # builds for Linux too, and signs the Mac programs so that they run
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Check the version
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the tag must look like v1.2.3"; exit 1; }
+          echo "AIRSWIPE_VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: go-ios/setup.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: go vet ./... && go test ./...
+        working-directory: daemon
+      - run: npm ci && npm run check && npm test
+        working-directory: cli
+      - name: Build and pack
+        working-directory: cli
+        run: |
+          mkdir release
+          for p in "darwin arm64" "linux arm64" "linux x64"; do
+            ./build.sh $p
+            d="${p/ /-}"
+            tar -czf "release/airswipe-$d.tar.gz" -C "dist/$d" airswipe airswiped
+          done
+          codesign --verify dist/darwin-arm64/airswipe dist/darwin-arm64/airswiped
+          cd release
+          shasum -a 256 *.tar.gz > SHA256SUMS
+      - name: Publish
+        working-directory: cli/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes *

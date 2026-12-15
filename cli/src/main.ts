@@ -7,6 +7,7 @@ import { onboard } from "./onboard.ts";
 import { share } from "./share.ts";
 import * as signing from "./signing.ts";
 import * as settings from "./settings.ts";
+import { checkUpdates, update } from "./update.ts";
 import { version } from "./version.ts";
 
 const help = `airswipe ${version}: control an iPhone over Tailscale
@@ -33,6 +34,7 @@ const help = `airswipe ${version}: control an iPhone over Tailscale
       --listen 127.0.0.1:PORT             libraries, until Ctrl-C. Other users of this computer
       --detach                            can use it too. --detach: until the phone is released
   airswipe logs [phone] [-n LINES]        Log of the background service
+  airswipe update                         Install the newest release, unless a phone is in use
   airswipe config                         All settings
   airswipe config get|set|unset KEY [VALUE]
 
@@ -127,7 +129,8 @@ const commands: Record<string, Command> = {
     maxArgs: 1,
     async run([name]) {
       const p = await findPhone(name);
-      const checks = await call<Check[]>("GET", `${phonePath(p.udid)}/doctor`);
+      const [checks, updates] = await Promise.all([call<Check[]>("GET", `${phonePath(p.udid)}/doctor`), checkUpdates()]);
+      checks.push(updates);
       const mark = { ok: "ok  ", warn: "warn", fail: "FAIL" };
       print(
         { udid: p.udid, ok: checks.every((c) => c.status !== "fail"), checks },
@@ -254,6 +257,14 @@ const commands: Record<string, Command> = {
       }
       const lines = text.split("\n").filter((l) => l && (!udid || l.includes(`"device":"${udid}"`)));
       for (const l of lines.slice(-count)) process.stdout.write((json ? asJson(l) : readable(l)) + "\n");
+    },
+  },
+
+  update: {
+    maxArgs: 0,
+    async run() {
+      const installed = await update();
+      print({ version: installed ?? version, updated: !!installed }, installed ? `Updated from ${version} to ${installed}.` : `${version} is the newest.`);
     },
   },
 

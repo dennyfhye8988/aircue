@@ -1,10 +1,11 @@
 #!/bin/sh
 # Build dist/airswipe (CLI) and dist/airswiped (service) with the same version. The CLI
 # replaces a running service of another version, so every build gets its own.
+# Releases set AIRSWIPE_VERSION.
 # For another computer: ./build.sh linux arm64 (or x64), which writes to dist/linux-arm64.
 set -eu
 cd "$(dirname "$0")"
-version="$(node -p 'require("./package.json").version')-dev.$(date +%Y%m%d%H%M%S)"
+version="${AIRSWIPE_VERSION:-0.0.0-dev.$(date +%Y%m%d%H%M%S)}"
 out=dist
 if [ $# -eq 2 ]; then
   out="dist/$1-$2"

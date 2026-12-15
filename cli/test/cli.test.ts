@@ -1,6 +1,6 @@
 // Runs the built programs in an empty environment, without a phone.
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const bin = join(import.meta.dir, "..", "dist", "airswipe");
@@ -126,3 +126,50 @@ test("missing service program", async () => {
   env.AIRSWIPE_DAEMON = "/nonexistent";
   expect((await run("status")).err).toContain("can't start the service");
 });
+
+test("updates itself from a release", async () => {
+  const platform = [process.platform, process.arch];
+  const build = (version: string) => {
+    const r = Bun.spawnSync([join(import.meta.dir, "..", "build.sh"), ...platform], { env: { ...process.env, AIRSWIPE_VERSION: version } });
+    expect(r.exitCode).toBe(0);
+    return join(import.meta.dir, "..", "dist", platform.join("-"));
+  };
+  const releases = join(dir, "releases");
+  const tools = join(dir, "tools");
+  const home = join(dir, "bin");
+  for (const d of [releases, tools, home]) mkdirSync(d);
+  const sh = (cmd: string) => expect(Bun.spawnSync(["sh", "-c", cmd], { cwd: releases }).exitCode).toBe(0);
+  const archive = `airswipe-${platform.join("-")}.tar.gz`;
+  sh(`tar -czf ${archive} -C ${build("0.0.2")} airswipe airswiped && (shasum -a 256 ${archive} || sha256sum ${archive}) > SHA256SUMS`);
+  sh(`cp ${build("0.0.1")}/airswipe* ${home}/`);
+
+  const gh = (script: string) => {
+    writeFileSync(join(tools, "gh"), `#!/bin/sh\n${script}\n`);
+    chmodSync(join(tools, "gh"), 0o755);
+  };
+  const airswipe = async (...args: string[]) => {
+    const p = Bun.spawn([join(home, "airswipe"), ...args, "--json"], { env: { ...env, PATH: `${tools}:/usr/bin:/bin` }, stdout: "pipe", stderr: "pipe" });
+    const out = await new Response(p.stdout).text();
+    return { code: await p.exited, ...JSON.parse(out) };
+  };
+
+  gh('echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit 4');
+  expect(await airswipe("update")).toMatchObject({ code: "not_configured", fix: "run `gh auth login`" });
+
+  // "gh release download TAG -R REPO -D FOLDER ..."
+  const works = `[ "$2" = view ] && echo v0.0.2 || cp ${releases}/* "$7"`;
+  gh(works);
+  addPhone("00001111-AAAA", "one");
+  expect((await airswipe("doctor")).checks.at(-1)).toMatchObject({ name: "updates", status: "warn", fix: "run `airswipe update`" });
+
+  gh(`${works}; [ "$2" = view ] || echo broken >> "$7/${archive}"`);
+  expect((await airswipe("update")).message).toBe("the update failed");
+  expect((await airswipe("--version")).version).toBe("0.0.1");
+
+  gh(works);
+  expect(await airswipe("update")).toMatchObject({ version: "0.0.2", updated: true });
+  expect((await airswipe("--version")).version).toBe("0.0.2");
+  expect(await airswipe("update")).toMatchObject({ version: "0.0.2", updated: false });
+  expect((await airswipe("status")).code).toBe(0); // the new service starts
+  expect(readdirSync(home).sort()).toEqual(["airswipe", "airswiped"]);
+}, 60_000);
