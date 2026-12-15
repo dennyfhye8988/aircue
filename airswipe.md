@@ -43,7 +43,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 
 **Known from earlier testing**
 
-- **The phone must have joined a Wi-Fi network.** On mobile data alone, the phone is reachable but refuses the pairing port (confirmed again on Dec 15). [A published write-up](https://dev.to/kvnpt/how-to-remotely-iterate-deploy-your-sideloaded-ios-apps-over-tailnet-jak) reports the same: the phone must join a network. It also says the network doesn't need internet access, which our tests haven't confirmed.
+- **The phone must be on Wi-Fi with internet access.** On mobile data alone, the phone is reachable but refuses the pairing port. See [Wi-Fi requirement](#wi-fi-requirement).
 - **iOS asks for the passcode** ("Enable UI Automation") before the first WDA start. Later starts that day didn't ask again. Developers report that it returns after hours or days. Whether a restart always brings it back is untested.
 
 **Not tested:** WDA from Go (the tests above used Python; G1 then confirmed the connection in Go), go-ios signing, iOS versions other than 26.5.2, a locked or restarted phone, real containers, sessions over one minute.
@@ -59,7 +59,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 | Several agents on one computer | Allowed, but not coordinated in v1. The user makes sure they don't use one phone at once |
 | Phone | The owner's personal phone, with its passcode kept. The owner is present to unlock it and approve prompts |
 | Phone state during a task | Unlocked, joined to a Wi-Fi network and connected to Tailscale. Anything else gives a clear error |
-| Away from Wi-Fi | Use a hotspot from a second device. A small access point with no internet, such as an ESP32, is an unproven idea (gate G4) |
+| Network | The phone must be on Wi-Fi with internet. When travelling, use a hotspot from a second device. Mobile data alone isn't supported |
 | iOS versions | 18.2 or later. Only 26.5.2 is tested so far |
 | pymobiledevice3 | Reference for behaviour only. It is GPLv3: do not copy or translate its code |
 
@@ -98,7 +98,6 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 /go-ios   fork, as a submodule or Go module replace
 /api      OpenAPI schema and type generators for TS and Go
 /wda      pinned WDA version, build script, LICENSE
-/firmware ESP32 access point for use away from Wi-Fi
 /spikes   throwaway test scripts
 /docs     design and protocol notes, M0 findings
 ```
@@ -147,29 +146,23 @@ Anyone with this file has developer access to the phone. All runners share one i
 - **Stopping:** `wda down` on the runner that holds the session stops it at once. Locking the phone must also stop input.
 - **Blocked apps:** `apps.blocked` is a list of bundle IDs, such as banking, e-ID and authenticator apps. The daemon refuses to launch them, and refuses input and screenshots while one is in front. It prevents mistakes. It doesn't stop someone who has the pairing record, and opening an app between the check and the action can slip past it.
 
-## Away from Wi-Fi
+## Wi-Fi requirement
 
-The phone's pairing service only listens once the phone has joined a Wi-Fi network, so a tiny access point can stand in for real Wi-Fi. The suggested hardware is a Seeed XIAO ESP32-C3 powered from the phone's USB-C port.
+The phone must be on Wi-Fi with internet access. The pairing service doesn't listen when the phone uses only mobile data. When travelling, use a hotspot from a second device or a small 4G/5G router (expected to work, not tested). The phone's own hotspot isn't enough.
 
-**This is unproven.** It needs the pairing service to run on Wi-Fi while Tailscale uses mobile data, and that combination hasn't been seen yet. Results from Dec 15, changing the settings of a normal Wi-Fi network:
+Results from Dec 15:
 
-| Wi-Fi on the phone | Tailscale | Pairing service |
+| Phone's network | Tailscale | Pairing service |
 | --- | --- | --- |
-| Normal | Works, over Wi-Fi | Running |
-| Off | Works, over mobile data | Not running |
-| Joined, router address left empty | Works, over mobile data | Not running |
-| Joined, router address that doesn't exist | Offline | Unknown |
+| Wi-Fi with internet | Works | Running |
+| Mobile data only | Works | Not running |
+| Wi-Fi, router address left empty | Works, over mobile data | Not running |
+| Wi-Fi, router address that doesn't exist | Offline | Unknown |
+| Wi-Fi off, internet from a Mac over USB | Works | Running, 40 of 40 connections |
+| Same USB network, then its internet was cut | Not reachable | Still running |
+| Sharing its own mobile data with the Mac | Works | Not running |
 
-In these tests the service ran only when iOS used Wi-Fi as its internet connection. Still open: a newly joined network that has a router but no internet, where iOS may keep Wi-Fi connected and use mobile data.
-
-**Configuration to try in G4**
-
-- WPA2 network with a unique name and a strong password; one client at most.
-- DHCP gives an address and names the ESP32 as the router. Don't leave the router out.
-- No forwarding, no internet and no imitation of Apple's connectivity check.
-- Firmware in `/firmware`. The Wi-Fi password is set when flashing and never committed.
-
-Until G4 passes, the supported option when travelling is real Wi-Fi with internet, such as a hotspot from a second device.
+An ESP32 giving the phone a network without internet was considered and dropped. In no test did the pairing service run while Tailscale used mobile data. With the USB network's internet cut, the phone didn't switch to mobile data.
 
 ## WDA build and signing
 
@@ -223,7 +216,7 @@ Every command supports `--json` and fixed exit codes. Commands marked TTY need a
 | 12 | `needs_human` | Phone is reachable but needs a person: locked, passcode prompt, Trust, Developer Mode |
 | 13 | `signing_not_configured` | Master has no API key or certificate |
 | 14 | `signature_expired` | Renew on the master |
-| 15 | `unreachable` | No connection to the pairing port. Could be on mobile data only, restarted, or blocked by access rules; the host can't tell which. Suggest joining Wi-Fi first |
+| 15 | `unreachable` | No connection to the pairing port. Could be on mobile data only, restarted, or blocked by access rules; the host can't tell which. Suggest checking that the phone is on Wi-Fi with internet first |
 | 16 | `tunnel_failed` | Connected, but the tunnel failed |
 | 17 | `not_configured` | Run `x` first |
 | 18 | `lost` | The connection or lock was lost during a session |
@@ -382,11 +375,7 @@ Build in order. Each ends with something that runs on the real phone. Record res
 | **G2: Private WDA. Passed Dec 15 except the Wi-Fi check** (see `docs/m0.md`). Unmodified WDA 16.15.3 binds to the tunnel address | `/status` and the video stream work in the tunnel; 8100 and 9100 are refused on the phone's Tailscale and Wi-Fi addresses | Bind to every interface, require the access rule above, and document the Wi-Fi risk. Ask the user first |
 | **G3: go-ios signing.** Sign Appium's ready-made WDA, including its nested test bundle, with the API key, and install it through the tunnel | WDA starts and answers `/status` | If the ready-made build is the problem, use our Xcode build. If signing is, sign with `codesign` on the Mac master, still using go-ios for the profile |
 
-G1 to G3 must pass before the rest is built. G4 can run at any time once the hardware is available, and doesn't block other work.
-
-| Gate | Pass | If it fails |
-| --- | --- | --- |
-| **G4: No real Wi-Fi.** The phone joins the ESP32 network and uses mobile data | Tailscale stays connected over mobile data, 10 of 10 tunnel connections succeed, and the phone stays joined for 30 minutes with the screen on | Drop the idea and use another device's hotspot |
+G1 to G3 must pass before the rest is built.
 
 **M1 — go-ios fork**
 
@@ -434,7 +423,6 @@ G1 to G3 must pass before the rest is built. G4 can run at any time once the har
 
 - App Store Connect API key file, key ID and issuer ID (for G3 and M4).
 - The iPhone on, unlocked, on Wi-Fi and connected to Tailscale, with someone nearby to enter the passcode.
-- For G4: try any router with no internet connection first. Only get a XIAO ESP32-C3 if that works.
 - The stopped Lima VM `airswipe-test`, as the second computer. It's signed in as the user, so stop it when it isn't needed.
 
 **Allowed without asking:** edit code in this repo, run tests, connect to the test phone, take and release the lock, mount the disk image, install and start our own WDA, take screenshots for tests (delete them afterwards). This is a personal phone: during tests, only use the Home Screen, Settings and our own test apps.
