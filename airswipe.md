@@ -46,7 +46,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 - **The phone must have joined a Wi-Fi network.** On mobile data alone, the phone is reachable but refuses the pairing port (confirmed again on Dec 15). [A published write-up](https://dev.to/kvnpt/how-to-remotely-iterate-deploy-your-sideloaded-ios-apps-over-tailnet-jak) reports the same: the phone must join a network. It also says the network doesn't need internet access, which our tests haven't confirmed.
 - **iOS asks for the passcode** ("Enable UI Automation") before the first WDA start. Later starts that day didn't ask again. Developers report that it returns after hours or days. Whether a restart always brings it back is untested.
 
-**Not tested:** Go (all tests used Python), go-ios signing, iOS versions other than 26.5.2, a locked or restarted phone, real containers, sessions over one minute.
+**Not tested:** WDA from Go (the tests above used Python; G1 then confirmed the connection in Go), go-ios signing, iOS versions other than 26.5.2, a locked or restarted phone, real containers, sessions over one minute.
 
 ## Decisions
 
@@ -382,7 +382,7 @@ Build in order. Each ends with something that runs on the real phone. Record res
 
 | Gate | Pass | If it fails |
 | --- | --- | --- |
-| **G1: Go connection.** go-ios opens the tunnel directly to the phone's Tailscale IP and lists services | 10 of 10 attempts connect within 5 s | Compare with pymobiledevice3's messages; fix the fork before continuing |
+| **G1: Go connection. Passed Dec 15** (see `docs/m0.md`). go-ios opens the tunnel directly to the phone's Tailscale IP and lists services | 10 of 10 attempts connect within 5 s | Compare with pymobiledevice3's messages; fix the fork before continuing |
 | **G2: Private WDA.** The patched WDA binds to the tunnel address. Sign it with Xcode for this test | `/status` and the video stream work in the tunnel; 8100 and 9100 are refused on the phone's Tailscale and Wi-Fi addresses | Bind to every interface, require the access rule above, and document the Wi-Fi risk. Ask the user first |
 | **G3: go-ios signing.** Sign WDA, including its nested test bundle, with the API key, and install it through the tunnel | WDA starts and answers `/status` | Sign with `codesign` on the Mac master, still using go-ios for the profile |
 
@@ -394,7 +394,7 @@ G1 to G3 must pass before the rest is built. G4 can run at any time once the har
 
 **M1 — go-ios fork**
 
-- [ ] `RPPairing` framing for a direct TCP connection to a known address. go-ios currently uses RemoteXPC here.
+- [ ] `RPPairing` framing for a direct TCP connection to a known address. go-ios currently uses RemoteXPC here. Start from the G1 patch.
 - [ ] Replace the localhost forwarder with in-process dialing through gVisor. This changes how every go-ios service connects.
 - [ ] Replaceable dialer for the outer connections (direct or SOCKS5).
 - [ ] Our pairing record format, with `host_identifier`; no automatic pairing.
