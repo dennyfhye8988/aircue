@@ -9,6 +9,7 @@ import { onboard } from "./onboard.ts";
 import { share } from "./share.ts";
 import * as signing from "./signing.ts";
 import * as settings from "./settings.ts";
+import skill from "../../skills/airswipe/SKILL.md" with { type: "text" };
 import { checkUpdates, update } from "./update.ts";
 import { version } from "./version.ts";
 
@@ -291,6 +292,13 @@ const commands: Record<string, Command> = {
     async run() {
       const installed = await update();
       print({ version: installed ?? version, updated: !!installed }, installed ? `Updated from ${version} to ${installed}.` : `${version} is the newest.`);
+    },
+  },
+
+  skill: {
+    maxArgs: 0,
+    async run() {
+      print({ skill }, skill.trimEnd());
     },
   },
 

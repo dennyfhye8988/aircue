@@ -41,6 +41,7 @@ Set up
   airswipe sync serve               Share this Mac's phones with your other computers
   airswipe sync                     Get the phones from the master Mac
   airswipe config                   Show the settings; also config get, set and unset
+  airswipe skill                    Print the skill for agents (SKILL.md)
 
 With several phones, add --phone NAME.
 Every command accepts --json. Errors include a "fix".
@@ -171,6 +172,11 @@ Tailscale user's computers, and those with a tag in sync.allow_tags, can get the
 
   sync: `airswipe sync: on a follower, get the phones, pairing keys and signed WDA from the master, where
 airswipe sync serve must be running. First: airswipe config set master NAME`,
+
+  skill: `airswipe skill: print the skill that tells agents when and how carefully to use airswipe.
+To install or update it for Claude Code:
+
+  mkdir -p ~/.claude/skills/airswipe && airswipe skill > ~/.claude/skills/airswipe/SKILL.md`,
 
   config: `airswipe config: show all settings.
 

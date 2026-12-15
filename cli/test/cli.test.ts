@@ -180,12 +180,17 @@ test("help for every command", async () => {
   const main = (await run("--help")).out;
   expect((await run("help")).out).toBe(main);
   const listed = [...main.matchAll(/^  airswipe ((?:wda|device|signing|sync|config)? ?[a-z]+)(?=  | [A-Z])/gm)].map((m) => m[1]!.trim());
-  for (const name of ["wda up", "wda request", "wda screenshot", "device onboard", "sync", "sync serve", "doctor", "update", "config"]) expect(listed).toContain(name);
+  for (const name of ["wda up", "wda request", "wda screenshot", "device onboard", "sync", "sync serve", "skill", "doctor", "update", "config"]) expect(listed).toContain(name);
   for (const name of new Set(listed)) {
     const r = await run(...name.split(" "), "--help");
     expect([r.code, r.out.startsWith(`airswipe ${name}`), r.out.includes("undefined")]).toEqual([0, true, false]);
     expect((await run("help", ...name.split(" "))).out).toBe(r.out);
   }
+});
+
+test("prints the skill", async () => {
+  const file = readFileSync(join(import.meta.dir, "..", "..", "skills", "airswipe", "SKILL.md"), "utf8");
+  expect((await run("skill")).out).toBe(file);
 });
 
 test("requests to WDA need a started phone", async () => {
