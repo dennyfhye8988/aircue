@@ -30,6 +30,7 @@ func failed(name string, err error) Check {
 // Inspection is what doctor reads from the phone.
 type Inspection struct {
 	ImageMounted bool
+	DevModeOff   bool   // false if the phone didn't say
 	Build        string // of the installed WDA; "" if it isn't installed
 	BuildErr     error
 	LockTaken    bool
@@ -39,6 +40,8 @@ type Inspection struct {
 
 func (l *phoneLink) Inspect(ctx context.Context) Inspection {
 	i := Inspection{ImageMounted: l.DiskImageMounted()}
+	on, err := l.DeveloperMode(withTimeout(ctx, 10*time.Second))
+	i.DevModeOff = err == nil && !on
 	i.Build, i.BuildErr = l.InstalledBuild(ctx, l.dev.WDABundleID)
 	var owner *phone.Owner
 	i.LockTaken, owner, i.LockErr = l.LockHolder(ctx)
@@ -110,6 +113,9 @@ func (d *Device) Doctor(ctx context.Context) []Check {
 		checks = append(checks, Check{Name: "lock", Status: "ok", Detail: "free"})
 	}
 
+	if i.DevModeOff {
+		checks = append(checks, failed("developer mode", developerModeError()))
+	}
 	image := Check{Name: "disk image", Status: "ok", Detail: "mounted"}
 	if !i.ImageMounted {
 		image.Detail = "not mounted; the next start mounts it"

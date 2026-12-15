@@ -120,12 +120,19 @@ func (l *phoneLink) AcquireLock(ctx context.Context, wait bool) (lease, error) {
 
 func (l *phoneLink) PrepareImage(ctx context.Context) (string, bool, error) {
 	if l.DiskImageMounted() {
-		return "", true, nil
+		return "", true, nil // iOS mounts it only in Developer Mode, and a change of that restarts the phone
+	}
+	if on, err := l.DeveloperMode(withTimeout(ctx, 10*time.Second)); err == nil && !on {
+		return "", false, developerModeError()
 	}
 	if err := l.MountDiskImage(ctx, l.reg.ImageDir(l.cfg.ImageDir)); err != nil {
 		return "", false, fault.Wrap(fault.Internal, err, "can't mount Apple's developer disk image", "check that the phone has internet and is unlocked; without Xcode here, run `airswipe sync`")
 	}
 	return "mounted", false, nil
+}
+
+func developerModeError() *fault.Error {
+	return fault.New(fault.NeedsHuman, "Developer Mode is off", "on the iPhone, turn it on under Settings > Privacy & Security > Developer Mode. The phone restarts; then unlock it and confirm. If the setting is missing, run `airswipe device onboard` on the master")
 }
 
 func (l *phoneLink) PrepareWDA(ctx context.Context) (string, bool, error) {
@@ -138,18 +145,30 @@ func (l *phoneLink) PrepareWDA(ctx context.Context) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	if installed == app.Build {
+	install, err := needsInstall(app, l.dev, installed, time.Now())
+	if err != nil {
+		return "", false, err
+	}
+	if !install {
 		return "build " + installed, true, nil
 	}
-	switch {
-	case app.BundleID != l.dev.WDABundleID: // signed again since this phone was looked up
-		return "", false, fault.New(fault.WDANotSigned, "the signed WDA just changed", "try again")
-	case time.Now().After(app.Expires):
-		return "", false, fault.New(fault.SignatureExpired, "the signed WDA expired on "+app.Expires.Format(time.DateOnly), renewFix)
-	case !slices.ContainsFunc(app.UDIDs, func(u string) bool { return strings.EqualFold(u, l.dev.UDID) }):
-		return "", false, fault.New(fault.WDANotSigned, "the signed WDA doesn't cover this phone", renewFix)
-	}
 	return "build " + app.Build, false, l.Install(ctx, file)
+}
+
+// needsInstall compares the signed file with the installed build. It fails if the phone
+// wouldn't start the app, even if that is already installed.
+func needsInstall(app phone.SignedApp, dev registry.Device, installed string, now time.Time) (bool, error) {
+	switch {
+	case app.BundleID != dev.WDABundleID: // signed again since this phone was looked up
+		return false, fault.New(fault.WDANotSigned, "the signed WDA just changed", "try again")
+	case now.After(app.Expires):
+		return false, fault.New(fault.SignatureExpired, "the signed WDA expired on "+app.Expires.Format(time.DateOnly), renewFix)
+	case installed == app.Build:
+		return false, nil
+	case !slices.ContainsFunc(app.UDIDs, func(u string) bool { return strings.EqualFold(u, dev.UDID) }):
+		return false, fault.New(fault.WDANotSigned, "the signed WDA doesn't cover this phone", renewFix)
+	}
+	return true, nil
 }
 
 const renewFix = "run `airswipe signing renew` on the master, then `airswipe sync` on other computers"

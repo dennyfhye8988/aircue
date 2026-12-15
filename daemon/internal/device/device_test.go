@@ -38,6 +38,7 @@ type fakePhone struct {
 	stops      int
 	startErr   error
 	hang       bool // WDA doesn't start
+	devModeOff bool
 	lost       chan struct{}
 	wdaDone    chan struct{}
 	wda        *httptest.Server
@@ -89,9 +90,14 @@ func (f *fakePhone) AcquireLock(context.Context, bool) (lease, error) {
 	f.lost = make(chan struct{})
 	return fakeLease{f, f.lost}, nil
 }
-func (f *fakePhone) PrepareImage(context.Context) (string, bool, error) { return "", true, nil }
-func (f *fakePhone) PrepareWDA(context.Context) (string, bool, error)   { return "", true, nil }
-func (f *fakePhone) WatchApps(context.Context) (appWatch, error)        { return f, nil }
+func (f *fakePhone) PrepareImage(context.Context) (string, bool, error) {
+	if f.devModeOff {
+		return "", false, developerModeError()
+	}
+	return "", true, nil
+}
+func (f *fakePhone) PrepareWDA(context.Context) (string, bool, error) { return "", true, nil }
+func (f *fakePhone) WatchApps(context.Context) (appWatch, error)      { return f, nil }
 func (f *fakePhone) Running() ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -112,7 +118,7 @@ func (f *fakePhone) StartWDA(ctx context.Context, _ func()) (driver, error) {
 	return fakeDriver{f, f.wdaDone}, nil
 }
 func (f *fakePhone) Inspect(context.Context) Inspection {
-	return Inspection{ImageMounted: true, Build: "1", LockTaken: f.held}
+	return Inspection{ImageMounted: true, DevModeOff: f.devModeOff, Build: "1", LockTaken: f.held}
 }
 func (f *fakePhone) Dial(ctx context.Context, _ int) (net.Conn, error) {
 	return (&net.Dialer{}).DialContext(ctx, "tcp", f.wda.Listener.Addr().String())

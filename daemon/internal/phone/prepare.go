@@ -53,6 +53,11 @@ func (s *Session) Locked(ctx context.Context) (bool, error) {
 	})
 }
 
+// DeveloperMode reports whether Developer Mode is on.
+func (s *Session) DeveloperMode(ctx context.Context) (bool, error) {
+	return within(ctx, func() (bool, error) { return imagemounter.IsDevModeEnabled(s.Device) })
+}
+
 // MountDiskImage mounts the developer disk image from dir, the "Restore" folder of Apple's
 // image. The phone needs internet access, and Apple signs the image for this phone.
 func (s *Session) MountDiskImage(ctx context.Context, dir string) error {

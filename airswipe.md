@@ -294,8 +294,8 @@ The pairing port is assumed to be 49152. No question is asked about blocked apps
 | `resolve` | Look up the phone's IP by its stable Tailscale ID | 5 s |
 | `tunnel` | Pairing port → pair-verify → tunnel → service list | 15 s |
 | `lock` | Open `/.airswipe.lock` and take the exclusive AFC lock without blocking. On success, write `/.airswipe.owner` with `{host, pid, since, version}` | 45 s |
-| `ddi` | Mount Apple's disk image if missing, then read the service list again. It comes from `image_dir`, never from a third-party download. Needs internet access | 120 s |
-| `install` | Install if WDA is missing or its build number differs, so `signing renew` must give every build a new number. Never signs: exit code 13 or 14 if WDA must be installed and there is no valid signed file | 180 s |
+| `ddi` | If Apple's disk image isn't mounted, check that Developer Mode is on (exit code 12 if not) and mount the image, then read the service list again. It comes from `image_dir`, never from a third-party download. Needs internet access | 120 s |
+| `install` | Install if WDA is missing or its build number differs, so `signing renew` must give every build a new number. Never signs: exit code 13 if there is no signed file that fits, 14 if it has expired, even when that build is already installed | 180 s |
 | `apps` | Follow which apps are on screen, and record the owner's app | 10 s |
 | `ready` | Start XCUITest with `USE_IP` set to the tunnel address, then poll `/status` through the tunnel. Show the passcode hint after 5 s | 75 s |
 
@@ -381,7 +381,7 @@ Build in order. Each ends with something that runs on the real phone. Record res
 | Gate | Pass | If it fails |
 | --- | --- | --- |
 | **G1: Go connection. Passed Dec 15** (see `docs/m0.md`). go-ios opens the tunnel directly to the phone's Tailscale IP and lists services | 10 of 10 attempts connect within 5 s | Compare with pymobiledevice3's messages; fix the fork before continuing |
-| **G2: Private WDA. Passed Dec 15 except the Wi-Fi check** (see `docs/m0.md`). Unmodified WDA 16.15.3 binds to the tunnel address | `/status` and the video stream work in the tunnel; 8100 and 9100 are refused on the phone's Tailscale and Wi-Fi addresses | Bind to every interface, require the access rule above, and document the Wi-Fi risk. Ask the user first |
+| **G2: Private WDA. Passed Dec 15** (see `docs/m0.md`). Unmodified WDA 16.15.3 binds to the tunnel address | `/status` and the video stream work in the tunnel; 8100 and 9100 are refused on the phone's Tailscale and Wi-Fi addresses | Bind to every interface, require the access rule above, and document the Wi-Fi risk. Ask the user first |
 | **G3: go-ios signing. Passed Dec 15** (see `docs/m0.md`). Sign Appium's ready-made WDA, including its nested test bundle, with the API key, and install it through the tunnel | WDA starts and answers `/status` | If the ready-made build is the problem, use our Xcode build. If signing is, sign with `codesign` on the Mac master, still using go-ios for the profile |
 
 G1 to G3 must pass before the rest is built.
