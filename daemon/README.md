@@ -4,6 +4,11 @@ Run `../go-ios/setup.sh` once, then `go test ./...`.
 
 - `internal/phone`: tunnel to the phone and the lock between computers
 - `internal/wda`: start WDA and send it requests
+- `internal/device`: one controller per phone: start, stop, idle release, and the checks on every
+  request to WDA (locked phone, blocked apps)
+- `internal/server`: the HTTP API on a Unix socket
+- `internal/config`, `registry`, `network`, `fault`: settings, known phones, Tailscale, error codes
+- `cmd/xd`: the background service
 - `cmd/phonecheck`: hardware test. Connects, locks, starts WDA, takes a screenshot (never
   saved), stops and releases
 
@@ -13,3 +18,16 @@ go build ./cmd/phonecheck
 ```
 
 The phone must be unlocked and on Wi-Fi, with the developer disk image mounted and WDA installed.
+
+## Running the service by hand
+
+Until the CLI exists, put the phone's files in the data folder (`X_DATA`, or on a Mac
+`~/Library/Application Support/x`): `devices/<udid>.json` and `pairing/<udid>.json`.
+
+```sh
+go build ./cmd/xd && ./xd &
+S=/tmp/x-$(id -u)/d.sock
+curl --unix-socket $S -X POST http://x/v1/devices/<name>/up
+curl --unix-socket $S http://x/d/<name>/screenshot
+curl --unix-socket $S -X POST http://x/v1/devices/<name>/down
+```

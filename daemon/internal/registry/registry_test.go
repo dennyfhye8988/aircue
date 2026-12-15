@@ -1,0 +1,35 @@
+package registry
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestFind(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "devices"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	add := func(file, body string) {
+		if err := os.WriteFile(filepath.Join(dir, "devices", file), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("00001111-A.json", `{"udid":"00001111-A","alias":"main","ip":"100.1.1.1","wda_bundle_id":"w"}`)
+	add("00001111-B.json", `{"udid":"00001111-B","ip":"100.1.1.2","wda_bundle_id":"w"}`)
+	r := Registry{dir}
+	for name, want := range map[string]string{"main": "00001111-A", "00001111-B": "00001111-B", "00001111": "", "nope": "", "": ""} {
+		d, err := r.Find(name)
+		if d.UDID != want || (err == nil) != (want != "") {
+			t.Errorf("%q: got %q, %v", name, d.UDID, err)
+		}
+	}
+	if d, _ := r.Find("main"); d.Port != 49152 {
+		t.Errorf("port %d", d.Port)
+	}
+	add("evil.json", `{"udid":"../../evil","ip":"100.1.1.3","wda_bundle_id":"w"}`)
+	if _, err := r.List(); err == nil {
+		t.Error("accepted a path as UDID")
+	}
+}

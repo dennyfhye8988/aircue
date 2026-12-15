@@ -226,10 +226,10 @@ index 0000000..5a6d881
 +}
 diff --git a/ios/tunnel/direct.go b/ios/tunnel/direct.go
 new file mode 100644
-index 0000000..d21b01a
+index 0000000..c16a51e
 --- /dev/null
 +++ b/ios/tunnel/direct.go
-@@ -0,0 +1,217 @@
+@@ -0,0 +1,225 @@
 +package tunnel
 +
 +import (
@@ -340,6 +340,9 @@ index 0000000..d21b01a
 +// ErrPairingRejected means the device didn't accept the identity.
 +var ErrPairingRejected = errors.New("the device rejected the pairing identity")
 +
++// ErrUnreachable means the pairing port could not be reached.
++var ErrUnreachable = errors.New("the device's pairing port is unreachable")
++
 +// ConnectDirect opens a tunnel to a device at a known address, such as a VPN address.
 +// It only verifies an existing pairing and never starts a new one.
 +func ConnectDirect(ctx context.Context, dial DialFunc, host string, port int, id HostIdentity) (_ *DirectTunnel, err error) {
@@ -355,7 +358,7 @@ index 0000000..d21b01a
 +
 +	control, err := dial(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 +	if err != nil {
-+		return nil, fmt.Errorf("ConnectDirect: pairing port: %w", err)
++		return nil, fmt.Errorf("ConnectDirect: %w: %w", ErrUnreachable, err)
 +	}
 +	t.closers = append(t.closers, control)
 +	defer closeOnCancel(ctx, control)()
@@ -369,7 +372,12 @@ index 0000000..d21b01a
 +		return nil, fmt.Errorf("ConnectDirect: handshake: %w", err)
 +	}
 +	if err := ts.verifyPair(); err != nil {
-+		return nil, fmt.Errorf("ConnectDirect: %w: %w", ErrPairingRejected, err)
++		// Only an error sent by the device is a rejection; the connection may also have failed.
++		var rejected tlvError
++		if errors.As(err, &rejected) {
++			return nil, fmt.Errorf("ConnectDirect: %w: %w", ErrPairingRejected, err)
++		}
++		return nil, fmt.Errorf("ConnectDirect: verify pairing: %w", err)
 +	}
 +	tunnelPort, err := ts.createTcpTunnelListener()
 +	if err != nil {

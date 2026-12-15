@@ -1,0 +1,102 @@
+// Package network finds the phone in Tailscale and decides how to reach it.
+package network
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"os/exec"
+
+	"github.com/danielpaulus/go-ios/ios/tunnel"
+	"golang.org/x/net/proxy"
+
+	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
+)
+
+// Status is the part of `tailscale status --json` that we use.
+type Status struct {
+	TUN  bool // Tailscale has a network interface on this computer
+	Peer map[string]Peer
+}
+
+type Peer struct {
+	ID           string
+	TailscaleIPs []string
+}
+
+// ReadStatus asks the local Tailscale.
+func ReadStatus(ctx context.Context) (Status, error) {
+	var s Status
+	for _, name := range []string{"tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"} {
+		bin, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		out, err := exec.CommandContext(ctx, bin, "status", "--json").Output()
+		if err != nil {
+			return s, fmt.Errorf("tailscale status: %w", err)
+		}
+		return s, json.Unmarshal(out, &s)
+	}
+	return s, errors.New("the tailscale command was not found")
+}
+
+// Address returns the phone's current Tailscale IPv4 address, or the saved one if Tailscale
+// doesn't know the phone.
+func (s Status) Address(d registry.Device) string {
+	if d.TailscaleID == "" {
+		return d.IP
+	}
+	for _, p := range s.Peer {
+		if p.ID != d.TailscaleID {
+			continue
+		}
+		for _, a := range p.TailscaleIPs {
+			if ip := net.ParseIP(a); ip != nil && ip.To4() != nil {
+				return a
+			}
+		}
+	}
+	return d.IP
+}
+
+// Dialer returns how to open connections to the phone, and the name of the mode. Both the
+// pairing and the tunnel connection must use it.
+func Dialer(mode string, s Status, statusErr error) (tunnel.DialFunc, string, error) {
+	direct := (&net.Dialer{}).DialContext
+	switch mode {
+	case "direct":
+		return direct, "direct", nil
+	case "auto", "":
+		// Trust Tailscale's own status. Testing whether the phone answers could hide a broken
+		// setup: a VM may reach it through its host.
+		if statusErr != nil {
+			return nil, "", fault.Wrap(fault.NotConfigured, statusErr, "can't ask Tailscale how to reach the phone", "start Tailscale, or set network to direct or socks5://host:port")
+		}
+		if s.TUN {
+			return direct, "direct", nil
+		}
+		if mode = os.Getenv("ALL_PROXY"); mode == "" {
+			return nil, "", fault.New(fault.NotConfigured, "Tailscale has no network interface here and no proxy is set", "set network to socks5://host:port")
+		}
+	}
+	u, err := url.Parse(mode)
+	if err != nil || (u.Scheme != "socks5" && u.Scheme != "socks5h") || u.Host == "" {
+		return nil, "", fault.New(fault.NotConfigured, "the network setting is not valid", "use auto, direct or socks5://host:port") // may hold a password
+	}
+	var auth *proxy.Auth
+	if u.User != nil {
+		pass, _ := u.User.Password()
+		auth = &proxy.Auth{User: u.User.Username(), Password: pass}
+	}
+	d, err := proxy.SOCKS5("tcp", u.Host, auth, &net.Dialer{})
+	if err != nil {
+		return nil, "", err
+	}
+	return d.(proxy.ContextDialer).DialContext, "socks5", nil
+}

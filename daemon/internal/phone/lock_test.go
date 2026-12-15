@@ -46,7 +46,7 @@ func (f *fakeFS) Close() error             { f.closed = true; return nil }
 var me = Owner{Host: "me", PID: 1}
 
 func take(fs *fakeFS) (*Lock, error) {
-	return acquire(context.Background(), fs, me, 50*time.Millisecond, time.Millisecond)
+	return acquire(context.Background(), fs, me, false, 50*time.Millisecond, time.Millisecond)
 }
 
 func TestAcquireFreeLockAndRelease(t *testing.T) {

@@ -1,0 +1,206 @@
+// Package server offers the daemon's HTTP API on a Unix socket.
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/nicorobinreal/airswipe/daemon/internal/device"
+	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+)
+
+// ErrRunning means another daemon already serves this user.
+var ErrRunning = errors.New("another daemon is already running")
+
+// SocketPath is the user's socket. X_SOCKET overrides it.
+func SocketPath() string {
+	if p := os.Getenv("X_SOCKET"); p != "" {
+		return p
+	}
+	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
+		if p := filepath.Join(dir, "x", "d.sock"); len(p) < 100 {
+			return p
+		}
+	}
+	return "/tmp/x-" + strconv.Itoa(os.Getuid()) + "/d.sock"
+}
+
+// Listen opens the socket. Anyone who can open it controls the phones, so its folder must
+// belong to this user alone. The returned function removes the socket.
+func Listen(path string) (net.Listener, func(), error) {
+	if len(path) > 103 {
+		return nil, nil, fmt.Errorf("the socket path is too long: %s", path)
+	}
+	dir := filepath.Dir(path)
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+		return nil, nil, err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !info.IsDir() || !ok || int(st.Uid) != os.Getuid() || info.Mode().Perm() != 0o700 {
+		return nil, nil, fmt.Errorf("%s must be a folder that only you can open (mode 0700)", dir)
+	}
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = lock.Close()
+		return nil, nil, ErrRunning
+	}
+	_ = os.Remove(path) // left over from a crash; the lock shows that nobody uses it
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		_ = lock.Close()
+		return nil, nil, err
+	}
+	return l, func() {
+		_ = l.Close()
+		_ = os.Remove(path)
+		_ = lock.Close()
+	}, nil
+}
+
+type Server struct {
+	devices *device.Manager
+	logs    *LogBuffer
+	log     *slog.Logger
+	version string
+	started time.Time
+	open    atomic.Int64 // requests in progress
+	last    atomic.Int64 // time of the latest request
+}
+
+func New(devices *device.Manager, logs *LogBuffer, log *slog.Logger, version string) *Server {
+	s := &Server{devices: devices, logs: logs, log: log, version: version, started: time.Now()}
+	s.last.Store(time.Now().UnixNano())
+	return s
+}
+
+// WaitIdle returns when nothing has used the daemon for the given time.
+func (s *Server) WaitIdle(ctx context.Context, grace time.Duration) {
+	tick := time.NewTicker(min(time.Second, grace/4))
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if s.open.Load() > 0 || s.devices.Busy() {
+				s.last.Store(time.Now().UnixNano())
+			} else if time.Since(time.Unix(0, s.last.Load())) >= grace {
+				return
+			}
+		}
+	}
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, map[string]any{"version": s.version, "pid": os.Getpid(), "uptime_s": int(time.Since(s.started).Seconds()), "busy": s.devices.Busy()})
+	})
+	mux.HandleFunc("GET /v1/devices", func(w http.ResponseWriter, _ *http.Request) {
+		list, err := s.devices.List()
+		if err != nil {
+			device.WriteError(w, err)
+			return
+		}
+		writeJSON(w, list)
+	})
+	mux.HandleFunc("GET /v1/devices/{d}", s.withDevice(func(w http.ResponseWriter, _ *http.Request, d *device.Device) {
+		writeJSON(w, d.Info())
+	}))
+	mux.HandleFunc("POST /v1/devices/{d}/up", s.withDevice(s.up))
+	mux.HandleFunc("POST /v1/devices/{d}/down", s.withDevice(func(w http.ResponseWriter, r *http.Request, d *device.Device) {
+		if err := d.Down(r.Context()); err != nil {
+			device.WriteError(w, err)
+			return
+		}
+		writeJSON(w, d.Info())
+	}))
+	mux.HandleFunc("GET /v1/logs", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		_, _ = w.Write(s.logs.Bytes())
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.open.Add(1)
+		defer func() {
+			s.last.Store(time.Now().UnixNano())
+			s.open.Add(-1)
+		}()
+		// Not through the mux: it would redirect unusual paths instead of passing them on.
+		if rest, ok := strings.CutPrefix(r.URL.Path, "/d/"); ok {
+			s.proxy(w, r, rest)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) proxy(w http.ResponseWriter, r *http.Request, rest string) {
+	name, path, _ := strings.Cut(rest, "/")
+	d, err := s.devices.Get(name)
+	if err != nil {
+		device.WriteError(w, err)
+		return
+	}
+	r.URL.Path, r.URL.RawPath = "/"+path, ""
+	d.ServeHTTP(w, r)
+}
+
+func (s *Server) withDevice(f func(http.ResponseWriter, *http.Request, *device.Device)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		d, err := s.devices.Get(r.PathValue("d"))
+		if err != nil {
+			device.WriteError(w, err)
+			return
+		}
+		f(w, r, d)
+	}
+}
+
+// up streams progress, one JSON object per line. The last one has status done or fail.
+func (s *Server) up(w http.ResponseWriter, r *http.Request, d *device.Device) {
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.WriteHeader(http.StatusOK)
+	out := make(chan device.Event, 64)
+	done := make(chan struct{})
+	go func() { // events can come from several goroutines
+		defer close(done)
+		enc := json.NewEncoder(w)
+		for e := range out {
+			_ = enc.Encode(e)
+			_ = http.NewResponseController(w).Flush()
+		}
+	}()
+	q := r.URL.Query()
+	err := d.Up(r.Context(), device.UpOptions{Wait: q.Get("wait") == "true", NoReturn: q.Get("return") == "false"}, func(e device.Event) { out <- e })
+	if err != nil {
+		out <- device.Event{Status: "fail", Error: fault.From(err)}
+	} else {
+		out <- device.Event{Status: "done", Detail: "/d/" + d.Info().UDID}
+	}
+	close(out)
+	<-done
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}

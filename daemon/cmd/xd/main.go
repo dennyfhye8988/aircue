@@ -1,0 +1,80 @@
+// Command xd is the background service. It keeps phones connected between commands, releases
+// them when nobody uses them, and exits when idle.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/danielpaulus/go-ios/ios/golog"
+
+	"github.com/nicorobinreal/airswipe/daemon/internal/config"
+	"github.com/nicorobinreal/airswipe/daemon/internal/device"
+	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
+	"github.com/nicorobinreal/airswipe/daemon/internal/server"
+)
+
+var version = "dev"
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "xd:", err)
+		if errors.Is(err, server.ErrRunning) {
+			os.Exit(3)
+		}
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	paths, err := config.DefaultPaths()
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Load(paths.Config)
+	if err != nil {
+		return err
+	}
+	logs := &server.LogBuffer{}
+	log := slog.New(slog.NewJSONHandler(io.MultiWriter(os.Stderr, logs), nil))
+	// go-ios logs whole messages at lower levels, and those can hold what is on screen.
+	golog.SetLogger(slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	l, closeSocket, err := server.Listen(server.SocketPath())
+	if err != nil {
+		return err
+	}
+	defer closeSocket()
+
+	reg := registry.Registry{Dir: paths.Data}
+	devices := device.NewManager(reg, cfg, device.NewConnector(cfg, reg, version), log)
+	s := server.New(devices, logs, log, version)
+	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn)}
+	failed := make(chan error, 1)
+	go func() { failed <- srv.Serve(l) }()
+	log.Info("started", "version", version, "pid", os.Getpid())
+
+	idle := make(chan struct{})
+	go func() { s.WaitIdle(ctx, cfg.Timeouts.DaemonGrace.Duration); close(idle) }()
+	select {
+	case err := <-failed:
+		return err
+	case <-idle: // also when a signal ends ctx
+	}
+	log.Info("stopping")
+	_ = l.Close() // from here a client starts a new daemon once this one is gone
+	closeCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	devices.Close(closeCtx)
+	return srv.Shutdown(closeCtx)
+}

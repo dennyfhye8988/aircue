@@ -15,7 +15,7 @@ How it works:
 
 **Main use:** the owner asks an agent for something from the phone itself, for example in a chat app, and the agent then carries it out on that same phone. It's a personal phone with a passcode, and the owner is usually holding it.
 
-**Status:** the main parts were tested by hand on an iPhone 15 Pro with iOS 26.5.2, and they work. The remaining questions are the gates in milestone M0.
+**Status:** the daemon works on an iPhone 15 Pro with iOS 26.5.2 (milestones M0 to M2). The CLI is next.
 
 ## Feasibility results
 
@@ -85,7 +85,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 ## Architecture
 
 - **CLI `x` (TypeScript, Bun):** commands, prompts and JSON output. Starts the daemon when needed.
-- **Daemon `xd` (Go):** one per user. Serves HTTP on a Unix socket. One actor (goroutine) per phone owns its tunnel, lock, WDA session and timers, and recovers its own panics.
+- **Daemon `xd` (Go):** one per user. Serves HTTP on a Unix socket. One actor (goroutine) per phone owns its tunnel, lock, WDA session and timers.
 - **Phone:** reached on two TCP ports at its Tailscale IP: the pairing port (usually 49152) and a tunnel port chosen per connection. Everything else runs inside the tunnel.
 - **Master:** a Mac with Xcode. Does onboarding and signing, and serves records with `x sync serve`.
 
@@ -141,11 +141,11 @@ Anyone with this file has developer access to the phone. All runners share one i
 
 ## Using the owner's own phone
 
-- **Taking over the screen:** WDA leaves the app the owner is in. `wda up` records the app in front before it starts WDA, and `wda down` returns to it. `--no-return` turns this off.
+- **Taking over the screen:** WDA leaves the app the owner is in. `wda up` records the app in front before it starts WDA, and `wda down` or the idle timeout returns to it. It goes to the Home Screen instead if that app is blocked. `--no-return` turns this off.
 - **Passcode prompt:** WDA waits up to 60 s for approval. If it isn't ready after 5 s, send a progress event saying "If the phone asks, enter the passcode to allow UI Automation". If it times out, return `needs_human`.
 - **Locking:** if the phone is locked during a task, stop sending input and return `needs_human`. Check whether WDA can keep the screen awake without changing the owner's Auto-Lock setting.
 - **Stopping:** `wda down` on the runner that holds the session stops it at once. Locking the phone must also stop input.
-- **Blocked apps:** `apps.blocked` is a list of bundle IDs, such as banking, e-ID and authenticator apps. The daemon refuses to launch them, and refuses input and screenshots while one is in front. It prevents mistakes. It doesn't stop someone who has the pairing record, and opening an app between the check and the action can slip past it.
+- **Blocked apps:** `apps.blocked` is a list of bundle IDs, such as banking, e-ID and authenticator apps. The daemon refuses to launch them, and refuses input, screenshots and video while one is in front. Two sources are checked before each request, iOS's own app reports and WDA, and either can refuse; so does a failed check. A running video stream is checked every second. Screen recording is off while any app is blocked. It prevents mistakes. It doesn't stop someone who has the pairing record, and opening an app between the check and the action can slip past it.
 
 ## Wi-Fi requirement
 
@@ -230,8 +230,9 @@ Every command supports `--json` and fixed exit codes. Commands marked TTY need a
 | 18 | `lost` | The connection or lock was lost during a session |
 | 19 | `version_mismatch` | CLI and running daemon differ, and the daemon is busy |
 | 20 | `pairing_rejected` | The phone refused the pairing record |
+| 21 | `blocked` | The owner blocked the app, or the check failed |
 
-Errors have the form `{code, step, message, fix}`.
+Errors have the form `{code, step, message, fix}`. From the WDA proxy they also have WebDriver's `value.error` and `value.message`.
 
 ## Daemon API
 
@@ -251,7 +252,7 @@ HTTP/1.1 on one Unix socket per user.
 | `ANY /d/{d}/…` | Proxy to WDA on port 8100 in the tunnel |
 | `GET /d/{d}/mjpeg` | Proxy to the video stream on port 9100 |
 
-**Progress event:** `{"step":"resolve|tunnel|lock|ddi|install|launch|ready","status":"start|ok|skip|fail","ms":1234,"detail":"…"}`. The last event has `{socket, basePath}` or an error.
+**Progress event:** `{"step":"resolve|tunnel|lock|ddi|install|apps|ready","status":"start|ok|skip|fail|info","ms":1234,"detail":"…"}`. The last event has status `done`, with the proxy path in `detail`, or status `fail` with an error. Options: `?wait=true`, `?return=false`.
 
 **Socket:** `$XDG_RUNTIME_DIR/x/d.sock` on Linux when set, otherwise `/tmp/x-$UID/d.sock`. Keep it under 104 bytes. The folder is mode 0700 and must be owned by the user; refuse to start otherwise.
 
@@ -263,8 +264,8 @@ HTTP/1.1 on one Unix socket per user.
 
 **Repeated and interrupted calls**
 
-- A second `up` for the same phone joins the one in progress and gets the same events.
-- If the client disconnects during `up`, the steps continue. The idle timer cleans up if nobody uses the result.
+- A second `up` for the same phone waits for the one in progress, then reports that it's already up.
+- If the client disconnects during `up`, the start is cancelled and the phone released. Stopping the command must give the phone back.
 - `down` during `up` cancels it and releases everything.
 - v1 doesn't track which agent started a session: any local client can run `down`. This is a known limitation.
 
@@ -291,10 +292,10 @@ On the master (a Mac with Xcode), with the cable. Each step can be repeated and 
 | `resolve` | Look up the phone's IP by its stable Tailscale ID | 5 s |
 | `tunnel` | Pairing port → pair-verify → tunnel → service list | 15 s |
 | `lock` | Open `/.x-device.lock` and take the exclusive AFC lock without blocking. On success, write `/.x-device.owner` with `{host, pid, since, version}` | 45 s |
-| `ddi` | Mount the disk image if missing, then read the service list again. Needs internet access | 120 s |
-| `install` | Install if WDA is missing, its build number differs, or its profile on the phone expires sooner than the synced one. Never signs: exit code 13 or 14 if there is no valid signed file | 180 s |
-| `launch` | Start XCUITest with `USE_IP` set to the tunnel address | 30 s |
-| `ready` | Poll `/status` through the tunnel. Show the passcode hint after 5 s | 75 s |
+| `ddi` | Mount Apple's disk image if missing, then read the service list again. It comes from `image_dir`, never from a third-party download. Needs internet access | 120 s |
+| `install` | Install if WDA is missing or its build number differs, so `signing renew` must give every build a new number. Never signs: exit code 13 or 14 if WDA must be installed and there is no valid signed file | 180 s |
+| `apps` | Follow which apps are on screen, and record the owner's app | 10 s |
+| `ready` | Start XCUITest with `USE_IP` set to the tunnel address, then poll `/status` through the tunnel. Show the passcode hint after 5 s | 75 s |
 
 Any failure releases the lock and closes the tunnel.
 
@@ -334,7 +335,7 @@ This also leaves out ports 8100 and 9100, as a second layer of protection for WD
 
 - **Server:** `x sync serve` on the master, bound to its Tailscale IP, port 7300. The master must run Tailscale with a normal network interface, or it can't tell callers apart.
 - **Access:** check each caller with Tailscale's WhoIs. Allow `tag:ios-runner` (configurable) and the master's own user.
-- **Content:** `devices/<udid>.json`, `pairing/<udid>.json`, the signed WDA, and a manifest with hashes. Never lockdown records. Signing keys stay in the master's Keychain.
+- **Content:** `devices/<udid>.json`, `pairing/<udid>.json`, the signed WDA, Apple's developer disk image from the master's Xcode (runners without Xcode need it), and a manifest with hashes. Never lockdown records. Signing keys stay in the master's Keychain.
 - **Runner pulls:** at daemon start if the last pull is older than 10 min, every 10 min while running, and on `x sync`. If the master is off, use the local copy and warn.
 - **Writes:** download to a temporary file, check the hash, then rename.
 - **Removals:** the manifest is the full list. Delete local files that aren't in it, after the current session ends.
@@ -359,6 +360,7 @@ All secrets are mode 0600 in 0700 folders. Logs must never contain keys, pairing
 | `role` | none (`master` or `runner`) |
 | `master` | none (`100.x.y.z:7300`) |
 | `network` | `auto` |
+| `image_dir` | Xcode's `/Library/Developer/DeveloperDiskImages/iOS_DDI/Restore` |
 | `timeouts.wda_idle` | `10m` |
 | `timeouts.tunnel_grace` | `30s` |
 | `timeouts.daemon_grace` | `60s` |
@@ -369,7 +371,7 @@ All secrets are mode 0600 in 0700 folders. Logs must never contain keys, pairing
 | `sync.listen` | Tailscale IP, port 7300 |
 | `sync.allow_tags` | `tag:ios-runner` |
 
-Environment variables override these (`X_MASTER`, `X_NETWORK`, …).
+Environment variables override these (`X_MASTER`, `X_NETWORK`, …). The daemon refuses to start with an unknown setting, so a misspelled `apps.blocked` can't go unnoticed.
 
 ## Milestones
 
@@ -390,18 +392,19 @@ G1 to G3 must pass before the rest is built.
 - [x] `RPPairing` framing for a direct TCP connection to a known address. go-ios currently uses RemoteXPC here. Start from the G1 patch.
 - [x] Replace the localhost forwarder with in-process dialing through gVisor. This changes how every go-ios service connects.
 - [x] Replaceable dialer for the outer connections.
-- [ ] Test it with SOCKS5 and on Linux.
+- [x] Test it with SOCKS5 (a small local proxy, see `docs/m2.md`).
+- [ ] Test it on Linux.
 - [x] Our pairing record format, with `host_identifier`; no automatic pairing.
 - [x] AFC `FILE_LOCK`.
 - [x] Done when: a Go test program connects, locks, starts WDA and takes a screenshot, with no local TCP port open.
 
-**M2 — Daemon**
+**M2 — Daemon. Done Dec 15** (see `docs/m2.md`)
 
-- [ ] Socket server, router, start lock, idle exit, version check.
-- [ ] Device actor with all `wda up` steps except signing; proxy; progress events; error codes.
-- [ ] Lock retry, 15 s self-stop, idle timers.
-- [ ] Return to the previous app, passcode hint, blocked apps, stop when the phone is locked.
-- [ ] Done when: a script controls the phone through the socket, and the phone is released when idle. Use a hand-written device record and a WDA signed in M0.
+- [x] Socket server, router, start lock, idle exit. The CLI does the version check (M3).
+- [x] Device actor with all `wda up` steps except signing; proxy; progress events; error codes.
+- [x] Lock retry, 15 s self-stop, idle timers.
+- [x] Return to the previous app, passcode hint, blocked apps, stop when the phone is locked.
+- [x] Done when: a script controls the phone through the socket, and the phone is released when idle. Use a hand-written device record and a WDA signed in M0.
 
 **M3 — CLI**
 
@@ -458,7 +461,7 @@ G1 to G3 must pass before the rest is built.
 | The certificate exists but its private key isn't on this Mac | Stop and explain. The user can export it from the Mac that has it. Never revoke it |
 | Keychain is locked or asks for permission during signing | Signing is always run by a person at the Mac |
 | A runner is compromised | Its pairing record gives full developer access. Pair again and sync. Keep runners few and trusted |
-| One daemon serves every phone | Accepted for v1; each actor recovers from its own errors |
+| One daemon serves every phone, so a crash for one phone stops all | Accepted for v1. The phones free their locks after about 30 s |
 
 ## References
 

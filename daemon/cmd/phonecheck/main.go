@@ -83,7 +83,7 @@ func run(ctx context.Context, host string, port int, recordPath, bundle string, 
 	defer s.Close()
 	logf("connected, %d services", len(s.Device.Rsd.GetServices()))
 
-	lock, err := s.AcquireLock(ctx, "phonecheck")
+	lock, err := s.AcquireLock(ctx, "phonecheck", false)
 	if err != nil {
 		return err
 	}

@@ -64,8 +64,8 @@ type Lock struct {
 }
 
 // AcquireLock takes the lock. If it's taken, it waits only when the holder may be a
-// leftover: one that started recently or ran on this computer.
-func (s *Session) AcquireLock(ctx context.Context, version string) (*Lock, error) {
+// leftover: one that started recently or ran on this computer. With wait, it waits until ctx ends.
+func (s *Session) AcquireLock(ctx context.Context, version string, wait bool) (*Lock, error) {
 	fs, err := openLockFS(s)
 	if err != nil {
 		return nil, err
@@ -74,7 +74,7 @@ func (s *Session) AcquireLock(ctx context.Context, version string) (*Lock, error
 	me := Owner{Host: host, PID: os.Getpid(), Version: version}
 	stop := context.AfterFunc(ctx, func() { _ = fs.Close() })
 	defer stop()
-	l, err := acquire(ctx, fs, me, lockRetryFor, lockRetryEvery)
+	l, err := acquire(ctx, fs, me, wait, lockRetryFor, lockRetryEvery)
 	if err != nil {
 		_ = fs.Close()
 		return nil, err
@@ -83,7 +83,7 @@ func (s *Session) AcquireLock(ctx context.Context, version string) (*Lock, error
 	return l, nil
 }
 
-func acquire(ctx context.Context, fs lockFS, me Owner, retryFor, retryEvery time.Duration) (*Lock, error) {
+func acquire(ctx context.Context, fs lockFS, me Owner, wait bool, retryFor, retryEvery time.Duration) (*Lock, error) {
 	start := time.Now()
 	for {
 		err := fs.TryLock()
@@ -95,7 +95,7 @@ func acquire(ctx context.Context, fs lockFS, me Owner, retryFor, retryEvery time
 		}
 		owner, _ := fs.ReadOwner() // missing or unreadable: report busy without details
 		mayBeLeftover := owner == nil || owner.Host == me.Host || time.Since(owner.Since) < retryFor
-		if !mayBeLeftover || time.Since(start) >= retryFor {
+		if !wait && (!mayBeLeftover || time.Since(start) >= retryFor) {
 			return nil, &BusyError{Owner: owner}
 		}
 		select {
