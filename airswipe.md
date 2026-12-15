@@ -13,7 +13,9 @@ How it works:
 3. The daemon starts **WebDriverAgent (WDA)** on the phone. WDA performs the taps, screenshots and typing.
 4. A lock on the phone stops two computers from using it at the same time.
 
-**Status:** the main parts were tested by hand on an iPhone 15 Pro with iOS 26.5.2, and they work. Three questions remain; they are the gates in milestone M0 and must pass before the rest is built.
+**Main use:** the owner asks an agent for something from the phone itself, for example in a chat app, and the agent then carries it out on that same phone. It's a personal phone with a passcode, and the owner is usually holding it.
+
+**Status:** the main parts were tested by hand on an iPhone 15 Pro with iOS 26.5.2, and they work. The remaining questions are the gates in milestone M0.
 
 ## Feasibility results
 
@@ -39,6 +41,11 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 - **WDA has no password.** When listening on every interface, it accepted direct connections on the phone's Tailscale address with no pairing key.
 - **`tailscale ping` is not a health check.** It failed from the Mac while connections worked, and succeeded from a VM whose connections were blocked by access rules. Always test with a TCP connection to the pairing port.
 
+**Known from earlier testing**
+
+- **The phone must have joined a Wi-Fi network.** On mobile data alone, nothing listens on the pairing port. [A published write-up](https://dev.to/kvnpt/how-to-remotely-iterate-deploy-your-sideloaded-ios-apps-over-tailnet-jak) reports the same: joining any network is enough, and it doesn't need internet access.
+- **iOS asks for the passcode** ("Enable UI Automation") before the first WDA start. Later starts that day didn't ask again. Developers report that it returns after hours or days. Whether a restart always brings it back is untested.
+
 **Not tested:** Go (all tests used Python), go-ios signing, iOS versions other than 26.5.2, a locked or restarted phone, real containers, sessions over one minute.
 
 ## Decisions
@@ -50,7 +57,9 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 | WDA | Appium's WDA at a pinned version, plus a small patch to bind to the tunnel address |
 | Locking | The AFC lock on the phone, between computers. No central lock and no lease file |
 | Several agents on one computer | Allowed, but not coordinated in v1. The user makes sure they don't use one phone at once |
-| Phone state | Always on, unlocked, on Wi-Fi and connected to Tailscale. Anything else gives a clear error, with no recovery attempt |
+| Phone | The owner's personal phone, with its passcode kept. The owner is present to unlock it and approve prompts |
+| Phone state during a task | Unlocked, joined to a Wi-Fi network and connected to Tailscale. Anything else gives a clear error |
+| Away from Wi-Fi | Join a small access point with no internet, such as an ESP32 powered by the phone. Tailscale should then use mobile data (gate G4) |
 | iOS versions | 18.2 or later. Only 26.5.2 is tested so far |
 | pymobiledevice3 | Reference for behaviour only. It is GPLv3: do not copy or translate its code |
 
@@ -69,7 +78,8 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 - Appium server, simulators, Android, Windows, a graphical interface.
 - Free Apple accounts.
 - Coordinating several agents on one computer. A client-side lock can be added later.
-- Unlocking the phone, or recovering it after a restart.
+- Unlocking the phone, entering its passcode, or recovering it after a restart.
+- Unattended use. It would need a separate phone without a passcode.
 
 ## Architecture
 
@@ -88,6 +98,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 /go-ios   fork, as a submodule or Go module replace
 /api      OpenAPI schema and type generators for TS and Go
 /wda      pinned WDA version, our patch, build script, LICENSE
+/firmware ESP32 access point for use away from Wi-Fi
 /spikes   throwaway test scripts
 /docs     design and protocol notes, M0 findings
 ```
@@ -127,6 +138,27 @@ Anyone with this file has developer access to the phone. All runners share one i
 - Closing the tunnel ends every connection inside it, including WDA.
 - The tunnel address changes every time, so WDA must be relaunched with the new address after a reconnect.
 - After a restart, the phone isn't reachable until someone unlocks it. The disk image must then be mounted again.
+
+## Using the owner's own phone
+
+- **Taking over the screen:** WDA leaves the app the owner is in. `wda up` records the app in front before it starts WDA, and `wda down` returns to it. `--no-return` turns this off.
+- **Passcode prompt:** WDA waits up to 60 s for approval. If it isn't ready after 5 s, send a progress event saying "If the phone asks, enter the passcode to allow UI Automation". If it times out, return `needs_human`.
+- **Locking:** if the phone is locked during a task, stop sending input and return `needs_human`. Check whether WDA can keep the screen awake without changing the owner's Auto-Lock setting.
+- **Stopping:** `wda down` on the runner that holds the session stops it at once. Locking the phone must also stop input.
+- **Blocked apps:** `apps.blocked` is a list of bundle IDs, such as banking, e-ID and authenticator apps. The daemon refuses to launch them, and refuses input and screenshots while one is in front. It prevents mistakes. It doesn't stop someone who has the pairing record, and opening an app between the check and the action can slip past it.
+
+## Away from Wi-Fi
+
+The phone's pairing service only listens once the phone has joined a Wi-Fi network, so a tiny access point can stand in for real Wi-Fi. The suggested hardware is a Seeed XIAO ESP32-C3 powered from the phone's USB-C port.
+
+**Starting configuration, to be confirmed in G4**
+
+- WPA2 network with a unique name and a strong password; one client at most.
+- DHCP gives an address but no router and no DNS server, so iOS should keep using mobile data for everything else.
+- No forwarding, no internet and no imitation of Apple's connectivity check.
+- Firmware in `/firmware`. The Wi-Fi password is set when flashing and never committed.
+
+Another device's hotspot is the fallback.
 
 ## WDA build and signing
 
@@ -181,10 +213,10 @@ Every command supports `--json` and fixed exit codes. Commands marked TTY need a
 | 2 | `usage` | Wrong arguments |
 | 10 | `busy` | Another computer holds the lock |
 | 11 | `not_up` | WDA isn't running |
-| 12 | `needs_human` | Phone is reachable but needs a person: locked, Trust, Developer Mode |
+| 12 | `needs_human` | Phone is reachable but needs a person: locked, passcode prompt, Trust, Developer Mode |
 | 13 | `signing_not_configured` | Master has no API key or certificate |
 | 14 | `signature_expired` | Renew on the master |
-| 15 | `unreachable` | No connection to the pairing port. Could be off Wi-Fi, restarted, or blocked by access rules; the host can't tell which |
+| 15 | `unreachable` | No connection to the pairing port. Could be on mobile data only, restarted, or blocked by access rules; the host can't tell which. Suggest joining Wi-Fi first |
 | 16 | `tunnel_failed` | Connected, but the tunnel failed |
 | 17 | `not_configured` | Run `x` first |
 | 18 | `lost` | The connection or lock was lost during a session |
@@ -235,7 +267,7 @@ On the master, with the cable. Each step can be repeated and is saved to `onboar
 1. **Detect** the phone over USB: UDID, name, model, iOS version (18.2 or later).
 2. **Trust:** the person taps Trust and enters the passcode.
 3. **Developer Mode:** show the setting, then wait while the person turns it on, the phone restarts and they confirm. Skip if already on.
-4. **Phone checklist:** joined to Wi-Fi, Tailscale signed in and always connected, Auto-Lock set to Never, automatic iOS updates off, Low Power Mode off. Explain that the phone should be a dedicated device.
+4. **Phone checklist:** joined to Wi-Fi, Tailscale signed in and always connected, Low Power Mode off. Suggest turning automatic iOS updates off. Explain what the pairing record gives access to, and offer to fill in the blocked apps list.
 5. **Pairing record:** create it over the cable through `com.apple.dt.remotepairingdeviced.lockdown`, which shows no prompt. Save every field listed under Pairing record.
 6. **Pairing port:** browse `_remotepairing._tcp` on the local network. If nothing is found, use 49152.
 7. **Tailscale link:** find online iOS devices in Tailscale, and confirm the right one with pair-verify. Save its stable ID and IP.
@@ -254,7 +286,7 @@ On the master, with the cable. Each step can be repeated and is saved to `onboar
 | `ddi` | Mount the disk image if missing, then read the service list again. Needs internet access | 120 s |
 | `install` | Install if WDA is missing, its build number differs, or its profile on the phone expires sooner than the synced one | 180 s |
 | `launch` | Start XCUITest with `USE_IP` set to the tunnel address | 30 s |
-| `ready` | Poll `/status` through the tunnel | 60 s |
+| `ready` | Poll `/status` through the tunnel. Show the passcode hint after 5 s | 75 s |
 
 Any failure releases the lock and closes the tunnel.
 
@@ -324,6 +356,7 @@ All secrets are mode 0600 in 0700 folders. Logs must never contain keys, pairing
 | `timeouts.tunnel_grace` | `30s` |
 | `timeouts.daemon_grace` | `60s` |
 | `signing.renew_before` | `30d` |
+| `apps.blocked` | empty |
 | `sync.interval` | `10m` |
 | `sync.listen` | Tailscale IP, port 7300 |
 | `sync.allow_tags` | `tag:ios-runner` |
@@ -342,6 +375,12 @@ Build in order. Each ends with something that runs on the real phone. Record res
 | **G2: Private WDA.** The patched WDA binds to the tunnel address. Sign it with Xcode for this test | `/status` and the video stream work in the tunnel; 8100 and 9100 are refused on the phone's Tailscale and Wi-Fi addresses | Bind to every interface, require the access rule above, and document the Wi-Fi risk. Ask the user first |
 | **G3: go-ios signing.** Sign WDA, including its nested test bundle, with the API key, and install it through the tunnel | WDA starts and answers `/status` | Sign with `codesign` on the Mac master, still using go-ios for the profile |
 
+G1 to G3 must pass before the rest is built. G4 can run at any time once the hardware is available, and doesn't block other work.
+
+| Gate | Pass | If it fails |
+| --- | --- | --- |
+| **G4: No real Wi-Fi.** The phone joins the ESP32 network and uses mobile data | Tailscale stays connected over mobile data, 10 of 10 tunnel connections succeed, and the phone stays joined for 30 minutes with the screen on | Try giving out a router address; otherwise use another device's hotspot |
+
 **M1 — go-ios fork**
 
 - [ ] `RPPairing` framing for a direct TCP connection to a known address. go-ios currently uses RemoteXPC here.
@@ -356,6 +395,7 @@ Build in order. Each ends with something that runs on the real phone. Record res
 - [ ] Socket server, router, start lock, idle exit, version check.
 - [ ] Device actor with all `wda up` steps except signing; proxy; progress events; error codes.
 - [ ] Lock retry, 15 s self-stop, idle timers.
+- [ ] Return to the previous app, passcode hint, blocked apps, stop when the phone is locked.
 - [ ] Done when: a script controls the phone through the socket, and the phone is released when idle. Use a hand-written device record and a WDA signed in M0.
 
 **M3 — CLI**
@@ -386,10 +426,11 @@ Build in order. Each ends with something that runs on the real phone. Record res
 **Needed from the user before starting**
 
 - App Store Connect API key file, key ID and issuer ID (for G3 and M4).
-- The iPhone on, unlocked, on Wi-Fi and connected to Tailscale.
+- The iPhone on, unlocked, on Wi-Fi and connected to Tailscale, with someone nearby to enter the passcode.
+- For G4: a XIAO ESP32-C3.
 - The stopped Lima VM `airswipe-test`, as the second computer. It's signed in as the user, so stop it when it isn't needed.
 
-**Allowed without asking:** edit code in this repo, run tests, connect to the test phone, take and release the lock, mount the disk image, install and start our own WDA, take screenshots for tests (delete them afterwards).
+**Allowed without asking:** edit code in this repo, run tests, connect to the test phone, take and release the lock, mount the disk image, install and start our own WDA, take screenshots for tests (delete them afterwards). This is a personal phone: during tests, only use the Home Screen, Settings and our own test apps.
 
 **Always ask first:** creating a certificate, changing Tailscale rules, removing apps or other data from the phone, pairing again, making WDA reachable outside the tunnel, publishing anything. **Never** revoke certificates.
 
@@ -401,7 +442,7 @@ Build in order. Each ends with something that runs on the real phone. Record res
 - **With a phone (`make hw-test DEVICE=…`):** `up` → status, session, screenshot, tap → `down`; a second computer gets `busy`; kill the holder and check release within 45 s; cut the holder's network and check that it stops itself within 15 s; confirm 8100 and 9100 are closed outside the tunnel.
 - **Networks:** direct, SOCKS5 in a real container with WDA running, phone on a different Wi-Fi network.
 - **Long session:** one hour of use with idle gaps.
-- **By hand:** lock the phone, and restart it, to see which error appears.
+- **By hand:** lock the phone during a task. Restart it, unlock it, and check whether the passcode prompt returns.
 
 ## Open risks
 
@@ -415,6 +456,8 @@ Build in order. Each ends with something that runs on the real phone. Record res
 
 ## References
 
+- [Deploying to an iPhone over Tailscale](https://dev.to/kvnpt/how-to-remotely-iterate-deploy-your-sideloaded-ios-apps-over-tailnet-jak): the Wi-Fi requirement
+- [Appium troubleshooting](https://appium.github.io/appium-xcuitest-driver/7.21/guides/troubleshooting): the UI Automation passcode prompt
 - [go-ios](https://github.com/danielpaulus/go-ios) (MIT), read at `ce32dae`: `ios/tunnel/`, `ios/signing/`, `ios/testmanagerd/`, `ios/imagemounter/`, `ios/afc/`
 - [pymobiledevice3](https://github.com/doronz88/pymobiledevice3) (GPLv3, behaviour reference only), read at `63d5494`: `remote/tunnel_service.py`, `services/afc.py`
 - [Appium WebDriverAgent](https://github.com/appium/WebDriverAgent): `WebDriverAgentLib/Routing/FBWebServer.m`, `FBTCPSocket.m`, `Vendor/CocoaAsyncSocket/GCDAsyncSocket.m`
