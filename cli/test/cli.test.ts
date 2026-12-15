@@ -156,6 +156,8 @@ test("updates itself from a release", async () => {
   gh('echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit 4');
   expect(await airswipe("update")).toMatchObject({ code: "not_configured", fix: "run `gh auth login`" });
 
+  expect((await airswipe("doctor")).checks).toMatchObject([{ name: "phone", status: "fail" }, { name: "updates", status: "warn", code: "not_configured" }]);
+
   // "gh release download TAG -R REPO -D FOLDER ..."
   const works = `[ "$2" = view ] && echo v0.0.2 || cp ${releases}/* "$7"`;
   gh(works);

@@ -73,6 +73,9 @@ function print(value: unknown, text: string): void {
 const note = (text: string) => void process.stderr.write(text + "\n");
 const phonePath = (name: string) => `/v1/devices/${encodeURIComponent(name)}`;
 
+const noPhone = () =>
+  fail("not_configured", "no phone is set up on this computer", settings.get("master").value ? "run `airswipe sync`" : "run `airswipe device onboard`, or on a follower `airswipe config set master NAME`");
+
 /** The phone called name, or the only one. Starts the service. */
 async function findPhone(name?: string): Promise<Phone> {
   await ensure();
@@ -80,7 +83,7 @@ async function findPhone(name?: string): Promise<Phone> {
   const all = await call<Phone[]>("GET", "/v1/devices");
   if (all.length === 1) return all[0]!;
   if (all.length === 0)
-    throw fail("not_configured", "no phone is set up on this computer", settings.get("master").value ? "run `airswipe sync`" : "run `airswipe device onboard`, or on a follower `airswipe config set master NAME`");
+    throw noPhone();
   throw fail("usage", "there are several phones; say which one", all.map((p) => p.alias ?? p.udid).join(", "));
 }
 
@@ -128,12 +131,21 @@ const commands: Record<string, Command> = {
   doctor: {
     maxArgs: 1,
     async run([name]) {
-      const p = await findPhone(name);
-      const [checks, updates] = await Promise.all([call<Check[]>("GET", `${phonePath(p.udid)}/doctor`), checkUpdates()]);
+      await ensure();
+      let p: Phone | undefined;
+      const phone = async (): Promise<Check[]> => {
+        if (name || (await call<Phone[]>("GET", "/v1/devices")).length) {
+          p = await findPhone(name);
+          return call<Check[]>("GET", `${phonePath(p.udid)}/doctor`);
+        }
+        const { message, fix, code } = noPhone().failure;
+        return [{ name: "phone", status: "fail", detail: message, fix, code }];
+      };
+      const [checks, updates] = await Promise.all([phone(), checkUpdates()]);
       checks.push(updates);
       const mark = { ok: "ok  ", warn: "warn", fail: "FAIL" };
       print(
-        { udid: p.udid, ok: checks.every((c) => c.status !== "fail"), checks },
+        { udid: p?.udid, ok: checks.every((c) => c.status !== "fail"), checks },
         checks.map((c) => `${mark[c.status]}  ${c.name.padEnd(11)} ${c.detail ?? ""}${c.fix ? `\n                  Fix: ${c.fix}` : ""}`.trimEnd()).join("\n"),
       );
       if (checks.some((c) => c.status === "fail")) process.exitCode = 1;
