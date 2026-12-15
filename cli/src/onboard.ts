@@ -1,4 +1,4 @@
-import { call, type Phone } from "./daemon.ts";
+import { call, wda, type Phone } from "./daemon.ts";
 import { CliError, fail } from "./errors.ts";
 import * as signing from "./signing.ts";
 
@@ -17,8 +17,6 @@ export interface Options {
   /** Replace the pairing key, so that all copies of the old one stop working. */
   newKey: boolean;
   up: (p: Phone) => Promise<void>;
-  /** Sends a request to WDA and returns the size of the answer. */
-  wda: (udid: string, path: string) => Promise<number>;
   note: (s: string) => void;
 }
 
@@ -108,7 +106,7 @@ export async function onboard(o: Options): Promise<Phone> {
     }
   }
   try {
-    await o.wda(usb.udid, "/screenshot");
+    await wda(usb.udid, "GET", "/screenshot");
     note("  took a test screenshot (not saved)");
   } finally {
     await call("POST", `/v1/devices/${usb.udid}/down`);

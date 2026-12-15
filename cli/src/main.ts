@@ -1,7 +1,9 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { call, ensure, events, running, stop, wda, type Check, type Phone } from "./daemon.ts";
 import { CliError, fail, type Failure } from "./errors.ts";
+import * as help from "./help.ts";
 import { logPath, socketPath } from "./paths.ts";
 import { onboard } from "./onboard.ts";
 import { share } from "./share.ts";
@@ -9,38 +11,6 @@ import * as signing from "./signing.ts";
 import * as settings from "./settings.ts";
 import { checkUpdates, update } from "./update.ts";
 import { version } from "./version.ts";
-
-const help = `airswipe ${version}: control an iPhone over Tailscale
-
-  airswipe device onboard [--name NAME]   Set up the iPhone on the cable. Needs a person at the
-                                          phone. Run it again to continue after a problem
-      --new-key                           Replace the pairing key; copies of the old one stop
-                                          working
-  airswipe device remove <phone>          Forget a phone
-  airswipe signing renew                  Build and sign WDA with Xcode, for all phones
-      --allow-account-changes             Let Xcode change the Apple account if it must. Also
-                                          for device onboard
-  airswipe sync serve                     On the master: share its phones with your other
-                                          computers over Tailscale, until Ctrl-C
-  airswipe sync                           On a follower: get the phones from the master now.
-                                          First: airswipe config set master NAME
-  airswipe status [phone]                 Phones, whether they are in use, last error
-  airswipe doctor [phone]                 Check everything, with a fix for each problem
-  airswipe wda up [phone]                 Connect to the phone and start WDA
-      --wait                              Wait while another computer uses the phone
-      --no-return                         Don't reopen the owner's app afterwards
-  airswipe wda down [phone]               Stop WDA and release the phone
-  airswipe wda forward [phone]            Start WDA and open a port on localhost for WebDriver
-      --listen 127.0.0.1:PORT             libraries, until Ctrl-C. Other users of this computer
-      --detach                            can use it too. --detach: until the phone is released
-  airswipe logs [phone] [-n LINES]        Log of the background service
-  airswipe update                         Install the newest release, unless a phone is in use
-  airswipe config                         All settings
-  airswipe config get|set|unset KEY [VALUE]
-
-phone is an alias, a UDID or the start of one. You can leave it out if there is only one.
-Every command accepts --json: the result or error goes to stdout, progress to stderr.
-`;
 
 const options = {
   json: { type: "boolean" },
@@ -53,6 +23,7 @@ const options = {
   name: { type: "string" },
   "new-key": { type: "boolean" },
   "allow-account-changes": { type: "boolean" },
+  phone: { type: "string" },
   lines: { type: "string", short: "n" },
 } as const;
 
@@ -61,6 +32,8 @@ type Flags = { -readonly [K in keyof typeof options]?: (typeof options)[K]["type
 interface Command {
   flags?: (keyof Flags)[];
   maxArgs: number;
+  /** Works on a phone: accepts --phone. "argument": the phone can also be the only argument. */
+  phone?: "argument" | "option";
   run(args: string[], flags: Flags): Promise<void>;
 }
 
@@ -117,6 +90,7 @@ async function up(p: Phone, flags: Flags): Promise<void> {
 const commands: Record<string, Command> = {
   status: {
     maxArgs: 1,
+    phone: "argument",
     async run([name]) {
       if (name) {
         const p = await findPhone(name);
@@ -130,6 +104,7 @@ const commands: Record<string, Command> = {
 
   doctor: {
     maxArgs: 1,
+    phone: "argument",
     async run([name]) {
       await ensure();
       let p: Phone | undefined;
@@ -157,7 +132,7 @@ const commands: Record<string, Command> = {
     flags: ["name", "new-key", "allow-account-changes"],
     async run(_, flags) {
       await ensure();
-      const p = await onboard({ name: flags.name, newKey: !!flags["new-key"], allowAccountChanges: !!flags["allow-account-changes"], up: (p) => up(p, {}), wda, note });
+      const p = await onboard({ name: flags.name, newKey: !!flags["new-key"], allowAccountChanges: !!flags["allow-account-changes"], up: (p) => up(p, {}), note });
       print({ udid: p.udid, alias: p.alias, ready: true }, `\n${nameOf(p)} is ready. Try: airswipe wda up`);
     },
   },
@@ -211,6 +186,7 @@ const commands: Record<string, Command> = {
 
   "wda up": {
     maxArgs: 1,
+    phone: "argument",
     flags: ["wait", "no-return"],
     async run([name], flags) {
       const p = await findPhone(name);
@@ -218,13 +194,49 @@ const commands: Record<string, Command> = {
       const basePath = `/d/${p.udid}`;
       print(
         { udid: p.udid, state: "up", socket: socketPath(), base_path: basePath },
-        `${nameOf(p)} is up. WDA: curl --unix-socket ${socketPath()} http://airswipe${basePath}/status`,
+        `${nameOf(p)} is up. Next: airswipe wda screenshot FILE, or airswipe wda request METHOD PATH [JSON]. When done: airswipe wda down`,
       );
+    },
+  },
+
+  "wda screenshot": {
+    maxArgs: 1,
+    phone: "option",
+    async run([file], flags) {
+      if (!file) throw fail("usage", "say where to save it", "airswipe wda screenshot FILE");
+      const p = await findPhone(flags.phone);
+      const image = Buffer.from(String(await wda(p.udid, "GET", "/screenshot")), "base64");
+      writeFileSync(file, image, { mode: 0o600 });
+      print({ file: resolve(file), bytes: image.length }, `Saved ${file}.`);
+    },
+  },
+
+  "wda request": {
+    maxArgs: 3,
+    phone: "option",
+    async run([method, path, body], flags) {
+      const usage = (message: string) => fail("usage", message, `airswipe wda request METHOD PATH [JSON], such as: airswipe wda request POST /session '{"capabilities":{}}'`);
+      if (!method || !path) throw usage("say which method and path");
+      method = method.toUpperCase();
+      if (!/^(GET|POST|DELETE)$/.test(method)) throw usage("the method must be GET, POST or DELETE");
+      if (!/^\/[!-~]*$/.test(path)) throw usage("the path must start with / and have no spaces or special characters");
+      if (/^\/mjpeg\b/.test(path)) throw fail("usage", "the video stream never ends", "read it from the socket; see airswipe --help");
+      if (body !== undefined) {
+        try {
+          JSON.parse(body);
+        } catch (e) {
+          throw usage("the body isn't JSON: " + (e as Error).message);
+        }
+      }
+      const p = await findPhone(flags.phone);
+      const value = await wda(p.udid, method, path, body ?? (method === "POST" ? "{}" : undefined));
+      print(value ?? null, typeof value === "string" ? value : JSON.stringify(value ?? null));
     },
   },
 
   "wda down": {
     maxArgs: 1,
+    phone: "argument",
     async run([name]) {
       if (!(await running())) return print({ state: "down" }, "Nothing is running.");
       // Not through ensure: a service of another version must be able to release the phone too.
@@ -239,6 +251,7 @@ const commands: Record<string, Command> = {
 
   "wda forward": {
     maxArgs: 1,
+    phone: "argument",
     flags: ["wait", "no-return", "listen", "detach"],
     async run([name], flags) {
       const p = await findPhone(name);
@@ -256,6 +269,7 @@ const commands: Record<string, Command> = {
 
   logs: {
     maxArgs: 1,
+    phone: "argument",
     flags: ["lines"],
     async run([name], flags) {
       const count = Number(flags.lines ?? 200);
@@ -354,16 +368,23 @@ async function main(): Promise<void> {
   const flags = parsed.values as Flags;
   const words = parsed.positionals;
   if (flags.version) return print({ version }, version);
-  if (flags.help || words.length === 0) return void process.stdout.write(help);
-
+  if (words[0] === "help") {
+    words.shift();
+    flags.help = true;
+  }
   const two = words.slice(0, 2).join(" ");
-  const name = Object.hasOwn(commands, two) && words.length > 1 ? two : words[0]!;
+  const name = Object.hasOwn(commands, two) && words.length > 1 ? two : words[0] ?? "";
+  if (flags.help || words.length === 0) return void process.stdout.write(Object.hasOwn(help.commands, name) ? help.commands[name] + "\n" : help.main);
   const command = Object.hasOwn(commands, name) ? commands[name] : undefined;
   if (!command) throw fail("usage", `unknown command: ${two}`, "run `airswipe --help`");
   const args = words.slice(name.split(" ").length);
   if (args.length > command.maxArgs) throw fail("usage", `unexpected argument: ${args[command.maxArgs]}`, "run `airswipe --help`");
   for (const f of Object.keys(flags) as (keyof Flags)[])
-    if (f !== "json" && !command.flags?.includes(f)) throw fail("usage", `${name} has no option --${f}`, "run `airswipe --help`");
+    if (f !== "json" && !(f === "phone" && command.phone) && !command.flags?.includes(f)) throw fail("usage", `${name} has no option --${f}`, "run `airswipe --help`");
+  if (flags.phone !== undefined && command.phone === "argument") {
+    if (args.length) throw fail("usage", "the phone is given twice", "use only --phone");
+    args.push(flags.phone);
+  }
   await command.run(args, flags);
 }
 

@@ -430,7 +430,9 @@ G1 to G3 must pass before the rest is built.
 - [x] Name: `airswipe`. It was free on npm on Dec 15.
 - [ ] Done when: a clean machine runs `doctor` with nothing else installed except Tailscale.
 
-**Later:** agent skill, per-agent session ownership, embedded Tailscale (`tsnet`), one process per phone.
+**For agents:** `airswipe --help` has enough for normal use, and each command's own `--help` has the details. The skill in `skills/airswipe` only says when to be careful and points to the CLI.
+
+**Later:** per-agent session ownership, embedded Tailscale (`tsnet`), one process per phone.
 
 ## Working without interruptions
 

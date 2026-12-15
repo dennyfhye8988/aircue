@@ -57,10 +57,12 @@ function checkSocketFolder(): void {
     throw fail("error", `${dir} must be a folder that only you can open (mode 0700)`, "delete it or correct its mode");
 }
 
-function open(method: string, path: string): Promise<IncomingMessage> {
+function open(method: string, path: string, payload?: string): Promise<IncomingMessage> {
   checkSocketFolder();
   return new Promise((resolve, reject) => {
-    request({ socketPath: socketPath(), method, path, headers: { host: "airswipe" } }, resolve).on("error", reject).end();
+    request({ socketPath: socketPath(), method, path, headers: { host: "airswipe", ...(payload && { "content-type": "application/json", "content-length": Buffer.byteLength(payload) }) } }, resolve)
+      .on("error", reject)
+      .end(payload);
   });
 }
 
@@ -94,13 +96,27 @@ export async function call<T>(method: string, path: string): Promise<T> {
   }
 }
 
-/** Sends a request to WDA and returns the size of the answer. */
-export async function wda(udid: string, path: string): Promise<number> {
+/** Sends a request to WDA and returns the "value" of its answer. */
+export async function wda(udid: string, method: string, path: string, payload?: string): Promise<unknown> {
+  let status: number;
+  let text: string;
   try {
-    return (await body(await checked(await open("GET", `/d/${udid}${path}`)))).length;
+    const res = await open(method, `/d/${udid}${path}`, payload);
+    status = res.statusCode!;
+    text = await body(res);
   } catch (e) {
     throw errno(e) ? lost() : e;
   }
+  let answer;
+  try {
+    answer = JSON.parse(text);
+  } catch {
+    throw fail("error", `WDA's answer isn't JSON (HTTP ${status})`);
+  }
+  if (status < 400) return answer?.value;
+  const { value, ...own } = answer;
+  if (own.code) throw new CliError(own); // from the service, not from WDA
+  throw fail("error", `WDA: ${value?.error ?? `HTTP ${status}`}: ${String(value?.message ?? "").trim()}`);
 }
 
 /** Yields progress events. Ending the loop closes the connection, which cancels the work. */

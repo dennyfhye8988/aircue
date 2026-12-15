@@ -11,6 +11,7 @@ import * as settings from "./settings.ts";
 // repeat the port checks in docs/m0.md: WDA has no password.
 const wda = { version: "16.15.3", commit: "02cb92f0e93c8b021443bcbb8eeb80932c113220" };
 const repository = "https://github.com/appium/WebDriverAgent";
+export const source = `${repository}/tree/v${wda.version}`;
 
 // Needs no app ID of its own on the Apple account: a development profile for any app covers it.
 const bundleId = "com.nicorobinreal.airswipe.WebDriverAgentRunner";
@@ -61,7 +62,7 @@ async function findTeam(): Promise<string> {
 }
 
 /** A clean copy of WDA's source with our bundle ID. */
-async function source(note: (s: string) => void): Promise<string> {
+async function download(note: (s: string) => void): Promise<string> {
   const dir = join(cacheDir(), `wda-${wda.version}`);
   if (!existsSync(dir)) {
     note("  downloading the source of WebDriverAgent " + wda.version);
@@ -105,7 +106,7 @@ export async function renew(phones: string[], allowAccountChanges: boolean, usbP
   const xcode = await run("xcodebuild", ["-version"]).catch(() => undefined);
   if (xcode?.code !== 0) throw fail("not_configured", "Xcode isn't ready: " + (xcode?.err.trim().split("\n").at(-1) ?? "not found"), "install Xcode and open it once");
   const team = await findTeam();
-  const project = await source(note);
+  const project = await download(note);
 
   const work = mkdtempSync(join(tmpdir(), "airswipe-sign-"));
   try {

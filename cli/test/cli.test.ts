@@ -68,7 +68,7 @@ test("a follower can't change the master's phones", async () => {
 });
 
 test("wrong arguments", async () => {
-  for (const args of [["fly"], ["wda"], ["status", "a", "b"], ["status", "--wait"], ["--nope"], ["config", "get"], ["config", "set", "x", "1"], ["logs", "-n", "x"], ["toString"]]) {
+  for (const args of [["fly"], ["wda"], ["status", "a", "b"], ["status", "--wait"], ["--nope"], ["config", "get"], ["config", "set", "x", "1"], ["logs", "-n", "x"], ["toString"], ["status", "a", "--phone", "b"], ["sync", "--phone", "a"], ["wda", "screenshot"], ["wda", "request", "GET"], ["wda", "request", "PUT", "/a"], ["wda", "request", "GET", "a"], ["wda", "request", "GET", "/mjpeg"], ["wda", "request", "POST", "/a", "{"]]) {
     const r = await run(...args, "--json");
     expect([args, r.code, r.json().code]).toEqual([args, 2, "usage"]);
   }
@@ -175,3 +175,26 @@ test("updates itself from a release", async () => {
   expect((await airswipe("status")).code).toBe(0); // the new service starts
   expect(readdirSync(home).sort()).toEqual(["airswipe", "airswiped"]);
 }, 60_000);
+
+test("help for every command", async () => {
+  const main = (await run("--help")).out;
+  expect((await run("help")).out).toBe(main);
+  const listed = [...main.matchAll(/^  airswipe ((?:wda|device|signing|sync|config)? ?[a-z]+)(?=  | [A-Z])/gm)].map((m) => m[1]!.trim());
+  for (const name of ["wda up", "wda request", "wda screenshot", "device onboard", "sync", "sync serve", "doctor", "update", "config"]) expect(listed).toContain(name);
+  for (const name of new Set(listed)) {
+    const r = await run(...name.split(" "), "--help");
+    expect([r.code, r.out.startsWith(`airswipe ${name}`), r.out.includes("undefined")]).toEqual([0, true, false]);
+    expect((await run("help", ...name.split(" "))).out).toBe(r.out);
+  }
+});
+
+test("requests to WDA need a started phone", async () => {
+  addPhone("00001111-AAAA", "one");
+  addPhone("00002222-BBBB", "two");
+  expect((await run("status", "--phone", "two", "--json")).json().alias).toBe("two");
+  expect((await run("wda", "request", "GET", "/status", "--json")).json().message).toContain("several phones");
+  const r = await run("wda", "request", "get", "/status", "--phone", "one", "--json");
+  expect([r.code, r.json().code]).toEqual([11, "not_up"]);
+  expect((await run("wda", "screenshot", join(dir, "x.png"), "--phone", "one")).code).toBe(11);
+  expect(existsSync(join(dir, "x.png"))).toBe(false);
+});
