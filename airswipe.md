@@ -96,7 +96,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 ```
 /cli      Bun CLI
 /daemon   Go daemon: router, device actors, sync
-/go-ios   fork, as a submodule or Go module replace
+/go-ios   our patch for go-ios, and the script that fetches it
 /api      OpenAPI schema and type generators for TS and Go
 /wda      pinned WDA version, build script, LICENSE
 /spikes   throwaway test scripts
@@ -385,14 +385,15 @@ Build in order. Each ends with something that runs on the real phone. Record res
 
 G1 to G3 must pass before the rest is built.
 
-**M1 — go-ios fork**
+**M1 — go-ios fork. Done Dec 15** (see `docs/m1.md`)
 
-- [ ] `RPPairing` framing for a direct TCP connection to a known address. go-ios currently uses RemoteXPC here. Start from the G1 patch.
-- [ ] Replace the localhost forwarder with in-process dialing through gVisor. This changes how every go-ios service connects.
-- [ ] Replaceable dialer for the outer connections (direct or SOCKS5).
-- [ ] Our pairing record format, with `host_identifier`; no automatic pairing.
-- [ ] AFC `FILE_LOCK`.
-- [ ] Done when: a Go test program connects, locks, starts WDA and takes a screenshot, with no local TCP port open.
+- [x] `RPPairing` framing for a direct TCP connection to a known address. go-ios currently uses RemoteXPC here. Start from the G1 patch.
+- [x] Replace the localhost forwarder with in-process dialing through gVisor. This changes how every go-ios service connects.
+- [x] Replaceable dialer for the outer connections.
+- [ ] Test it with SOCKS5 and on Linux.
+- [x] Our pairing record format, with `host_identifier`; no automatic pairing.
+- [x] AFC `FILE_LOCK`.
+- [x] Done when: a Go test program connects, locks, starts WDA and takes a screenshot, with no local TCP port open.
 
 **M2 — Daemon**
 

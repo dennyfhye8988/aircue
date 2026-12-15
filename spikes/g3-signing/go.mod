@@ -25,4 +25,4 @@ require (
 	software.sslmate.com/src/go-pkcs12 v0.7.2 // indirect
 )
 
-replace github.com/danielpaulus/go-ios => ../g1-go-connection/go-ios
+replace github.com/danielpaulus/go-ios => ../../go-ios/src

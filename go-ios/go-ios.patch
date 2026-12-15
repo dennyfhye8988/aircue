@@ -1,31 +1,228 @@
-diff --git a/ios/rsd_conn.go b/ios/rsd_conn.go
+diff --git a/ios/afc/afc.go b/ios/afc/afc.go
+index 56fb7b0..b85f609 100644
+--- a/ios/afc/afc.go
++++ b/ios/afc/afc.go
+@@ -20,4 +20,5 @@ const (
+ 	fileOpenResult        opcode = 0x0000000E
+ 	fileRead              opcode = 0x0000000F
+ 	removePathAndContents opcode = 0x00000022
++	fileLock              opcode = 0x0000001B
+ )
+diff --git a/ios/afc/lock.go b/ios/afc/lock.go
 new file mode 100644
-index 0000000..78f4f23
+index 0000000..25ddf59
 --- /dev/null
-+++ b/ios/rsd_conn.go
-@@ -0,0 +1,23 @@
-+package ios
++++ b/ios/afc/lock.go
+@@ -0,0 +1,46 @@
++package afc
 +
 +import (
++	"encoding/binary"
++	"errors"
 +	"fmt"
-+	"io"
-+
-+	"github.com/danielpaulus/go-ios/ios/http"
 +)
++
++// ErrWouldBlock means that another connection holds the lock.
++var ErrWouldBlock = errors.New("file is locked by another connection")
++
++const (
++	lockExclusive   = 2
++	lockNonBlocking = 4
++	lockRelease     = 8
++)
++
++// TryLock takes an exclusive lock on the file without waiting. It returns ErrWouldBlock if
++// another connection holds one. The device releases the lock when this connection ends; after
++// a lost connection that can take about 30 seconds.
++func (f *File) TryLock() error {
++	err := f.lock(lockExclusive | lockNonBlocking)
++	var aErr afcError
++	if errors.As(err, &aErr) && aErr.code == errOperationWouldBlock {
++		return ErrWouldBlock
++	}
++	return err
++}
++
++// Unlock releases the lock.
++func (f *File) Unlock() error {
++	return f.lock(lockRelease | lockNonBlocking)
++}
++
++func (f *File) lock(operation uint64) error {
++	headerPayload := make([]byte, 16)
++	binary.LittleEndian.PutUint64(headerPayload, f.handle)
++	binary.LittleEndian.PutUint64(headerPayload[8:], operation)
++	if err := f.client.sendPacket(fileLock, headerPayload, nil); err != nil {
++		return fmt.Errorf("error locking file: %w", err)
++	}
++	if _, err := f.client.readPacket(); err != nil {
++		return fmt.Errorf("error locking file: %w", err)
++	}
++	return nil
++}
+diff --git a/ios/afc/lock_test.go b/ios/afc/lock_test.go
+new file mode 100644
+index 0000000..79c3435
+--- /dev/null
++++ b/ios/afc/lock_test.go
+@@ -0,0 +1,39 @@
++package afc
++
++import (
++	"bytes"
++	"encoding/binary"
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++)
++
++type lockConn struct {
++	reply *bytes.Reader
++	sent  bytes.Buffer
++}
++
++func (c *lockConn) Read(p []byte) (int, error)  { return c.reply.Read(p) }
++func (c *lockConn) Write(p []byte) (int, error) { return c.sent.Write(p) }
++func (c *lockConn) Close() error                { return nil }
++
++func TestTryLock(t *testing.T) {
++	for name, tc := range map[string]struct {
++		code uint64
++		want error
++	}{"free": {errSuccess, nil}, "taken": {errOperationWouldBlock, ErrWouldBlock}} {
++		t.Run(name, func(t *testing.T) {
++			var reply bytes.Buffer
++			require.NoError(t, binary.Write(&reply, binary.LittleEndian, header{Magic: magic, EntireLen: headerSize + 8, ThisLen: headerSize + 8, PacketNum: 1, Operation: status}))
++			require.NoError(t, binary.Write(&reply, binary.LittleEndian, tc.code))
++			conn := &lockConn{reply: bytes.NewReader(reply.Bytes())}
++			err := (&File{client: &Client{connection: conn}, handle: 7}).TryLock()
++			assert.Equal(t, tc.want, err)
++
++			sent := conn.sent.Bytes()[headerSize:]
++			assert.Equal(t, uint64(7), binary.LittleEndian.Uint64(sent))
++			assert.Equal(t, uint64(6), binary.LittleEndian.Uint64(sent[8:])) // exclusive, without waiting
++		})
++	}
++}
+diff --git a/ios/connect.go b/ios/connect.go
+index 7ed1511..ae13829 100755
+--- a/ios/connect.go
++++ b/ios/connect.go
+@@ -89,6 +89,9 @@ func (muxConn *UsbMuxConnection) ConnectLockdown(deviceID int) (*LockDownConnect
+ }
+ 
+ func ConnectToService(device DeviceEntry, serviceName string) (DeviceConnectionInterface, error) {
++	if device.Dial != nil {
++		return ConnectToShimService(device, serviceName+".shim.remote")
++	}
+ 	startServiceResponse, err := StartService(device, serviceName)
+ 	if err != nil {
+ 		return nil, err
+@@ -139,6 +142,7 @@ func ConnectToShimService(device DeviceEntry, service string) (DeviceConnectionI
+ 	}
+ 	err = RsdCheckin(conn)
+ 	if err != nil {
++		_ = conn.Close()
+ 		return nil, err
+ 	}
+ 	return NewDeviceConnectionWithRWC(conn), nil
+@@ -234,6 +238,14 @@ func (muxConn *UsbMuxConnection) connectWithStartServiceResponse(deviceID int, s
+ }
+ 
+ func ConnectLockdownWithSession(device DeviceEntry) (*LockDownConnection, error) {
++	if device.Dial != nil {
++		// The tunnel is already authenticated, so this variant needs no pair record or session.
++		conn, err := ConnectToShimService(device, "com.apple.mobile.lockdown.remote.trusted")
++		if err != nil {
++			return nil, fmt.Errorf("Lockdown connection failed with: %w", err)
++		}
++		return NewLockDownConnection(conn), nil
++	}
+ 	muxConnection, err := NewUsbMuxConnectionSimple()
+ 	if err != nil {
+ 		return nil, fmt.Errorf("USBMuxConnection failed with: %v", err)
+@@ -338,16 +350,19 @@ func DialTunnelTCPWithTimeout(address string, timeout time.Duration) (*net.TCPCo
+ 	return conn.(*net.TCPConn), nil
+ }
+ 
+-// ConnectTUNDevice creates a *net.TCPConn to the device at the given address and port.
++// ConnectTUNDevice creates a connection to the device at the given address and port.
+ // If the device is a userspaceTUN device provided by go-ios agent, it will connect to this
+ // automatically. Otherwise it will try a operating system level TUN device.
+-func ConnectTUNDevice(remoteIp string, port int, d DeviceEntry) (*net.TCPConn, error) {
++func ConnectTUNDevice(remoteIp string, port int, d DeviceEntry) (net.Conn, error) {
+ 	// Backstop for callers that skip the RsdPortForService check: on the
+ 	// userspace-TUN path a port-0 dial would not even fail — the forwarder
+ 	// accepts it and the caller hangs later with no pointer to the cause.
+ 	if port <= 0 {
+ 		return nil, fmt.Errorf("ConnectTUNDevice: invalid port %d for %s — the service is not available in RSD (is the developer disk image mounted and recent enough?)", port, remoteIp)
+ 	}
++	if d.Dial != nil {
++		return d.Dial(port)
++	}
+ 	if !d.UserspaceTUN {
+ 		return connectTUN(remoteIp, port)
+ 	}
+@@ -372,7 +387,7 @@ func ConnectTUNDevice(remoteIp string, port int, d DeviceEntry) (*net.TCPConn, e
+ }
+ 
+ // connect to a operating system level TUN device
+-func connectTUN(address string, port int) (*net.TCPConn, error) {
++func connectTUN(address string, port int) (net.Conn, error) {
+ 	conn, err := DialTunnelTCP(fmt.Sprintf("[%s]:%d", address, port))
+ 	if err != nil {
+ 		return nil, fmt.Errorf("ConnectToHttp2WithAddr: failed to dial: %w", err)
+diff --git a/ios/listdevices.go b/ios/listdevices.go
+index e08a273..f76ddcc 100755
+--- a/ios/listdevices.go
++++ b/ios/listdevices.go
+@@ -3,6 +3,7 @@ package ios
+ import (
+ 	"bytes"
+ 	"fmt"
++	"net"
+ 	"strings"
+ 
+ 	plist "howett.net/plist"
+@@ -61,6 +62,10 @@ type DeviceEntry struct {
+ 	UserspaceTUN     bool
+ 	UserspaceTUNHost string
+ 	UserspaceTUNPort int
++	// Dial, when set, opens every connection to the device: it connects to a port inside the
++	// device's tunnel without a TUN device, a local forwarder or usbmuxd. Services that would
++	// otherwise go through usbmuxd use their RSD variant instead.
++	Dial func(port int) (net.Conn, error)
+ }
+ 
+ // DeviceProperties contains important device related info like the udid which is named SerialNumber
+diff --git a/ios/rsd.go b/ios/rsd.go
+index 7b34bae..e5128f6 100644
+--- a/ios/rsd.go
++++ b/ios/rsd.go
+@@ -186,7 +186,7 @@ func NewWithAddrPortDevice(addr string, port int, d DeviceEntry) (RsdService, er
+ 	return newRsdServiceFromTcpConn(conn)
+ }
+ 
+-func newRsdServiceFromTcpConn(conn *net.TCPConn) (RsdService, error) {
++func newRsdServiceFromTcpConn(conn net.Conn) (RsdService, error) {
+ 	h, err := http.NewHttpConnection(conn)
+ 	if err != nil {
+ 		return RsdService{}, fmt.Errorf("newRsdServiceFromTcpConn: failed to connect to http2: %w", err)
+diff --git a/ios/rsd_conn.go b/ios/rsd_conn.go
+new file mode 100644
+index 0000000..5a6d881
+--- /dev/null
++++ b/ios/rsd_conn.go
+@@ -0,0 +1,9 @@
++package ios
++
++import "net"
 +
 +// NewRsdServiceFromConn creates an RsdService on a connection the caller already
 +// opened to the RSD port, for example through an in-process network stack.
-+func NewRsdServiceFromConn(conn io.ReadWriteCloser) (RsdService, error) {
-+	h, err := http.NewHttpConnection(conn)
-+	if err != nil {
-+		return RsdService{}, fmt.Errorf("NewRsdServiceFromConn: failed to connect to http2: %w", err)
-+	}
-+	x, err := CreateXpcConnection(h)
-+	if err != nil {
-+		_ = h.Close()
-+		return RsdService{}, fmt.Errorf("NewRsdServiceFromConn: failed to create xpc connection: %w", err)
-+	}
-+	return RsdService{xpc: x, c: h}, nil
++func NewRsdServiceFromConn(conn net.Conn) (RsdService, error) {
++	return newRsdServiceFromTcpConn(conn)
 +}
 diff --git a/ios/tunnel/direct.go b/ios/tunnel/direct.go
 new file mode 100644

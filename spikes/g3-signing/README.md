@@ -5,7 +5,7 @@ certificate. If the profile file is missing, it creates the app ID and profile o
 account. It never creates or revokes certificates.
 
 ```sh
-../g1-go-connection/setup.sh     # once; fetches go-ios
+../../go-ios/setup.sh     # once; fetches go-ios
 go build -o g3 .
 ./g3 -h
 ```
