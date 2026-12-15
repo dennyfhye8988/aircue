@@ -37,8 +37,8 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 
 **Surprises that changed the plan**
 
-- **WDA can't bind to the tunnel address.** Its socket code splits the address at the first `:`, so IPv6 addresses never match and WDA aborts. Binding to an interface name didn't work either. It was reachable only when listening on every interface.
-- **WDA has no password.** When listening on every interface, it accepted direct connections on the phone's Tailscale address with no pairing key.
+- **WDA needs a recent version.** The older WDA on the phone (a 9.8.0-era fork) couldn't bind to the tunnel's IPv6 address and aborted. Appium's 16.15.3 uses different networking code and binds to it without a patch (gate G2).
+- **WDA has no password.** When the older version was listening on every interface, it accepted direct connections on the phone's Tailscale address with no pairing key.
 - **`tailscale ping` is not a health check.** It failed from the Mac while connections worked, and succeeded from a VM whose connections were blocked by access rules. Always test with a TCP connection to the pairing port.
 
 **Known from earlier testing**
@@ -54,7 +54,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 | --- | --- |
 | Apple account | Paid accounts only, with an App Store Connect API key. No free Apple IDs, no xtool |
 | Signing | go-ios signs, on the master only. The API key and signing certificate never leave the master |
-| WDA | Appium's WDA at a pinned version, plus a small patch to bind to the tunnel address |
+| WDA | Appium's WDA, unmodified, pinned to 16.15.3 or later |
 | Locking | The AFC lock on the phone, between computers. No central lock and no lease file |
 | Several agents on one computer | Allowed, but not coordinated in v1. The user makes sure they don't use one phone at once |
 | Phone | The owner's personal phone, with its passcode kept. The owner is present to unlock it and approve prompts |
@@ -97,7 +97,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 /daemon   Go daemon: router, device actors, sync, signing
 /go-ios   fork, as a submodule or Go module replace
 /api      OpenAPI schema and type generators for TS and Go
-/wda      pinned WDA version, our patch, build script, LICENSE
+/wda      pinned WDA version, build script, LICENSE
 /firmware ESP32 access point for use away from Wi-Fi
 /spikes   throwaway test scripts
 /docs     design and protocol notes, M0 findings
@@ -173,15 +173,11 @@ Until G4 passes, the supported option when travelling is real Wi-Fi with interne
 
 ## WDA build and signing
 
-**The patch**
+**No patch needed.** Use Appium's WDA 16.15.3 or later. The daemon passes `USE_IP=<serverAddress>` at launch; the main server (port 8100) and the video stream (port 9100) both bind to that tunnel address. Don't use older versions: 9.8.0 aborts with an IPv6 address.
 
-- Accept a plain IPv6 address in `USE_IP`, for the main server (port 8100).
-- Make the video stream server (port 9100) use the same address. Today it doesn't follow `USE_IP`.
-- If the address can't be bound, log the reason before quitting.
+After every WDA version change, repeat the G2 port checks before using it. WDA has no password, so binding to the tunnel is what keeps it private.
 
-The daemon passes `USE_IP=<serverAddress>` at launch, so only the tunnel can reach WDA.
-
-**Build:** Appium's prebuilt WDA can't be used, because of the patch. Build it unsigned with Xcode on a Mac. Set `CFBundleVersion` to our own build number, so the daemon can tell which build is installed.
+**Build:** first try Appium's ready-made `WebDriverAgentRunner-Runner.zip` in G3. If it works once signed, Xcode isn't needed. Otherwise build it with Xcode on a Mac, which is tested. Use our own bundle ID, and record the WDA version so the daemon can tell which build is installed.
 
 **Signing (master only, using go-ios)**
 
@@ -383,8 +379,8 @@ Build in order. Each ends with something that runs on the real phone. Record res
 | Gate | Pass | If it fails |
 | --- | --- | --- |
 | **G1: Go connection. Passed Dec 15** (see `docs/m0.md`). go-ios opens the tunnel directly to the phone's Tailscale IP and lists services | 10 of 10 attempts connect within 5 s | Compare with pymobiledevice3's messages; fix the fork before continuing |
-| **G2: Private WDA.** The patched WDA binds to the tunnel address. Sign it with Xcode for this test | `/status` and the video stream work in the tunnel; 8100 and 9100 are refused on the phone's Tailscale and Wi-Fi addresses | Bind to every interface, require the access rule above, and document the Wi-Fi risk. Ask the user first |
-| **G3: go-ios signing.** Sign WDA, including its nested test bundle, with the API key, and install it through the tunnel | WDA starts and answers `/status` | Sign with `codesign` on the Mac master, still using go-ios for the profile |
+| **G2: Private WDA. Passed Dec 15 except the Wi-Fi check** (see `docs/m0.md`). Unmodified WDA 16.15.3 binds to the tunnel address | `/status` and the video stream work in the tunnel; 8100 and 9100 are refused on the phone's Tailscale and Wi-Fi addresses | Bind to every interface, require the access rule above, and document the Wi-Fi risk. Ask the user first |
+| **G3: go-ios signing.** Sign Appium's ready-made WDA, including its nested test bundle, with the API key, and install it through the tunnel | WDA starts and answers `/status` | If the ready-made build is the problem, use our Xcode build. If signing is, sign with `codesign` on the Mac master, still using go-ios for the profile |
 
 G1 to G3 must pass before the rest is built. G4 can run at any time once the hardware is available, and doesn't block other work.
 
