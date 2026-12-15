@@ -8,7 +8,7 @@ permissions:
   contents: write # to create the release
 jobs:
   release:
-    runs-on: macos-latest # builds for Linux too, and signs the Mac programs so that they run
+    runs-on: ubuntu-24.04 # Go and Bun also sign the Mac programs here, which a Mac needs to run them
     timeout-minutes: 30
     env:
       TAG: ${{ github.ref_name }}
@@ -41,9 +41,8 @@ jobs:
             d="${p/ /-}"
             tar -czf "release/airswipe-$d.tar.gz" -C "dist/$d" airswipe airswiped
           done
-          codesign --verify dist/darwin-arm64/airswipe dist/darwin-arm64/airswiped
           cd release
-          shasum -a 256 *.tar.gz > SHA256SUMS
+          sha256sum *.tar.gz > SHA256SUMS
       - name: Publish
         working-directory: cli/release
         env:

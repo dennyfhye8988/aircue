@@ -424,7 +424,9 @@ G1 to G3 must pass before the rest is built.
 
 **M6 — Packaging**
 
-- [ ] Builds for four targets; daemon embedded in the CLI; macOS signing and notarization; npm packages with one optional dependency per platform.
+- [x] A version tag makes GitHub Actions test, build and publish a release to the private repo: Mac arm64, Linux arm64 and x64. The two programs stay separate files.
+- [x] `install.sh`, and `airswipe update`, which runs the same script. Both use `gh`, because the repo is private. Updates are never automatic; `doctor` says when there is a newer release, and whether `gh` has access.
+- [ ] Only if others will use it: public repo, licences, macOS notarization, npm.
 - [x] Name: `airswipe`. It was free on npm on Dec 15.
 - [ ] Done when: a clean machine runs `doctor` with nothing else installed except Tailscale.
 
