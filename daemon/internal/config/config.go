@@ -25,9 +25,10 @@ func (d *Duration) UnmarshalText(b []byte) (err error) {
 }
 
 // othersSettings are the settings that only the CLI uses.
-var othersSettings = []string{"role", "master", "signing", "sync"}
+var othersSettings = []string{"signing"}
 
 type Config struct {
+	Master   string `toml:"master"`    // on a follower: the master's Tailscale name or IP
 	Network  string `toml:"network"`   // auto, direct or socks5://host:port
 	ImageDir string `toml:"image_dir"` // folder with the developer disk image; default Xcode's own
 	Timeouts struct {
@@ -38,6 +39,10 @@ type Config struct {
 	Apps struct {
 		Blocked []string `toml:"blocked"`
 	} `toml:"apps"`
+	Sync struct {
+		Interval  Duration `toml:"interval"`
+		AllowTags []string `toml:"allow_tags"` // computers that may sync, besides the user's own
+	} `toml:"sync"`
 }
 
 type Paths struct {
@@ -75,6 +80,8 @@ func Load(path string) (Config, error) {
 	c.Timeouts.WDAIdle.Duration = 10 * time.Minute
 	c.Timeouts.TunnelGrace.Duration = 30 * time.Second
 	c.Timeouts.DaemonGrace.Duration = 60 * time.Second
+	c.Sync.Interval.Duration = 10 * time.Minute
+	c.Sync.AllowTags = []string{"tag:ios-runner"}
 	meta, err := toml.DecodeFile(path, &c)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return c, fmt.Errorf("settings: %w", err)
@@ -89,6 +96,7 @@ func Load(path string) (Config, error) {
 		"AIRSWIPE_TIMEOUTS_WDA_IDLE":     &c.Timeouts.WDAIdle,
 		"AIRSWIPE_TIMEOUTS_TUNNEL_GRACE": &c.Timeouts.TunnelGrace,
 		"AIRSWIPE_TIMEOUTS_DAEMON_GRACE": &c.Timeouts.DaemonGrace,
+		"AIRSWIPE_SYNC_INTERVAL":         &c.Sync.Interval,
 	} {
 		if v := os.Getenv(name); v != "" {
 			if err := d.UnmarshalText([]byte(v)); err != nil {
@@ -99,11 +107,16 @@ func Load(path string) (Config, error) {
 	if v := os.Getenv("AIRSWIPE_NETWORK"); v != "" {
 		c.Network = v
 	}
+	if v := os.Getenv("AIRSWIPE_MASTER"); v != "" {
+		c.Master = v
+	}
 	if v := os.Getenv("AIRSWIPE_IMAGE_DIR"); v != "" {
 		c.ImageDir = v
 	}
-	if v, ok := os.LookupEnv("AIRSWIPE_APPS_BLOCKED"); ok {
-		c.Apps.Blocked = strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
+	for name, list := range map[string]*[]string{"AIRSWIPE_APPS_BLOCKED": &c.Apps.Blocked, "AIRSWIPE_SYNC_ALLOW_TAGS": &c.Sync.AllowTags} {
+		if v, ok := os.LookupEnv(name); ok {
+			*list = strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
+		}
 	}
 	return c, nil
 }

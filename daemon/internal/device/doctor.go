@@ -113,8 +113,8 @@ func (d *Device) Doctor(ctx context.Context) []Check {
 	image := Check{Name: "disk image", Status: "ok", Detail: "mounted"}
 	if !i.ImageMounted {
 		image.Detail = "not mounted; the next start mounts it"
-		if _, err := os.Stat(filepath.Join(d.cfg.ImageDir, "BuildManifest.plist")); err != nil {
-			image = Check{Name: "disk image", Status: "fail", Detail: "not mounted, and there is no image in " + d.cfg.ImageDir, Fix: "install Xcode, or set image_dir", Code: fault.NotConfigured}
+		if _, err := os.Stat(filepath.Join(d.reg.ImageDir(d.cfg.ImageDir), "BuildManifest.plist")); err != nil {
+			image = Check{Name: "disk image", Status: "fail", Detail: "not mounted, and there is no image in " + d.cfg.ImageDir, Fix: "install Xcode, or run `airswipe sync` on a follower", Code: fault.NotConfigured}
 		}
 	}
 	checks = append(checks, image)

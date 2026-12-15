@@ -57,6 +57,16 @@ test("removes a phone", async () => {
   expect((await run("status", "--json")).json()).toEqual([]);
 });
 
+test("a follower can't change the master's phones", async () => {
+  expect((await run("sync", "--json")).json().code).toBe("not_configured"); // no master set
+  addPhone("00001111-AAAA", "one");
+  expect((await run("config", "set", "master", "mac")).code).toBe(0);
+  expect((await run("device", "remove", "one")).err).toContain("do this on the master");
+  expect((await run("sync")).err).toContain("phones of its own");
+  expect((await run("sync", "serve", "--json")).json().message).toContain("only the master shares");
+  expect((await run("status", "--json")).json().length).toBe(1);
+});
+
 test("wrong arguments", async () => {
   for (const args of [["fly"], ["wda"], ["status", "a", "b"], ["status", "--wait"], ["--nope"], ["config", "get"], ["config", "set", "x", "1"], ["logs", "-n", "x"], ["toString"]]) {
     const r = await run(...args, "--json");
@@ -67,7 +77,7 @@ test("wrong arguments", async () => {
 });
 
 test("settings", async () => {
-  writeFileSync(env.AIRSWIPE_CONFIG!, 'role = "master"\n[signing]\nteam = "T"\n');
+  writeFileSync(env.AIRSWIPE_CONFIG!, 'master = "mac"\n[signing]\nteam = "T"\n');
   await run("status");
   const set = await run("config", "set", "apps.blocked", "com.a, com.b", "--json");
   expect(set.json()).toEqual({ "apps.blocked": ["com.a", "com.b"], applied: true });
@@ -76,7 +86,7 @@ test("settings", async () => {
   expect((await run("config", "get", "timeouts.wda_idle")).out).toBe("5m\n");
   expect((await run("config", "unset", "timeouts.wda_idle")).code).toBe(0);
   expect((await run("config", "--json")).json()["timeouts.wda_idle"]).toEqual({ value: "10m", source: "default" });
-  expect(Bun.TOML.parse(readFileSync(env.AIRSWIPE_CONFIG!, "utf8")) as object).toEqual({ role: "master", signing: { team: "T" }, apps: { blocked: ["com.a", "com.b"] } });
+  expect(Bun.TOML.parse(readFileSync(env.AIRSWIPE_CONFIG!, "utf8")) as object).toEqual({ master: "mac", signing: { team: "T" }, apps: { blocked: ["com.a", "com.b"] } });
   expect((await run("status")).code).toBe(0); // the service accepts the file
 });
 

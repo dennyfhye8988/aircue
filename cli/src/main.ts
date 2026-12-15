@@ -4,6 +4,7 @@ import { call, ensure, events, running, stop, wda, type Check, type Phone } from
 import { CliError, fail, type Failure } from "./errors.ts";
 import { logPath, socketPath } from "./paths.ts";
 import { onboard } from "./onboard.ts";
+import { share } from "./share.ts";
 import * as signing from "./signing.ts";
 import * as settings from "./settings.ts";
 import { version } from "./version.ts";
@@ -18,6 +19,10 @@ const help = `airswipe ${version}: control an iPhone over Tailscale
   airswipe signing renew                  Build and sign WDA with Xcode, for all phones
       --allow-account-changes             Let Xcode change the Apple account if it must. Also
                                           for device onboard
+  airswipe sync serve                     On the master: share its phones with your other
+                                          computers over Tailscale, until Ctrl-C
+  airswipe sync                           On a follower: get the phones from the master now.
+                                          First: airswipe config set master NAME
   airswipe status [phone]                 Phones, whether they are in use, last error
   airswipe doctor [phone]                 Check everything, with a fix for each problem
   airswipe wda up [phone]                 Connect to the phone and start WDA
@@ -72,7 +77,8 @@ async function findPhone(name?: string): Promise<Phone> {
   if (name) return call<Phone>("GET", phonePath(name));
   const all = await call<Phone[]>("GET", "/v1/devices");
   if (all.length === 1) return all[0]!;
-  if (all.length === 0) throw fail("not_configured", "no phone is set up on this computer", "run `airswipe device onboard`");
+  if (all.length === 0)
+    throw fail("not_configured", "no phone is set up on this computer", settings.get("master").value ? "run `airswipe sync`" : "run `airswipe device onboard`, or on a follower `airswipe config set master NAME`");
   throw fail("usage", "there are several phones; say which one", all.map((p) => p.alias ?? p.udid).join(", "));
 }
 
@@ -163,6 +169,28 @@ const commands: Record<string, Command> = {
       const usb = process.platform === "darwin" ? await call<{ udid: string }[]>("GET", "/v1/usb").catch(() => []) : [];
       const s = await signing.renew(phones, !!flags["allow-account-changes"], usb[0]?.udid, note);
       print(s, `Signed WDA build ${s.build}, valid until ${s.expires.slice(0, 10)}. The next \`airswipe wda up\` installs it.`);
+    },
+  },
+
+  sync: {
+    maxArgs: 0,
+    async run() {
+      await ensure();
+      const r = await call<{ master: string; updated: string[]; removed: string[]; phones: number }>("POST", "/v1/sync");
+      const changes = r.updated.length + r.removed.length;
+      print(r, `Synced with ${r.master}: ${r.phones} ${r.phones === 1 ? "phone" : "phones"}, ${changes ? `${r.updated.length} files updated, ${r.removed.length} removed` : "nothing changed"}.`);
+    },
+  },
+
+  "sync serve": {
+    maxArgs: 0,
+    async run() {
+      await share((address, phones) => {
+        print({ address, phones }, `Sharing ${phones} ${phones === 1 ? "phone" : "phones"} at ${address}.`);
+        const tags = (settings.get("sync.allow_tags").value as string[]).join(", ");
+        note(`Computers of your own Tailscale user${tags ? `, and those tagged ${tags},` : ""} can get the pairing keys.`);
+        note(`On the other computer: airswipe config set master ${address.split(":")[0]}, then airswipe sync. Ctrl-C stops sharing.`);
+      }, note);
     },
   },
 

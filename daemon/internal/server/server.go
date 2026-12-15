@@ -22,6 +22,7 @@ import (
 	"github.com/nicorobinreal/airswipe/daemon/internal/device"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
 	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
+	"github.com/nicorobinreal/airswipe/daemon/internal/share"
 )
 
 // ErrRunning means another daemon already serves this user.
@@ -83,6 +84,7 @@ type Server struct {
 	devices *device.Manager
 	reg     registry.Registry
 	cfg     config.Config
+	master  *share.Follower
 	log     *slog.Logger
 	version string
 	stale   func() bool // the settings changed since the start
@@ -94,7 +96,7 @@ type Server struct {
 }
 
 func New(devices *device.Manager, reg registry.Registry, cfg config.Config, log *slog.Logger, version string, stale func() bool) *Server {
-	s := &Server{devices: devices, reg: reg, cfg: cfg, log: log, version: version, stale: stale, started: time.Now(), stop: make(chan struct{})}
+	s := &Server{devices: devices, reg: reg, cfg: cfg, master: share.NewFollower(cfg, reg), log: log, version: version, stale: stale, started: time.Now(), stop: make(chan struct{})}
 	s.last.Store(time.Now().UnixNano())
 	return s
 }
@@ -145,10 +147,18 @@ func (s *Server) Handler() http.Handler {
 		writeJSON(w, d.Info())
 	}))
 	mux.HandleFunc("GET /v1/devices/{d}/doctor", s.withDevice(func(w http.ResponseWriter, r *http.Request, d *device.Device) {
-		writeJSON(w, d.Doctor(r.Context()))
+		writeJSON(w, append(s.syncCheck(), d.Doctor(r.Context())...))
 	}))
 	mux.HandleFunc("POST /v1/devices/{d}/forward", s.withDevice(s.forward))
 	s.setupRoutes(mux)
+	mux.HandleFunc("POST /v1/sync", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, func() (any, error) {
+			if s.devices.Busy() {
+				return nil, fault.New(fault.Busy, "a phone is in use", "run `airswipe wda down` first")
+			}
+			return s.master.Pull(r.Context())
+		})
+	})
 	// For a CLI of another version, or new settings. Never interrupts a phone in use.
 	mux.HandleFunc("POST /v1/shutdown", func(w http.ResponseWriter, _ *http.Request) {
 		if s.devices.Busy() {
@@ -210,7 +220,10 @@ func (s *Server) up(w http.ResponseWriter, r *http.Request, d *device.Device) {
 		}
 	}()
 	q := r.URL.Query()
-	err := d.Up(r.Context(), device.UpOptions{Wait: q.Get("wait") == "true", NoReturn: q.Get("return") == "false"}, func(e device.Event) { out <- e })
+	d, err := s.syncFirst(r.Context(), d, func(e device.Event) { out <- e })
+	if err == nil {
+		err = d.Up(r.Context(), device.UpOptions{Wait: q.Get("wait") == "true", NoReturn: q.Get("return") == "false"}, func(e device.Event) { out <- e })
+	}
 	if err != nil {
 		out <- device.Event{Status: "fail", Error: fault.From(err)}
 	} else {
@@ -218,6 +231,36 @@ func (s *Server) up(w http.ResponseWriter, r *http.Request, d *device.Device) {
 	}
 	close(out)
 	<-done
+}
+
+// syncFirst gets changes from the master, such as a new key, if the last sync is a while ago. If
+// the master is off, the copy here still works. It returns the phone as it is afterwards.
+func (s *Server) syncFirst(ctx context.Context, d *device.Device, emit func(device.Event)) (*device.Device, error) {
+	if s.devices.Busy() || !s.master.Due() {
+		return d, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	if _, err := s.master.Pull(ctx); err != nil {
+		emit(device.Event{Status: "info", Detail: "couldn't sync, so using the copy here: " + fault.From(err).Message})
+		return d, nil
+	}
+	return s.devices.Get(d.Info().UDID)
+}
+
+// syncCheck is the doctor's line about the master, on a follower.
+func (s *Server) syncCheck() []device.Check {
+	if s.cfg.Master == "" {
+		return nil
+	}
+	c := device.Check{Name: "sync", Status: "ok"}
+	state, err := s.master.State()
+	if err != nil || state.Master != s.cfg.Master {
+		c.Status, c.Detail, c.Fix = "warn", "never synced with "+s.cfg.Master, "run `airswipe sync`"
+	} else {
+		c.Detail = "last synced with " + state.Master + " on " + state.Last.Local().Format("2006-01-02 15:04")
+	}
+	return []device.Check{c}
 }
 
 // forward opens a port on localhost for WebDriver libraries that can't use a Unix socket. The

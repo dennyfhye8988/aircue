@@ -22,6 +22,7 @@ import (
 // Status is the part of `tailscale status --json` that we use.
 type Status struct {
 	TUN  bool // Tailscale has a network interface on this computer
+	Self Peer
 	Peer map[string]Peer
 }
 
@@ -31,23 +32,47 @@ type Peer struct {
 	Online       bool
 	OS           string
 	HostName     string
+	DNSName      string
+	UserID       int64
+	Tags         []string
 }
 
 // ReadStatus asks the local Tailscale.
 func ReadStatus(ctx context.Context) (Status, error) {
 	var s Status
+	err := ask(ctx, &s, "status", "--json")
+	return s, err
+}
+
+// Caller is who opened a connection to us, according to Tailscale.
+type Caller struct {
+	Node struct {
+		ComputedName string
+		Tags         []string
+	}
+	UserProfile struct{ ID int64 }
+}
+
+// WhoIs identifies the other end of a connection by its address and port.
+func WhoIs(ctx context.Context, remote string) (Caller, error) {
+	var c Caller
+	err := ask(ctx, &c, "whois", "--json", remote)
+	return c, err
+}
+
+func ask(ctx context.Context, answer any, args ...string) error {
 	for _, name := range []string{"tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"} {
 		bin, err := exec.LookPath(name)
 		if err != nil {
 			continue
 		}
-		out, err := exec.CommandContext(ctx, bin, "status", "--json").Output()
+		out, err := exec.CommandContext(ctx, bin, args...).Output()
 		if err != nil {
-			return s, fmt.Errorf("tailscale status: %w", err)
+			return fmt.Errorf("tailscale %s: %w", args[0], err)
 		}
-		return s, json.Unmarshal(out, &s)
+		return json.Unmarshal(out, answer)
 	}
-	return s, errors.New("the tailscale command was not found")
+	return errors.New("the tailscale command was not found")
 }
 
 // Find returns the phone's entry in Tailscale.

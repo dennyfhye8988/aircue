@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -20,8 +21,10 @@ import (
 
 	"github.com/nicorobinreal/airswipe/daemon/internal/config"
 	"github.com/nicorobinreal/airswipe/daemon/internal/device"
+	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
 	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
 	"github.com/nicorobinreal/airswipe/daemon/internal/server"
+	"github.com/nicorobinreal/airswipe/daemon/internal/share"
 )
 
 var version = "dev"
@@ -51,13 +54,24 @@ func run() error {
 	// go-ios logs whole messages at lower levels, and those can hold what is on screen.
 	golog.SetLogger(slog.New(slog.NewTextHandler(io.Discard, nil)))
 
+	reg := registry.Registry{Dir: paths.Data}
+	if len(os.Args) == 2 && os.Args[1] == "share" { // airswipe sync serve
+		err := share.Serve(ctx, cfg, reg, log, func(addr string, phones int) {
+			_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"address": addr, "phones": phones})
+		})
+		if err != nil { // with its code, for the CLI
+			raw, _ := json.Marshal(fault.From(err))
+			return errors.New(string(raw))
+		}
+		return nil
+	}
+
 	l, closeSocket, err := server.Listen(server.SocketPath())
 	if err != nil {
 		return err
 	}
 	defer closeSocket()
 
-	reg := registry.Registry{Dir: paths.Data}
 	devices := device.NewManager(reg, cfg, device.NewConnector(cfg, reg, version), log)
 	s := server.New(devices, reg, cfg, log, version, func() bool {
 		now, err := config.Load(paths.Config)

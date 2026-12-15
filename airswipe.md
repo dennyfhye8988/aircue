@@ -15,7 +15,7 @@ How it works:
 
 **Main use:** the owner asks an agent for something from the phone itself, for example in a chat app, and the agent then carries it out on that same phone. It's a personal phone with a passcode, and the owner is usually holding it.
 
-**Status:** setup, signing, the daemon and the CLI work on an iPhone 15 Pro with iOS 26.5.2 (milestones M0 to M4, except changes to the Apple account). Sync with other computers is next.
+**Status:** setup, signing, the daemon and the CLI work on an iPhone 15 Pro with iOS 26.5.2 (milestones M0 to M5, except changes to the Apple account). The daemon also works on Linux. Packaging is next.
 
 ## Feasibility results
 
@@ -335,13 +335,13 @@ This also leaves out ports 8100 and 9100, as a second layer of protection for WD
 
 ## Sync
 
-- **Server:** `airswipe sync serve` on the master, bound to its Tailscale IP, port 7300. The master must run Tailscale with a normal network interface, or it can't tell callers apart.
-- **Access:** check each caller with Tailscale's WhoIs. Allow `tag:ios-runner` (configurable) and the master's own user.
-- **Content:** `devices/<udid>.json`, `pairing/<udid>.json`, the signed WDA, Apple's developer disk image from the master's Xcode (runners without Xcode need it), and a manifest with hashes. Never lockdown records. Signing keys stay in the master's Keychain.
-- **Runner pulls:** at daemon start if the last pull is older than 10 min, every 10 min while running, and on `airswipe sync`. If the master is off, use the local copy and warn.
-- **Writes:** download to a temporary file, check the hash, then rename.
-- **Removals:** the manifest is the full list. Delete local files that aren't in it, after the current session ends.
-- **Local state stays separate:** last known IP, last error and similar go in `state/`, which sync never touches. Read the installed build and expiry from the phone.
+- **Server:** `airswipe sync serve` on the master, until Ctrl-C, on its Tailscale IP and port 7300. The master must run Tailscale with a network interface, or it can't tell callers apart. Followers only need it for changes.
+- **Access:** check each caller with Tailscale's WhoIs. Allow computers of the master's own Tailscale user, and those with a tag in `sync.allow_tags`. Refuse connections from the master itself, which may come from another local user or a VM without its own Tailscale. Refuse other host names, so a website can't read the key through an allowed computer's browser.
+- **Content:** a manifest with hashes, `devices/<udid>.json`, `pairing/<udid>.json`, the signed WDA, and Apple's developer disk image from the master's Xcode (runners without Xcode need it after the phone restarts). Nothing else is served. Signing keys stay in the master's Keychain.
+- **Runner pulls:** on `airswipe sync`, and before `wda up` if the last one is older than `sync.interval`. If the master is off, use the local copy and say so. Never while a phone is in use.
+- **Writes:** accept only known paths, download everything to a temporary folder, check the hashes, then rename.
+- **Removals:** the manifest is the full list, and other synced files are deleted. A runner that is offline keeps its copy of the key, so removing a phone doesn't withdraw access.
+- **Own phones:** a computer that set up phones itself refuses to follow a master, because that would delete them.
 
 ## Files and settings
 
@@ -349,8 +349,8 @@ This also leaves out ports 8100 and 9100, as a second layer of protection for WD
 ~/.config/airswipe/config.toml
 ~/.local/share/airswipe/       (macOS: ~/Library/Application Support/airswipe/)
   devices/ pairing/ wda/       synced
-  state/<udid>.json            local only
-  lockdown/<udid>.plist        master only
+  image/                       synced, only on runners
+  state/sync.json              local only
 ~/.cache/airswipe/             daemon log and binary
 ```
 
@@ -358,8 +358,7 @@ All secrets are mode 0600 in 0700 folders. Logs must never contain keys, pairing
 
 | Setting | Default |
 | --- | --- |
-| `role` | none (`master` or `runner`) |
-| `master` | none (`100.x.y.z:7300`) |
+| `master` | none. On a runner: the master's Tailscale name or IP |
 | `network` | `auto` |
 | `image_dir` | Xcode's `/Library/Developer/DeveloperDiskImages/iOS_DDI/Restore` |
 | `timeouts.wda_idle` | `10m` |
@@ -369,7 +368,6 @@ All secrets are mode 0600 in 0700 folders. Logs must never contain keys, pairing
 | `signing.warn_before` | `30d` |
 | `apps.blocked` | empty |
 | `sync.interval` | `10m` |
-| `sync.listen` | Tailscale IP, port 7300 |
 | `sync.allow_tags` | `tag:ios-runner` |
 
 Environment variables override these (`AIRSWIPE_MASTER`, `AIRSWIPE_NETWORK`, …). The daemon refuses to start with an unknown setting, so a misspelled `apps.blocked` can't go unnoticed.
@@ -394,7 +392,7 @@ G1 to G3 must pass before the rest is built.
 - [x] Replace the localhost forwarder with in-process dialing through gVisor. This changes how every go-ios service connects.
 - [x] Replaceable dialer for the outer connections.
 - [x] Test it with SOCKS5 (a small local proxy, see `docs/m2.md`).
-- [ ] Test it on Linux.
+- [x] Test it on Linux.
 - [x] Our pairing record format, with `host_identifier`; no automatic pairing.
 - [x] AFC `FILE_LOCK`.
 - [x] Done when: a Go test program connects, locks, starts WDA and takes a screenshot, with no local TCP port open.
@@ -419,10 +417,10 @@ G1 to G3 must pass before the rest is built.
 - [ ] Test `--new-key`: the old key must stop working.
 - [x] Done when: a person sets up a phone from start to finish in one session.
 
-**M5 — Sync and runners**
+**M5 — Sync and runners. Done Dec 15** (see `docs/m5.md`)
 
-- [ ] Server, access check, pull, removals.
-- [ ] Done when: a Linux VM that never saw the cable runs `wda up`, and a second computer gets `busy`.
+- [x] Server, access check, pull, removals.
+- [x] Done when: a Linux VM that never saw the cable runs `wda up`, and a second computer gets `busy`.
 
 **M6 — Packaging**
 

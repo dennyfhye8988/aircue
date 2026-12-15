@@ -39,6 +39,7 @@ async function waitFor<T>(note: (s: string) => void, minutes: number, look: () =
  */
 export async function onboard(o: Options): Promise<Phone> {
   const { note } = o;
+  if (process.platform !== "darwin") throw fail("usage", "setting up a phone needs a Mac with Xcode", "do this on the master, then run `airswipe sync` here");
   const onCable = () => call<UsbPhone[]>("GET", "/v1/usb");
 
   const usb = await waitFor<UsbPhone>(note, 10, async () => {

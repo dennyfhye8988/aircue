@@ -16,6 +16,7 @@ const duration = (v: string) =>
 const imageDir = "/Library/Developer/DeveloperDiskImages/iOS_DDI/Restore";
 
 export const settings: Record<string, Setting> = {
+  master: { default: null, check: (v) => (/^[0-9A-Za-z][0-9A-Za-z.-]*$/.test(v) ? undefined : "use the master's Tailscale name or IP") },
   network: {
     default: "auto",
     check: (v) => (/^(auto|direct|socks5h?:\/\/.+)$/.test(v) ? undefined : "use auto, direct or socks5://host:port"),
@@ -25,6 +26,8 @@ export const settings: Record<string, Setting> = {
   "timeouts.tunnel_grace": { default: "30s", check: duration },
   "timeouts.daemon_grace": { default: "60s", check: duration },
   "apps.blocked": { default: [] },
+  "sync.interval": { default: "10m", check: duration },
+  "sync.allow_tags": { default: ["tag:ios-runner"] },
   "signing.team": { default: null, check: (v) => (/^[A-Z0-9]{10}$/.test(v) ? undefined : "use the 10-character team ID") },
 };
 

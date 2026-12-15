@@ -12,7 +12,12 @@ import (
 // setupRoutes are the steps of `airswipe device onboard`, and removing a phone.
 func (s *Server) setupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/usb", func(w http.ResponseWriter, _ *http.Request) {
-		answer(w, func() (any, error) { return setup.List() })
+		answer(w, func() (any, error) {
+			if err := s.masterOnly(); err != nil {
+				return nil, err
+			}
+			return setup.List()
+		})
 	})
 	mux.HandleFunc("POST /v1/usb/{udid}/developer-mode", withUDID(func(_ *http.Request, udid string) (any, error) {
 		return struct{}{}, setup.RevealDeveloperMode(udid)
@@ -25,11 +30,22 @@ func (s *Server) setupRoutes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("DELETE /v1/devices/{d}", s.withDevice(func(w http.ResponseWriter, r *http.Request, d *device.Device) {
 		answer(w, func() (any, error) {
+			if err := s.masterOnly(); err != nil {
+				return nil, err
+			}
 			info := d.Info()
 			d.Close(r.Context())
 			return info, s.reg.Remove(registry.Device{UDID: info.UDID})
 		})
 	}))
+}
+
+// masterOnly refuses changes that the next sync would undo.
+func (s *Server) masterOnly() error {
+	if s.cfg.Master == "" {
+		return nil
+	}
+	return fault.New(fault.Usage, "this computer follows "+s.cfg.Master, "do this on the master")
 }
 
 func withUDID(f func(r *http.Request, udid string) (any, error)) http.HandlerFunc {
