@@ -52,8 +52,9 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 
 | Topic | Decision |
 | --- | --- |
-| Apple account | Paid accounts only, with an App Store Connect API key. No free Apple IDs, no xtool |
-| Signing | go-ios signs, on the master only. The API key and signing certificate never leave the master |
+| Apple account | Paid accounts only, signed in to Xcode on the master. No API key, no free Apple IDs, no xtool |
+| Master | Must be a Mac with Xcode. Runners can be macOS or Linux |
+| Signing | Xcode signs, on the master only and only when the user runs `x signing renew`. No other command signs anything |
 | WDA | Appium's WDA, unmodified, pinned to 16.15.3 or later |
 | Locking | The AFC lock on the phone, between computers. No central lock and no lease file |
 | Several agents on one computer | Allowed, but not coordinated in v1. The user makes sure they don't use one phone at once |
@@ -71,7 +72,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 - Tunnels over Tailscale without admin rights, on demand, with idle shutdown.
 - Syncing pairing records and signed WDA builds from the master to runners.
 - A Bun CLI with `--json` output for agents, and a Go daemon built on a fork of go-ios.
-- macOS and Linux, arm64 and x64.
+- macOS and Linux, arm64 and x64, for runners. The master is a Mac with Xcode.
 
 **Not in scope**
 
@@ -86,7 +87,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 - **CLI `x` (TypeScript, Bun):** commands, prompts and JSON output. Starts the daemon when needed.
 - **Daemon `xd` (Go):** one per user. Serves HTTP on a Unix socket. One actor (goroutine) per phone owns its tunnel, lock, WDA session and timers, and recovers its own panics.
 - **Phone:** reached on two TCP ports at its Tailscale IP: the pairing port (usually 49152) and a tunnel port chosen per connection. Everything else runs inside the tunnel.
-- **Master:** does onboarding and signing, and serves records with `x sync serve`.
+- **Master:** a Mac with Xcode. Does onboarding and signing, and serves records with `x sync serve`.
 
 **Network listeners:** by default, the master's sync port is the only TCP port `x` opens. `x wda forward` opens a localhost port when the user asks for one. go-ios's userspace tunnel also opens a localhost port, with no authentication; the fork must replace that with in-process dialing (see M1).
 
@@ -94,7 +95,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 
 ```
 /cli      Bun CLI
-/daemon   Go daemon: router, device actors, sync, signing
+/daemon   Go daemon: router, device actors, sync
 /go-ios   fork, as a submodule or Go module replace
 /api      OpenAPI schema and type generators for TS and Go
 /wda      pinned WDA version, build script, LICENSE
@@ -102,7 +103,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 /docs     design and protocol notes, M0 findings
 ```
 
-**go-ios fork:** keep patches small and suitable for upstream. go-ios already has pair-verify, the TCP listener request, the TLS-PSK tunnel, the gVisor network stack, disk image mounting, XCUITest launch and App Store Connect signing.
+**go-ios fork:** keep patches small and suitable for upstream. go-ios already has pair-verify, the TCP listener request, the TLS-PSK tunnel, the gVisor network stack, disk image mounting and XCUITest launch. We don't use its signing.
 
 ## Protocol
 
@@ -170,16 +171,23 @@ An ESP32 giving the phone a network without internet was considered and dropped.
 
 After every WDA version change, repeat the G2 port checks before using it. WDA has no password, so binding to the tunnel is what keeps it private.
 
-**Build:** use Appium's ready-made `WebDriverAgentRunner-Runner.zip`, pinned by SHA-256. Xcode isn't needed. Building with Xcode also works and is the fallback. Use our own bundle ID. Record the zip's hash so the daemon can tell which build is installed; the version WDA reports can differ from the release.
+**Signing (master only, with Xcode)**
 
-**Signing (master only, using go-ios)**
+`x signing renew` builds and signs WDA from source, pinned to a release tag, with one `xcodebuild build-for-testing` call. The private key stays in Keychain, and `x` stores no signing secrets.
 
-1. `x signing setup` stores the path of the API key file, the key ID and the issuer ID. Never print or log the key.
-2. Use one development certificate. Import an existing `.p12`, or create one. With an existing one, always pass its App Store Connect ID to go-ios, or it creates another. Apple may refuse to create another if the account already has one. If so, stop and explain; **never revoke certificates**, and never pass go-ios's `--revoke-existing`.
-3. For each phone: register its UDID, create a profile and sign WDA. Save it as `wda/<udid>.ipa`. One file per phone means adding a phone doesn't affect the others.
-4. Renew when the certificate or profile has less than 30 days left. `x sync serve` checks daily; `x signing renew` does it by hand.
+1. Check that Xcode is installed. Use the only signing team, or ask for `signing.team` if there are several.
+2. Build with our own bundle ID and build number, so the daemon can tell which build is installed.
+3. Build **without** `-allowProvisioningUpdates` first. This uses the existing certificate and profile and changes nothing on the Apple account.
+4. Stop and explain if that fails, if the profile leaves out a known phone, or if it has less than 30 days left. `x signing renew --allow-account-changes` then lets Xcode register phones, renew profiles and, if none exists, create a certificate. **Never revoke certificates.**
+5. Save one signed file for all phones, with its build number, expiry date and the phones it covers.
 
-Runners only install the signed file. If it has expired, they stop with exit code 14 and say to renew on the master.
+The Mac must be unlocked, and macOS may ask for permission to use the signing key. Over SSH, Keychain may be locked; detect this and say so.
+
+**Nothing signs automatically.** `wda up` and `wda forward` only install a file that is already signed. If it's missing, doesn't cover the phone, or has expired, they stop with exit code 13 or 14. On the master, the error says to run `x signing renew`. On a runner, it says to do that on the master, then run `x sync`. `status` and `doctor` warn 30 days before expiry.
+
+**Tested:** building with an existing certificate and profile. **Not tested:** `--allow-account-changes`, meaning renewing an expired profile or adding a phone.
+
+**Fallback:** signing Appium's ready-made WDA with go-ios and an API key also works (gate G3, `spikes/g3-signing`).
 
 ## Commands
 
@@ -197,7 +205,7 @@ Every command supports `--json` and fixed exit codes. Commands marked TTY need a
 | `x wda up <device>` | no | Connect, lock, prepare and start WDA. Safe to repeat |
 | `x wda down <device>` | no | Stop WDA and release the lock |
 | `x wda forward <device> [--listen 127.0.0.1:PORT] [--detach]` | no | Localhost port for WebDriver libraries that can't use Unix sockets. Ends with the command or, with `--detach`, at `wda down` |
-| `x signing setup` / `x signing renew` | setup only | API key and certificate; sign WDA again |
+| `x signing renew [--allow-account-changes]` | no | Master only: build and sign WDA with Xcode |
 | `x sync` / `x sync serve` | no | Runner: pull now. Master: serve records |
 
 `forward` refuses addresses other than localhost. Other users on the same computer can use the port while it's open; say so in the help text.
@@ -214,8 +222,8 @@ Every command supports `--json` and fixed exit codes. Commands marked TTY need a
 | 10 | `busy` | Another computer holds the lock |
 | 11 | `not_up` | WDA isn't running |
 | 12 | `needs_human` | Phone is reachable but needs a person: locked, passcode prompt, Trust, Developer Mode |
-| 13 | `signing_not_configured` | Master has no API key or certificate |
-| 14 | `signature_expired` | Renew on the master |
+| 13 | `wda_not_signed` | No signed WDA for this phone. Run `x signing renew` on the master, then `x sync` on runners |
+| 14 | `signature_expired` | Run `x signing renew` on the master, then `x sync` on runners |
 | 15 | `unreachable` | No connection to the pairing port. Could be on mobile data only, restarted, or blocked by access rules; the host can't tell which. Suggest checking that the phone is on Wi-Fi with internet first |
 | 16 | `tunnel_failed` | Connected, but the tunnel failed |
 | 17 | `not_configured` | Run `x` first |
@@ -262,7 +270,7 @@ HTTP/1.1 on one Unix socket per user.
 
 ## Onboarding
 
-On the master, with the cable. Each step can be repeated and is saved to `onboard/<udid>.json`.
+On the master (a Mac with Xcode), with the cable. Each step can be repeated and is saved to `onboard/<udid>.json`.
 
 1. **Detect** the phone over USB: UDID, name, model, iOS version (18.2 or later).
 2. **Trust:** the person taps Trust and enters the passcode.
@@ -272,7 +280,7 @@ On the master, with the cable. Each step can be repeated and is saved to `onboar
 6. **Pairing port:** browse `_remotepairing._tcp` on the local network. If nothing is found, use 49152.
 7. **Tailscale link:** find online iOS devices in Tailscale, and confirm the right one with pair-verify. Save its stable ID and IP.
 8. **Access rules:** connect to the pairing port from the master, and show the rule that runners need.
-9. **Signing:** run `x signing setup` if needed, then register, sign and install.
+9. **Signing:** if no signed WDA covers this phone, run the steps of `x signing renew`, asking before any change to the Apple account. Then install it.
 10. **Remote test:** unplug the cable, then run `wda up`, a screenshot and `wda down`.
 11. **Save** the phone with its alias and publish it to sync.
 
@@ -284,7 +292,7 @@ On the master, with the cable. Each step can be repeated and is saved to `onboar
 | `tunnel` | Pairing port → pair-verify → tunnel → service list | 15 s |
 | `lock` | Open `/.x-device.lock` and take the exclusive AFC lock without blocking. On success, write `/.x-device.owner` with `{host, pid, since, version}` | 45 s |
 | `ddi` | Mount the disk image if missing, then read the service list again. Needs internet access | 120 s |
-| `install` | Install if WDA is missing, its build number differs, or its profile on the phone expires sooner than the synced one | 180 s |
+| `install` | Install if WDA is missing, its build number differs, or its profile on the phone expires sooner than the synced one. Never signs: exit code 13 or 14 if there is no valid signed file | 180 s |
 | `launch` | Start XCUITest with `USE_IP` set to the tunnel address | 30 s |
 | `ready` | Poll `/status` through the tunnel. Show the passcode hint after 5 s | 75 s |
 
@@ -326,7 +334,7 @@ This also leaves out ports 8100 and 9100, as a second layer of protection for WD
 
 - **Server:** `x sync serve` on the master, bound to its Tailscale IP, port 7300. The master must run Tailscale with a normal network interface, or it can't tell callers apart.
 - **Access:** check each caller with Tailscale's WhoIs. Allow `tag:ios-runner` (configurable) and the master's own user.
-- **Content:** `devices/<udid>.json`, `pairing/<udid>.json`, `wda/<udid>.ipa`, and a manifest with hashes. Never the API key, certificate or lockdown records.
+- **Content:** `devices/<udid>.json`, `pairing/<udid>.json`, the signed WDA, and a manifest with hashes. Never lockdown records. Signing keys stay in the master's Keychain.
 - **Runner pulls:** at daemon start if the last pull is older than 10 min, every 10 min while running, and on `x sync`. If the master is off, use the local copy and warn.
 - **Writes:** download to a temporary file, check the hash, then rename.
 - **Removals:** the manifest is the full list. Delete local files that aren't in it, after the current session ends.
@@ -339,7 +347,6 @@ This also leaves out ports 8100 and 9100, as a second layer of protection for WD
 ~/.local/share/x/              (macOS: ~/Library/Application Support/x/)
   devices/ pairing/ wda/       synced
   state/<udid>.json            local only
-  signing/                     master only: certificate, API key settings
   lockdown/<udid>.plist        master only
   onboard/<udid>.json          master only
 ~/.cache/x/                    daemon binary, disk images
@@ -355,7 +362,8 @@ All secrets are mode 0600 in 0700 folders. Logs must never contain keys, pairing
 | `timeouts.wda_idle` | `10m` |
 | `timeouts.tunnel_grace` | `30s` |
 | `timeouts.daemon_grace` | `60s` |
-| `signing.renew_before` | `30d` |
+| `signing.team` | the only team, if there is one (master only) |
+| `signing.warn_before` | `30d` |
 | `apps.blocked` | empty |
 | `sync.interval` | `10m` |
 | `sync.listen` | Tailscale IP, port 7300 |
@@ -401,7 +409,8 @@ G1 to G3 must pass before the rest is built.
 
 **M4 — Signing and onboarding**
 
-- [ ] `signing setup` and `renew`; the onboarding steps, with resume.
+- [ ] `signing renew` with Xcode; expiry warnings and errors; the onboarding steps, with resume.
+- [ ] Test `--allow-account-changes`. Ask the user first.
 - [ ] Done when: a person sets up a phone from start to finish in one session.
 
 **M5 — Sync and runners**
@@ -421,13 +430,13 @@ G1 to G3 must pass before the rest is built.
 
 **Needed from the user before starting**
 
-- App Store Connect API key file, key ID and issuer ID (for G3 and M4).
+- A Mac with Xcode signed in to the paid Apple account (for M4).
 - The iPhone on, unlocked, on Wi-Fi and connected to Tailscale, with someone nearby to enter the passcode.
 - The stopped Lima VM `airswipe-test`, as the second computer. It's signed in as the user, so stop it when it isn't needed.
 
 **Allowed without asking:** edit code in this repo, run tests, connect to the test phone, take and release the lock, mount the disk image, install and start our own WDA, take screenshots for tests (delete them afterwards). This is a personal phone: during tests, only use the Home Screen, Settings and our own test apps.
 
-**Always ask first:** creating a certificate, changing Tailscale rules, removing apps or other data from the phone, pairing again, making WDA reachable outside the tunnel, publishing anything. **Never** revoke certificates.
+**Always ask first:** creating a certificate or changing anything else on the Apple account, changing Tailscale rules, removing apps or other data from the phone, pairing again, making WDA reachable outside the tunnel, publishing anything. **Never** revoke certificates.
 
 **Needs a person at the phone:** Trust, Developer Mode, unlocking after a restart, and plugging in the cable for M4.
 
@@ -445,7 +454,8 @@ G1 to G3 must pass before the rest is built.
 | --- | --- |
 | An iOS update changes the pairing protocol | Keep automatic updates off; follow go-ios and pymobiledevice3 |
 | The lock release time differs on other iOS versions | Measure it in the hardware tests; keep the 15 s self-stop |
-| Creating a certificate is refused because one exists | Import the existing certificate as a `.p12` |
+| The certificate exists but its private key isn't on this Mac | Stop and explain. The user can export it from the Mac that has it. Never revoke it |
+| Keychain is locked or asks for permission during signing | Signing is always run by a person at the Mac |
 | A runner is compromised | Its pairing record gives full developer access. Pair again and sync. Keep runners few and trusted |
 | One daemon serves every phone | Accepted for v1; each actor recovers from its own errors |
 
