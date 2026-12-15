@@ -85,7 +85,7 @@ func (r Registry) Find(name string) (Device, error) {
 	case 1:
 		return matches[0], nil
 	case 0:
-		return Device{}, fault.New(fault.Usage, fmt.Sprintf("no phone called %q", name), "run: x status")
+		return Device{}, fault.New(fault.Usage, fmt.Sprintf("no phone called %q", name), "run `airswipe status` to see all phones")
 	}
 	return Device{}, fault.New(fault.Usage, fmt.Sprintf("%q matches several phones", name), "use more of the UDID, or an alias")
 }

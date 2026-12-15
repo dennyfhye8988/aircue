@@ -1,9 +1,7 @@
 package server
 
 import (
-	"bytes"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -55,15 +53,5 @@ func TestListenRefusesUnsafeFolders(t *testing.T) {
 		if _, _, err := Listen(filepath.Join(d, "d.sock")); err == nil {
 			t.Fatalf("accepted %s", d)
 		}
-	}
-}
-
-func TestLogBufferKeepsLatest(t *testing.T) {
-	var b LogBuffer
-	for i := range keepLines + 5 {
-		fmt.Fprintf(&b, "%d\n", i)
-	}
-	if got := bytes.Count(b.Bytes(), []byte("\n")); got != keepLines || !bytes.HasPrefix(b.Bytes(), []byte("5\n")) {
-		t.Fatalf("%d lines", got)
 	}
 }

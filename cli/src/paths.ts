@@ -1,0 +1,27 @@
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { existsSync } from "node:fs";
+
+// The daemon uses the same rules, in config.go and server.go.
+export const configPath = () =>
+  process.env.AIRSWIPE_CONFIG || join(homedir(), ".config", "airswipe", "config.toml");
+
+export function socketPath(): string {
+  if (process.env.AIRSWIPE_SOCKET) return process.env.AIRSWIPE_SOCKET;
+  const runtime = process.env.XDG_RUNTIME_DIR;
+  if (runtime) {
+    const path = join(runtime, "airswipe", "d.sock");
+    if (Buffer.byteLength(path) < 100) return path;
+  }
+  return `/tmp/airswipe-${process.getuid!()}/d.sock`;
+}
+
+export const logPath = () =>
+  process.env.AIRSWIPE_LOG || join(homedir(), ".cache", "airswipe", "daemon.log");
+
+/** The service is next to this program, or in dist/ when running from source. */
+export function daemonPath(): string {
+  if (process.env.AIRSWIPE_DAEMON) return process.env.AIRSWIPE_DAEMON;
+  const beside = join(dirname(process.execPath), "airswiped");
+  return existsSync(beside) ? beside : join(import.meta.dir, "..", "dist", "airswiped");
+}

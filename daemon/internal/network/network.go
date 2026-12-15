@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"slices"
 
 	"github.com/danielpaulus/go-ios/ios/tunnel"
 	"golang.org/x/net/proxy"
@@ -27,6 +28,7 @@ type Status struct {
 type Peer struct {
 	ID           string
 	TailscaleIPs []string
+	Online       bool
 }
 
 // ReadStatus asks the local Tailscale.
@@ -46,20 +48,23 @@ func ReadStatus(ctx context.Context) (Status, error) {
 	return s, errors.New("the tailscale command was not found")
 }
 
+// Find returns the phone's entry in Tailscale.
+func (s Status) Find(d registry.Device) (Peer, bool) {
+	for _, p := range s.Peer {
+		if (d.TailscaleID != "" && p.ID == d.TailscaleID) || (d.TailscaleID == "" && slices.Contains(p.TailscaleIPs, d.IP)) {
+			return p, true
+		}
+	}
+	return Peer{}, false
+}
+
 // Address returns the phone's current Tailscale IPv4 address, or the saved one if Tailscale
 // doesn't know the phone.
 func (s Status) Address(d registry.Device) string {
-	if d.TailscaleID == "" {
-		return d.IP
-	}
-	for _, p := range s.Peer {
-		if p.ID != d.TailscaleID {
-			continue
-		}
-		for _, a := range p.TailscaleIPs {
-			if ip := net.ParseIP(a); ip != nil && ip.To4() != nil {
-				return a
-			}
+	p, _ := s.Find(d)
+	for _, a := range p.TailscaleIPs {
+		if ip := net.ParseIP(a); ip != nil && ip.To4() != nil {
+			return a
 		}
 	}
 	return d.IP

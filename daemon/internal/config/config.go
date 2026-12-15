@@ -45,23 +45,23 @@ type Paths struct {
 	Data   string // devices/, pairing/, wda/, state/
 }
 
-// DefaultPaths returns the normal locations. X_CONFIG and X_DATA override them.
+// DefaultPaths returns the normal locations. AIRSWIPE_CONFIG and AIRSWIPE_DATA override them.
 func DefaultPaths() (Paths, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return Paths{}, err
 	}
 	p := Paths{
-		Config: filepath.Join(home, ".config", "x", "config.toml"),
-		Data:   filepath.Join(home, ".local", "share", "x"),
+		Config: filepath.Join(home, ".config", "airswipe", "config.toml"),
+		Data:   filepath.Join(home, ".local", "share", "airswipe"),
 	}
 	if runtime.GOOS == "darwin" {
-		p.Data = filepath.Join(home, "Library", "Application Support", "x")
+		p.Data = filepath.Join(home, "Library", "Application Support", "airswipe")
 	}
-	if v := os.Getenv("X_CONFIG"); v != "" {
+	if v := os.Getenv("AIRSWIPE_CONFIG"); v != "" {
 		p.Config = v
 	}
-	if v := os.Getenv("X_DATA"); v != "" {
+	if v := os.Getenv("AIRSWIPE_DATA"); v != "" {
 		p.Data = v
 	}
 	return p, nil
@@ -86,9 +86,9 @@ func Load(path string) (Config, error) {
 		}
 	}
 	for name, d := range map[string]*Duration{
-		"X_TIMEOUTS_WDA_IDLE":     &c.Timeouts.WDAIdle,
-		"X_TIMEOUTS_TUNNEL_GRACE": &c.Timeouts.TunnelGrace,
-		"X_TIMEOUTS_DAEMON_GRACE": &c.Timeouts.DaemonGrace,
+		"AIRSWIPE_TIMEOUTS_WDA_IDLE":     &c.Timeouts.WDAIdle,
+		"AIRSWIPE_TIMEOUTS_TUNNEL_GRACE": &c.Timeouts.TunnelGrace,
+		"AIRSWIPE_TIMEOUTS_DAEMON_GRACE": &c.Timeouts.DaemonGrace,
 	} {
 		if v := os.Getenv(name); v != "" {
 			if err := d.UnmarshalText([]byte(v)); err != nil {
@@ -96,13 +96,13 @@ func Load(path string) (Config, error) {
 			}
 		}
 	}
-	if v := os.Getenv("X_NETWORK"); v != "" {
+	if v := os.Getenv("AIRSWIPE_NETWORK"); v != "" {
 		c.Network = v
 	}
-	if v := os.Getenv("X_IMAGE_DIR"); v != "" {
+	if v := os.Getenv("AIRSWIPE_IMAGE_DIR"); v != "" {
 		c.ImageDir = v
 	}
-	if v, ok := os.LookupEnv("X_APPS_BLOCKED"); ok {
+	if v, ok := os.LookupEnv("AIRSWIPE_APPS_BLOCKED"); ok {
 		c.Apps.Blocked = strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
 	}
 	return c, nil

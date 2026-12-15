@@ -28,6 +28,7 @@ type link interface {
 	PrepareWDA(ctx context.Context) (detail string, skipped bool, err error)
 	WatchApps(ctx context.Context) (appWatch, error)
 	StartWDA(ctx context.Context, onSlow func()) (driver, error)
+	Inspect(ctx context.Context) Inspection
 	Dial(ctx context.Context, port int) (net.Conn, error)
 	Close() error
 }
@@ -155,7 +156,7 @@ func (l *phoneLink) PrepareWDA(ctx context.Context) (string, bool, error) {
 	return "build " + app.Build, false, l.Install(ctx, file)
 }
 
-const renewFix = "run `x signing renew` on the master, then `x sync` on other computers"
+const renewFix = "run `airswipe signing renew` on the master, then `airswipe sync` on other computers"
 
 func (l *phoneLink) WatchApps(ctx context.Context) (appWatch, error) {
 	w, err := l.Session.WatchApps(ctx)

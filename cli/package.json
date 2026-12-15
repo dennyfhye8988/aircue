@@ -1,0 +1,16 @@
+{
+  "name": "airswipe",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "./build.sh",
+    "check": "tsc",
+    "test": "./build.sh && (cd ../daemon && go build -o ../cli/dist/airswiped-old ./cmd/airswiped) && bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}

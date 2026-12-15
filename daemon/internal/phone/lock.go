@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	lockPath  = "/.x-device.lock"
-	ownerPath = "/.x-device.owner"
+	lockPath  = "/.airswipe.lock"
+	ownerPath = "/.airswipe.owner"
 
 	// The phone needs about 30 s to free the lock of a computer that disappeared.
 	lockRetryFor   = 45 * time.Second
@@ -81,6 +81,29 @@ func (s *Session) AcquireLock(ctx context.Context, version string, wait bool) (*
 	}
 	go l.watch(pingEvery, lostAfter)
 	return l, nil
+}
+
+// LockHolder reports whether the lock is taken, and by whom if that is known. To find out, it
+// takes a free lock for a moment.
+func (s *Session) LockHolder(ctx context.Context) (taken bool, owner *Owner, err error) {
+	_, err = within(ctx, func() (struct{}, error) {
+		fs, err := openLockFS(s)
+		if err != nil {
+			return struct{}{}, err
+		}
+		defer fs.Close()
+		err = fs.TryLock()
+		if err == nil {
+			return struct{}{}, fs.Unlock()
+		}
+		if errors.Is(err, afc.ErrWouldBlock) {
+			taken = true
+			owner, _ = fs.ReadOwner()
+			err = nil
+		}
+		return struct{}{}, err
+	})
+	return taken, owner, err
 }
 
 func acquire(ctx context.Context, fs lockFS, me Owner, wait bool, retryFor, retryEvery time.Duration) (*Lock, error) {

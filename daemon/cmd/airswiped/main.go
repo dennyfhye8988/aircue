@@ -1,4 +1,4 @@
-// Command xd is the background service. It keeps phones connected between commands, releases
+// Command airswiped is the background service. It keeps phones connected between commands, releases
 // them when nobody uses them, and exits when idle.
 package main
 
@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"reflect"
 	"syscall"
 	"time"
 
@@ -26,7 +27,7 @@ var version = "dev"
 
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "xd:", err)
+		fmt.Fprintln(os.Stderr, "airswiped:", err)
 		if errors.Is(err, server.ErrRunning) {
 			os.Exit(3)
 		}
@@ -45,8 +46,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	logs := &server.LogBuffer{}
-	log := slog.New(slog.NewJSONHandler(io.MultiWriter(os.Stderr, logs), nil))
+	log := slog.New(slog.NewJSONHandler(os.Stderr, nil)) // the CLI sends this to a file
 	// go-ios logs whole messages at lower levels, and those can hold what is on screen.
 	golog.SetLogger(slog.New(slog.NewTextHandler(io.Discard, nil)))
 
@@ -58,7 +58,10 @@ func run() error {
 
 	reg := registry.Registry{Dir: paths.Data}
 	devices := device.NewManager(reg, cfg, device.NewConnector(cfg, reg, version), log)
-	s := server.New(devices, logs, log, version)
+	s := server.New(devices, log, version, func() bool {
+		now, err := config.Load(paths.Config)
+		return err != nil || !reflect.DeepEqual(now, cfg)
+	})
 	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn)}
 	failed := make(chan error, 1)
 	go func() { failed <- srv.Serve(l) }()
@@ -70,6 +73,7 @@ func run() error {
 	case err := <-failed:
 		return err
 	case <-idle: // also when a signal ends ctx
+	case <-s.ShutdownRequested():
 	}
 	log.Info("stopping")
 	_ = l.Close() // from here a client starts a new daemon once this one is gone

@@ -1,0 +1,279 @@
+import { readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { call, ensure, events, running, stop, type Check, type Phone } from "./daemon.ts";
+import { CliError, fail, type Failure } from "./errors.ts";
+import { logPath, socketPath } from "./paths.ts";
+import * as settings from "./settings.ts";
+import { version } from "./version.ts";
+
+const help = `airswipe ${version}: control an iPhone over Tailscale
+
+  airswipe status [phone]                 Phones, whether they are in use, last error
+  airswipe doctor [phone]                 Check everything, with a fix for each problem
+  airswipe wda up [phone]                 Connect to the phone and start WDA
+      --wait                              Wait while another computer uses the phone
+      --no-return                         Don't reopen the owner's app afterwards
+  airswipe wda down [phone]               Stop WDA and release the phone
+  airswipe wda forward [phone]            Start WDA and open a port on localhost for WebDriver
+      --listen 127.0.0.1:PORT             libraries, until Ctrl-C. Other users of this computer
+      --detach                            can use it too. --detach: until the phone is released
+  airswipe logs [phone] [-n LINES]        Log of the background service
+  airswipe config                         All settings
+  airswipe config get|set|unset KEY [VALUE]
+
+phone is an alias, a UDID or the start of one. You can leave it out if there is only one.
+Every command accepts --json: the result or error goes to stdout, progress to stderr.
+`;
+
+const options = {
+  json: { type: "boolean" },
+  help: { type: "boolean", short: "h" },
+  version: { type: "boolean" },
+  wait: { type: "boolean" },
+  "no-return": { type: "boolean" },
+  listen: { type: "string" },
+  detach: { type: "boolean" },
+  lines: { type: "string", short: "n" },
+} as const;
+
+type Flags = { -readonly [K in keyof typeof options]?: (typeof options)[K]["type"] extends "boolean" ? boolean : string };
+
+interface Command {
+  flags?: (keyof Flags)[];
+  maxArgs: number;
+  run(args: string[], flags: Flags): Promise<void>;
+}
+
+const json = process.argv.includes("--json"); // also for errors in the arguments
+
+/** Prints a result: one JSON object, or text. */
+function print(value: unknown, text: string): void {
+  process.stdout.write((json ? JSON.stringify(value) : text) + "\n");
+}
+const note = (text: string) => void process.stderr.write(text + "\n");
+const phonePath = (name: string) => `/v1/devices/${encodeURIComponent(name)}`;
+
+/** The phone called name, or the only one. Starts the service. */
+async function findPhone(name?: string): Promise<Phone> {
+  await ensure();
+  if (name) return call<Phone>("GET", phonePath(name));
+  const all = await call<Phone[]>("GET", "/v1/devices");
+  if (all.length === 1) return all[0]!;
+  if (all.length === 0) throw fail("not_configured", "no phone is set up on this computer");
+  throw fail("usage", "there are several phones; say which one", all.map((p) => p.alias ?? p.udid).join(", "));
+}
+
+const nameOf = (p: Phone) => p.alias ?? p.udid;
+const time = (iso: string) => new Date(iso).toLocaleTimeString("sv-SE");
+
+function describe(p: Phone): string {
+  let s = `${nameOf(p)}  ${p.state}`;
+  if (p.since) s += ` since ${time(p.since)}`;
+  s += `\n  address     ${p.ip}`;
+  if (p.alias) s += `\n  udid        ${p.udid}`;
+  if (p.signed_wda) s += `\n  signed WDA  build ${p.signed_wda.build}, valid until ${p.signed_wda.expires.slice(0, 10)}`;
+  if (p.last_error) s += `\n  last error  ${p.last_error.message}`;
+  return s;
+}
+
+async function up(p: Phone, flags: Flags): Promise<void> {
+  const query = new URLSearchParams();
+  if (flags.wait) query.set("wait", "true");
+  if (flags["no-return"]) query.set("return", "false");
+  for await (const e of events("POST", `${phonePath(p.udid)}/up?${query}`)) {
+    if (e.status === "done") return;
+    if (e.status === "fail" && !e.step) throw new CliError(e.error!);
+    if (e.status === "info") note(`  ${e.detail}`);
+    else if (e.status !== "start" && e.status !== "fail")
+      note(`  ${e.step!.padEnd(8)} ${e.status}${e.ms ? ` ${e.ms} ms` : ""}${e.detail ? `  ${e.detail}` : ""}`);
+  }
+  throw fail("lost", "the background service stopped", "run `airswipe logs`, then try again");
+}
+
+const commands: Record<string, Command> = {
+  status: {
+    maxArgs: 1,
+    async run([name]) {
+      if (name) {
+        const p = await findPhone(name);
+        return print(p, describe(p));
+      }
+      await ensure();
+      const all = await call<Phone[]>("GET", "/v1/devices");
+      print(all, all.map(describe).join("\n\n") || "No phone is set up on this computer.");
+    },
+  },
+
+  doctor: {
+    maxArgs: 1,
+    async run([name]) {
+      const p = await findPhone(name);
+      const checks = await call<Check[]>("GET", `${phonePath(p.udid)}/doctor`);
+      const mark = { ok: "ok  ", warn: "warn", fail: "FAIL" };
+      print(
+        { udid: p.udid, ok: checks.every((c) => c.status !== "fail"), checks },
+        checks.map((c) => `${mark[c.status]}  ${c.name.padEnd(11)} ${c.detail ?? ""}${c.fix ? `\n                  Fix: ${c.fix}` : ""}`.trimEnd()).join("\n"),
+      );
+      if (checks.some((c) => c.status === "fail")) process.exitCode = 1;
+    },
+  },
+
+  "wda up": {
+    maxArgs: 1,
+    flags: ["wait", "no-return"],
+    async run([name], flags) {
+      const p = await findPhone(name);
+      await up(p, flags);
+      const basePath = `/d/${p.udid}`;
+      print(
+        { udid: p.udid, state: "up", socket: socketPath(), base_path: basePath },
+        `${nameOf(p)} is up. WDA: curl --unix-socket ${socketPath()} http://airswipe${basePath}/status`,
+      );
+    },
+  },
+
+  "wda down": {
+    maxArgs: 1,
+    async run([name]) {
+      if (!(await running())) return print({ state: "down" }, "Nothing is running.");
+      // Not through ensure: a service of another version must be able to release the phone too.
+      const all = await call<Phone[]>("GET", "/v1/devices");
+      if (!name && all.length > 1) throw fail("usage", "there are several phones; say which one", all.map(nameOf).join(", "));
+      const target = name ?? all[0]?.udid;
+      if (!target) return print({ state: "down" }, "Nothing is running.");
+      const p = await call<Phone>("POST", `${phonePath(target)}/down`);
+      print({ udid: p.udid, state: p.state }, `${nameOf(p)} is released.`);
+    },
+  },
+
+  "wda forward": {
+    maxArgs: 1,
+    flags: ["wait", "no-return", "listen", "detach"],
+    async run([name], flags) {
+      const p = await findPhone(name);
+      await up(p, flags);
+      const query = new URLSearchParams({ listen: flags.listen ?? "" });
+      if (flags.detach) query.set("detach", "true");
+      for await (const e of events("POST", `${phonePath(p.udid)}/forward?${query}`)) {
+        if (e.status === "fail") throw new CliError(e.error!);
+        print({ udid: p.udid, url: e.detail, mjpeg_url: `${e.detail}/mjpeg` }, `${nameOf(p)}: ${e.detail} (video: ${e.detail}/mjpeg)`);
+        if (flags.detach) return;
+      }
+      throw fail("lost", "the background service stopped", "run `airswipe logs`, then try again");
+    },
+  },
+
+  logs: {
+    maxArgs: 1,
+    flags: ["lines"],
+    async run([name], flags) {
+      const count = Number(flags.lines ?? 200);
+      if (!Number.isInteger(count) || count < 1) throw fail("usage", "-n needs a number of lines");
+      const udid = name && (await findPhone(name)).udid;
+      let text = "";
+      try {
+        text = readFileSync(logPath(), "utf8");
+      } catch {
+        // nothing has run yet
+      }
+      const lines = text.split("\n").filter((l) => l && (!udid || l.includes(`"device":"${udid}"`)));
+      for (const l of lines.slice(-count)) process.stdout.write((json ? asJson(l) : readable(l)) + "\n");
+    },
+  },
+
+  config: {
+    maxArgs: 0,
+    async run() {
+      const all = Object.fromEntries(Object.keys(settings.settings).map((k) => [k, settings.get(k)]));
+      const show = (v: unknown) => (Array.isArray(v) ? v.join(", ") || "none" : String(v));
+      print(
+        all,
+        Object.entries(all).map(([k, s]) => `${k.padEnd(22)} ${show(s.value)}${s.source === "default" ? "" : `  (${s.source})`}`).join("\n"),
+      );
+    },
+  },
+  "config get": {
+    maxArgs: 1,
+    async run([key]) {
+      if (!key) throw fail("usage", "say which setting", "airswipe config get KEY");
+      const { value } = settings.get(key);
+      print({ [key]: value }, Array.isArray(value) ? value.join(",") : String(value));
+    },
+  },
+  "config set": {
+    maxArgs: 2,
+    async run([key, value]) {
+      if (!key || value === undefined) throw fail("usage", "say which setting and its value", "airswipe config set KEY VALUE");
+      settings.set(key, value);
+      await changed(key);
+    },
+  },
+  "config unset": {
+    maxArgs: 1,
+    async run([key]) {
+      if (!key) throw fail("usage", "say which setting", "airswipe config unset KEY");
+      settings.set(key, undefined);
+      await changed(key);
+    },
+  },
+};
+
+/** The service reads its settings when it starts, so restart it unless a phone is in use. */
+async function changed(key: string): Promise<void> {
+  const applied = !(await running()) || (await stop());
+  const { value, source } = settings.get(key);
+  if (source === "environment") note("An environment variable overrides this setting.");
+  print({ [key]: value, applied }, applied ? "Saved." : "Saved. A phone is in use, so this applies after `airswipe wda down`.");
+}
+
+// The log is JSON lines, but a crash writes plain text.
+function asJson(line: string): string {
+  try {
+    JSON.parse(line);
+    return line;
+  } catch {
+    return JSON.stringify({ msg: line });
+  }
+}
+
+function readable(line: string): string {
+  try {
+    const { time: at, level, msg, device: _, ...rest } = JSON.parse(line);
+    return `${time(at)} ${level === "INFO" ? "" : level + " "}${msg} ${Object.entries(rest).map(([k, v]) => `${k}=${v}`).join(" ")}`.trimEnd();
+  } catch {
+    return line;
+  }
+}
+
+async function main(): Promise<void> {
+  let parsed;
+  try {
+    parsed = parseArgs({ options, allowPositionals: true });
+  } catch (e) {
+    throw fail("usage", (e as Error).message, "run `airswipe --help`");
+  }
+  const flags = parsed.values as Flags;
+  const words = parsed.positionals;
+  if (flags.version) return print({ version }, version);
+  if (flags.help || words.length === 0) return void process.stdout.write(help);
+
+  const two = words.slice(0, 2).join(" ");
+  const name = Object.hasOwn(commands, two) && words.length > 1 ? two : words[0]!;
+  const command = Object.hasOwn(commands, name) ? commands[name] : undefined;
+  if (!command) throw fail("usage", `unknown command: ${two}`, "run `airswipe --help`");
+  const args = words.slice(name.split(" ").length);
+  if (args.length > command.maxArgs) throw fail("usage", `unexpected argument: ${args[command.maxArgs]}`, "run `airswipe --help`");
+  for (const f of Object.keys(flags) as (keyof Flags)[])
+    if (f !== "json" && !command.flags?.includes(f)) throw fail("usage", `${name} has no option --${f}`, "run `airswipe --help`");
+  await command.run(args, flags);
+}
+
+process.stdout.on("error", () => process.exit(0)); // the reader left, as with `| head`
+try {
+  await main();
+} catch (e) {
+  const f: Failure = e instanceof CliError ? e.failure : { code: "error", exit: 1, message: (e as Error).message };
+  if (json) print(f, "");
+  else note(`Error: ${f.message}${f.fix ? `\nFix: ${f.fix}` : ""}`);
+  process.exitCode = f.exit;
+}

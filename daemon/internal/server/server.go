@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -24,17 +25,17 @@ import (
 // ErrRunning means another daemon already serves this user.
 var ErrRunning = errors.New("another daemon is already running")
 
-// SocketPath is the user's socket. X_SOCKET overrides it.
+// SocketPath is the user's socket. AIRSWIPE_SOCKET overrides it.
 func SocketPath() string {
-	if p := os.Getenv("X_SOCKET"); p != "" {
+	if p := os.Getenv("AIRSWIPE_SOCKET"); p != "" {
 		return p
 	}
 	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
-		if p := filepath.Join(dir, "x", "d.sock"); len(p) < 100 {
+		if p := filepath.Join(dir, "airswipe", "d.sock"); len(p) < 100 {
 			return p
 		}
 	}
-	return "/tmp/x-" + strconv.Itoa(os.Getuid()) + "/d.sock"
+	return "/tmp/airswipe-" + strconv.Itoa(os.Getuid()) + "/d.sock"
 }
 
 // Listen opens the socket. Anyone who can open it controls the phones, so its folder must
@@ -78,19 +79,24 @@ func Listen(path string) (net.Listener, func(), error) {
 
 type Server struct {
 	devices *device.Manager
-	logs    *LogBuffer
 	log     *slog.Logger
 	version string
+	stale   func() bool // the settings changed since the start
 	started time.Time
 	open    atomic.Int64 // requests in progress
 	last    atomic.Int64 // time of the latest request
+	stop    chan struct{}
+	once    sync.Once
 }
 
-func New(devices *device.Manager, logs *LogBuffer, log *slog.Logger, version string) *Server {
-	s := &Server{devices: devices, logs: logs, log: log, version: version, started: time.Now()}
+func New(devices *device.Manager, log *slog.Logger, version string, stale func() bool) *Server {
+	s := &Server{devices: devices, log: log, version: version, stale: stale, started: time.Now(), stop: make(chan struct{})}
 	s.last.Store(time.Now().UnixNano())
 	return s
 }
+
+// ShutdownRequested is closed when a client asked the daemon to stop.
+func (s *Server) ShutdownRequested() <-chan struct{} { return s.stop }
 
 // WaitIdle returns when nothing has used the daemon for the given time.
 func (s *Server) WaitIdle(ctx context.Context, grace time.Duration) {
@@ -113,7 +119,7 @@ func (s *Server) WaitIdle(ctx context.Context, grace time.Duration) {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, map[string]any{"version": s.version, "pid": os.Getpid(), "uptime_s": int(time.Since(s.started).Seconds()), "busy": s.devices.Busy()})
+		writeJSON(w, map[string]any{"version": s.version, "pid": os.Getpid(), "uptime_s": int(time.Since(s.started).Seconds()), "busy": s.devices.Busy(), "stale": s.stale()})
 	})
 	mux.HandleFunc("GET /v1/devices", func(w http.ResponseWriter, _ *http.Request) {
 		list, err := s.devices.List()
@@ -134,9 +140,18 @@ func (s *Server) Handler() http.Handler {
 		}
 		writeJSON(w, d.Info())
 	}))
-	mux.HandleFunc("GET /v1/logs", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/x-ndjson")
-		_, _ = w.Write(s.logs.Bytes())
+	mux.HandleFunc("GET /v1/devices/{d}/doctor", s.withDevice(func(w http.ResponseWriter, r *http.Request, d *device.Device) {
+		writeJSON(w, d.Doctor(r.Context()))
+	}))
+	mux.HandleFunc("POST /v1/devices/{d}/forward", s.withDevice(s.forward))
+	// For a CLI of another version, or new settings. Never interrupts a phone in use.
+	mux.HandleFunc("POST /v1/shutdown", func(w http.ResponseWriter, _ *http.Request) {
+		if s.devices.Busy() {
+			device.WriteError(w, fault.New(fault.Busy, "a phone is in use", "run `airswipe wda down` first"))
+			return
+		}
+		s.once.Do(func() { close(s.stop) })
+		writeJSON(w, map[string]bool{"stopping": true})
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.open.Add(1)
@@ -198,6 +213,35 @@ func (s *Server) up(w http.ResponseWriter, r *http.Request, d *device.Device) {
 	}
 	close(out)
 	<-done
+}
+
+// forward opens a port on localhost for WebDriver libraries that can't use a Unix socket. The
+// first line has its URL. With detach=true the port stays open until control of the phone ends;
+// otherwise also until the client disconnects.
+func (s *Server) forward(w http.ResponseWriter, r *http.Request, d *device.Device) {
+	q := r.URL.Query()
+	f, err := d.Forward(q.Get("listen"))
+	if err != nil {
+		device.WriteError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	enc := json.NewEncoder(w)
+	_ = enc.Encode(device.Event{Status: "done", Detail: f.URL})
+	_ = http.NewResponseController(w).Flush()
+	if q.Get("detach") == "true" {
+		return
+	}
+	select {
+	case <-r.Context().Done():
+		f.Close()
+	case <-f.Ended():
+		e := d.State().LastError
+		if e == nil {
+			e = fault.New(fault.NotUp, "the phone was released", "run `airswipe wda up`")
+		}
+		_ = enc.Encode(device.Event{Status: "fail", Error: e})
+	}
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

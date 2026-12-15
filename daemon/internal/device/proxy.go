@@ -39,7 +39,7 @@ func (d *Device) begin() (*active, func(), error) {
 	defer d.mu.Unlock()
 	a := d.cur
 	if a == nil {
-		return nil, nil, fault.New(fault.NotUp, "WDA isn't running", "run `x wda up`")
+		return nil, nil, notUpError()
 	}
 	a.requests++
 	return a, func() {
@@ -98,8 +98,12 @@ func (d *Device) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	proxy.ServeHTTP(w, r)
 }
 
+func notUpError() *fault.Error {
+	return fault.New(fault.NotUp, "WDA isn't running", "run `airswipe wda up`")
+}
+
 func lostError() *fault.Error {
-	return fault.New(fault.Lost, "control of the phone ended during the request", "run `x wda up` and start a new session")
+	return fault.New(fault.Lost, "control of the phone ended during the request", "run `airswipe wda up` and start a new session")
 }
 
 var (

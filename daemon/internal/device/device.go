@@ -12,6 +12,7 @@ import (
 
 	"github.com/nicorobinreal/airswipe/daemon/internal/config"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
 	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
 )
 
@@ -47,6 +48,7 @@ type State struct {
 // Device controls one phone.
 type Device struct {
 	info    registry.Device
+	reg     registry.Registry
 	cfg     config.Config
 	connect connector
 	log     *slog.Logger
@@ -92,8 +94,8 @@ func (a *active) lost() bool {
 	}
 }
 
-func newDevice(info registry.Device, cfg config.Config, connect connector, log *slog.Logger) *Device {
-	return &Device{info: info, cfg: cfg, connect: connect, log: log.With("device", info.UDID), op: make(chan struct{}, 1)}
+func newDevice(info registry.Device, reg registry.Registry, cfg config.Config, connect connector, log *slog.Logger) *Device {
+	return &Device{info: info, reg: reg, cfg: cfg, connect: connect, log: log.With("device", info.UDID), op: make(chan struct{}, 1)}
 }
 
 // State returns the live state.
@@ -502,7 +504,7 @@ func (m *Manager) get(info registry.Device) *Device {
 		if d != nil {
 			go d.Close(context.Background())
 		}
-		d = newDevice(info, m.cfg, m.connect, m.log)
+		d = newDevice(info, m.reg, m.cfg, m.connect, m.log)
 		m.devices[info.UDID] = d
 	}
 	return d
@@ -514,10 +516,20 @@ type Info struct {
 	Alias string `json:"alias,omitempty"`
 	IP    string `json:"ip"`
 	State
+	SignedWDA *SignedWDA `json:"signed_wda,omitempty"` // the signed file on this computer
+}
+
+type SignedWDA struct {
+	Build   string    `json:"build"`
+	Expires time.Time `json:"expires"`
 }
 
 func (d *Device) Info() Info {
-	return Info{UDID: d.info.UDID, Alias: d.info.Alias, IP: d.info.IP, State: d.State()}
+	i := Info{UDID: d.info.UDID, Alias: d.info.Alias, IP: d.info.IP, State: d.State()}
+	if app, err := phone.ReadSignedApp(d.reg.WDAPath()); err == nil {
+		i.SignedWDA = &SignedWDA{Build: app.Build, Expires: app.Expires}
+	}
+	return i
 }
 
 func (m *Manager) List() ([]Info, error) {

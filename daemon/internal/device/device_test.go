@@ -111,6 +111,9 @@ func (f *fakePhone) StartWDA(ctx context.Context, _ func()) (driver, error) {
 	f.set(func() { f.wdaDone = make(chan struct{}) })
 	return fakeDriver{f, f.wdaDone}, nil
 }
+func (f *fakePhone) Inspect(context.Context) Inspection {
+	return Inspection{ImageMounted: true, Build: "1", LockTaken: f.held}
+}
 func (f *fakePhone) Dial(ctx context.Context, _ int) (net.Conn, error) {
 	return (&net.Dialer{}).DialContext(ctx, "tcp", f.wda.Listener.Addr().String())
 }
@@ -164,7 +167,7 @@ func newTest(t *testing.T, blocked ...string) (*fakePhone, *Device) {
 	cfg.Timeouts.WDAIdle.Duration = time.Hour
 	cfg.Timeouts.TunnelGrace.Duration = time.Hour
 	cfg.Apps.Blocked = blocked
-	d := newDevice(registry.Device{UDID: "U", WDABundleID: "wda"}, cfg, f.connect, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	d := newDevice(registry.Device{UDID: "U", WDABundleID: "wda"}, registry.Registry{Dir: t.TempDir()}, cfg, f.connect, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	t.Cleanup(func() { d.Close(context.Background()) })
 	return f, d
 }
@@ -442,6 +445,52 @@ func TestManyAtOnceReleaseExactlyOnce(t *testing.T) {
 	}
 	if f.stops == 0 || f.stops != f.releases {
 		t.Fatalf("stops %d releases %d", f.stops, f.releases)
+	}
+}
+
+func TestForward(t *testing.T) {
+	f, d := newTest(t)
+	if _, err := d.Forward(""); fault.From(err).Code != fault.NotUp {
+		t.Fatalf("got %v", err)
+	}
+	up(t, d)
+	for _, bad := range []string{"0.0.0.0:0", "192.168.1.2:0", ":0", "example.com:80"} {
+		if _, err := d.Forward(bad); fault.From(err).Code != fault.Usage {
+			t.Errorf("%s: got %v", bad, err)
+		}
+	}
+	fw, err := d.Forward("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(change func(*http.Request)) int {
+		r, _ := http.NewRequest("POST", fw.URL+"/session", strings.NewReader("{}"))
+		change(r)
+		resp, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		return resp.StatusCode
+	}
+	if s := get(func(*http.Request) {}); s != 200 {
+		t.Fatalf("got %d", s)
+	}
+	f.set(func() { f.calls = nil })
+	for name, change := range map[string]func(*http.Request){
+		"web page":      func(r *http.Request) { r.Header.Set("Origin", "https://example.com") },
+		"web page GET":  func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") },
+		"DNS rebinding": func(r *http.Request) { r.Host = "evil.example" },
+	} {
+		if s := get(change); s != 400 || f.seen() != "" {
+			t.Errorf("%s: got %d", name, s)
+		}
+	}
+	_ = d.Down(context.Background())
+	select {
+	case <-fw.Ended():
+	case <-time.After(3 * time.Second):
+		t.Fatal("the port stayed open")
 	}
 }
 
