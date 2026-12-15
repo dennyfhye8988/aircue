@@ -46,7 +46,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 - **The phone must be on Wi-Fi with internet access.** On mobile data alone, the phone is reachable but refuses the pairing port. See [Wi-Fi requirement](#wi-fi-requirement).
 - **iOS asks for the passcode** ("Enable UI Automation") before the first WDA start. Later starts that day didn't ask again. Developers report that it returns after hours or days. Whether a restart always brings it back is untested.
 
-**Not tested:** WDA from Go (the tests above used Python; G1 then confirmed the connection in Go), go-ios signing, iOS versions other than 26.5.2, a locked or restarted phone, real containers, sessions over one minute.
+**Not tested:** WDA from Go (the tests above used Python; G1 then confirmed the connection in Go), iOS versions other than 26.5.2, a locked or restarted phone, real containers, sessions over one minute.
 
 ## Decisions
 
@@ -170,12 +170,12 @@ An ESP32 giving the phone a network without internet was considered and dropped.
 
 After every WDA version change, repeat the G2 port checks before using it. WDA has no password, so binding to the tunnel is what keeps it private.
 
-**Build:** first try Appium's ready-made `WebDriverAgentRunner-Runner.zip` in G3. If it works once signed, Xcode isn't needed. Otherwise build it with Xcode on a Mac, which is tested. Use our own bundle ID, and record the WDA version so the daemon can tell which build is installed.
+**Build:** use Appium's ready-made `WebDriverAgentRunner-Runner.zip`, pinned by SHA-256. Xcode isn't needed. Building with Xcode also works and is the fallback. Use our own bundle ID. Record the zip's hash so the daemon can tell which build is installed; the version WDA reports can differ from the release.
 
 **Signing (master only, using go-ios)**
 
 1. `x signing setup` stores the path of the API key file, the key ID and the issuer ID. Never print or log the key.
-2. Use one development certificate. Import an existing `.p12`, or create one. Apple may refuse to create another if the account already has one. If so, stop and explain; **never revoke certificates**, and never pass go-ios's `--revoke-existing`.
+2. Use one development certificate. Import an existing `.p12`, or create one. With an existing one, always pass its App Store Connect ID to go-ios, or it creates another. Apple may refuse to create another if the account already has one. If so, stop and explain; **never revoke certificates**, and never pass go-ios's `--revoke-existing`.
 3. For each phone: register its UDID, create a profile and sign WDA. Save it as `wda/<udid>.ipa`. One file per phone means adding a phone doesn't affect the others.
 4. Renew when the certificate or profile has less than 30 days left. `x sync serve` checks daily; `x signing renew` does it by hand.
 
@@ -373,7 +373,7 @@ Build in order. Each ends with something that runs on the real phone. Record res
 | --- | --- | --- |
 | **G1: Go connection. Passed Dec 15** (see `docs/m0.md`). go-ios opens the tunnel directly to the phone's Tailscale IP and lists services | 10 of 10 attempts connect within 5 s | Compare with pymobiledevice3's messages; fix the fork before continuing |
 | **G2: Private WDA. Passed Dec 15 except the Wi-Fi check** (see `docs/m0.md`). Unmodified WDA 16.15.3 binds to the tunnel address | `/status` and the video stream work in the tunnel; 8100 and 9100 are refused on the phone's Tailscale and Wi-Fi addresses | Bind to every interface, require the access rule above, and document the Wi-Fi risk. Ask the user first |
-| **G3: go-ios signing.** Sign Appium's ready-made WDA, including its nested test bundle, with the API key, and install it through the tunnel | WDA starts and answers `/status` | If the ready-made build is the problem, use our Xcode build. If signing is, sign with `codesign` on the Mac master, still using go-ios for the profile |
+| **G3: go-ios signing. Passed Dec 15** (see `docs/m0.md`). Sign Appium's ready-made WDA, including its nested test bundle, with the API key, and install it through the tunnel | WDA starts and answers `/status` | If the ready-made build is the problem, use our Xcode build. If signing is, sign with `codesign` on the Mac master, still using go-ios for the profile |
 
 G1 to G3 must pass before the rest is built.
 
