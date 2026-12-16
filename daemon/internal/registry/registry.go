@@ -39,6 +39,19 @@ func (r Registry) PairingPath(d Device) string {
 	return filepath.Join(r.Dir, "pairing", d.UDID+".json")
 }
 
+func (r Registry) installedPath(d Device) string { return filepath.Join(r.Dir, "installed", d.UDID) }
+
+// Installed returns the WDA build that was last seen on the phone, or "".
+func (r Registry) Installed(d Device) string {
+	raw, _ := os.ReadFile(r.installedPath(d))
+	return strings.TrimSpace(string(raw))
+}
+
+// SaveInstalled remembers the WDA build on the phone.
+func (r Registry) SaveInstalled(d Device, build string) error {
+	return files.Write(r.installedPath(d), []byte(build+"\n"))
+}
+
 // WDAPath is the signed WDA: an .ipa, or an .app folder.
 func (r Registry) WDAPath() string {
 	ipa := filepath.Join(r.Dir, "wda", "WebDriverAgent.ipa")
@@ -116,7 +129,7 @@ func (r Registry) Save(d Device) error {
 
 // Remove deletes a phone and its pairing record from this computer.
 func (r Registry) Remove(d Device) error {
-	for _, f := range []string{r.PairingPath(d), filepath.Join(r.Dir, "devices", d.UDID+".json")} {
+	for _, f := range []string{r.PairingPath(d), r.installedPath(d), filepath.Join(r.Dir, "devices", d.UDID+".json")} {
 		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}

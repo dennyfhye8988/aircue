@@ -34,8 +34,8 @@ type stepFunc func(name string, limit time.Duration, f func(context.Context) (de
 
 // UpOptions for Up.
 type UpOptions struct {
-	Wait     bool // wait for another computer to finish
-	NoReturn bool // don't go back to the app the owner was in
+	Wait   bool // wait for another computer to finish
+	Return bool // go back afterwards to the app the owner was in
 }
 
 // State is what status shows.
@@ -72,9 +72,9 @@ type active struct {
 	link     link
 	lease    lease
 	driver   driver
-	apps     appWatch // nil if it isn't needed and couldn't be started
+	apps     appWatch // nil if it isn't needed
 	returnTo string   // the owner's app; "" means the Home Screen
-	noReturn bool
+	goBack   bool
 	since    time.Time
 
 	// guarded by Device.mu
@@ -153,7 +153,7 @@ func (d *Device) Up(ctx context.Context, opts UpOptions, emit func(Event)) (err 
 		d.mu.Unlock()
 	}()
 
-	a := &active{link: l, noReturn: opts.NoReturn}
+	a := &active{link: l, goBack: opts.Return}
 	a.ctx, a.cancel = context.WithCancel(context.Background())
 	step := func(name string, limit time.Duration, f func(context.Context) (string, bool, error)) error {
 		emit(Event{Step: name, Status: "start"})
@@ -224,24 +224,37 @@ func (d *Device) Up(ctx context.Context, opts UpOptions, emit func(Event)) (err 
 	if err := step("ddi", 120*time.Second, a.link.PrepareImage); err != nil {
 		return err
 	}
-	if err := step("install", 180*time.Second, a.link.PrepareWDA); err != nil {
+	assumed := false // that the right WDA is installed, because it was last time
+	if err := step("install", 180*time.Second, func(ctx context.Context) (string, bool, error) {
+		if build, ok := a.link.KnownWDA(); ok {
+			assumed = true
+			return "build " + build + ", as last time", true, nil
+		}
+		return a.link.PrepareWDA(ctx)
+	}); err != nil {
 		return err
 	}
 	if err := step("apps", 10*time.Second, func(ctx context.Context) (string, bool, error) {
+		if !opts.Return && len(d.cfg.Apps.Blocked) == 0 {
+			return "", true, nil
+		}
 		w, err := a.link.WatchApps(ctx)
 		if err == nil {
 			a.apps = w
+			if !opts.Return {
+				return "", false, nil
+			}
 			a.returnTo, err = d.ownersApp(w)
 		}
 		if err == nil || (a.apps == nil && len(d.cfg.Apps.Blocked) > 0) {
 			return "", false, err
 		}
-		a.noReturn = true
+		a.goBack = false
 		return "can't tell which app is open, so it won't be reopened afterwards", false, nil
 	}); err != nil {
 		return err
 	}
-	if err := step("ready", 75*time.Second, func(stepCtx context.Context) (string, bool, error) {
+	start := func(stepCtx context.Context) (string, bool, error) {
 		var err error
 		a.driver, err = a.link.StartWDA(stepCtx, func() {
 			emit(Event{Step: "ready", Status: "info", Detail: passcodeHint})
@@ -250,7 +263,24 @@ func (d *Device) Up(ctx context.Context, opts UpOptions, emit func(Event)) (err 
 			err = fault.Wrap(fault.NeedsHuman, err, "WDA did not start", "unlock the phone, try again and enter the passcode when it asks")
 		}
 		return "", false, err
-	}); err != nil {
+	}
+	err = step("ready", 75*time.Second, func(stepCtx context.Context) (string, bool, error) {
+		detail, skipped, err := start(stepCtx)
+		if err == nil || !assumed || stepCtx.Err() != nil {
+			return detail, skipped, err
+		}
+		// Perhaps WDA was removed since last time. Check that now, and try again if it was.
+		_, installed, checkErr := a.link.PrepareWDA(stepCtx)
+		if checkErr != nil {
+			return "", false, checkErr
+		}
+		if installed {
+			return detail, skipped, err
+		}
+		_, _, err = start(stepCtx)
+		return "after installing WDA again", false, err
+	})
+	if err != nil {
 		return err
 	}
 
@@ -315,7 +345,7 @@ func (d *Device) supervise(a *active) {
 }
 
 // end stops control of a, unless someone else already did. With unusedFor, it does so only if
-// nobody used the phone for that long, and then returns to the owner's app. Requests fail at
+// nobody used the phone for that long, and then releases it gracefully. Requests fail at
 // once; releasing waits for its turn. It reports whether control has ended.
 func (d *Device) end(a *active, unusedFor time.Duration, reason *fault.Error) bool {
 	d.mu.Lock()
@@ -383,10 +413,10 @@ func (d *Device) Down(ctx context.Context) error {
 }
 
 // teardown releases whatever a holds. The caller holds d.op. With graceful, it returns to the
-// owner's app and keeps the tunnel for a while.
+// owner's app if asked to, and keeps the tunnel for a while.
 func (d *Device) teardown(a *active, graceful bool) {
 	a.cancel()
-	if graceful && !a.noReturn && a.driver != nil {
+	if graceful && a.goBack && a.driver != nil {
 		d.returnToOwner(a)
 	}
 	if a.apps != nil {

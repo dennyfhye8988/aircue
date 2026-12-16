@@ -18,7 +18,7 @@ const options = {
   help: { type: "boolean", short: "h" },
   version: { type: "boolean" },
   wait: { type: "boolean" },
-  "no-return": { type: "boolean" },
+  return: { type: "boolean" },
   listen: { type: "string" },
   detach: { type: "boolean" },
   name: { type: "string" },
@@ -77,7 +77,7 @@ function describe(p: Phone): string {
 async function up(p: Phone, flags: Flags): Promise<void> {
   const query = new URLSearchParams();
   if (flags.wait) query.set("wait", "true");
-  if (flags["no-return"]) query.set("return", "false");
+  if (flags.return) query.set("return", "true");
   for await (const e of events("POST", `${phonePath(p.udid)}/up?${query}`)) {
     if (e.status === "done") return;
     if (e.status === "fail" && !e.step) throw new CliError(e.error!);
@@ -188,7 +188,7 @@ const commands: Record<string, Command> = {
   "wda up": {
     maxArgs: 1,
     phone: "argument",
-    flags: ["wait", "no-return"],
+    flags: ["wait", "return"],
     async run([name], flags) {
       const p = await findPhone(name);
       await up(p, flags);
@@ -253,7 +253,7 @@ const commands: Record<string, Command> = {
   "wda forward": {
     maxArgs: 1,
     phone: "argument",
-    flags: ["wait", "no-return", "listen", "detach"],
+    flags: ["wait", "return", "listen", "detach"],
     async run([name], flags) {
       const p = await findPhone(name);
       await up(p, flags);

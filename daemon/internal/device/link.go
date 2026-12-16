@@ -25,6 +25,8 @@ type link interface {
 	// The prepare steps report what they did, or skipped=true if nothing was needed.
 	PrepareImage(ctx context.Context) (detail string, skipped bool, err error)
 	PrepareWDA(ctx context.Context) (detail string, skipped bool, err error)
+	// KnownWDA returns the signed build if it was on the phone last time. It doesn't ask the phone.
+	KnownWDA() (build string, ok bool)
 	WatchApps(ctx context.Context) (appWatch, error)
 	StartWDA(ctx context.Context, onSlow func()) (driver, error)
 	Inspect(ctx context.Context) Inspection
@@ -149,10 +151,22 @@ func (l *phoneLink) PrepareWDA(ctx context.Context) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	if !install {
-		return "build " + installed, true, nil
+	if install {
+		if err := l.Install(ctx, file); err != nil {
+			return "", false, err
+		}
 	}
-	return "build " + app.Build, false, l.Install(ctx, file)
+	_ = l.reg.SaveInstalled(l.dev, app.Build) // only saves time
+	return "build " + app.Build, !install, nil
+}
+
+func (l *phoneLink) KnownWDA() (string, bool) {
+	app, err := phone.ReadSignedApp(l.reg.WDAPath())
+	if err != nil {
+		return "", false
+	}
+	install, err := needsInstall(app, l.dev, l.reg.Installed(l.dev), time.Now())
+	return app.Build, err == nil && !install
 }
 
 // needsInstall compares the signed file with the installed build. It fails if the phone

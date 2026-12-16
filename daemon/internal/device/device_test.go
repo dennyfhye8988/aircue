@@ -38,6 +38,10 @@ type fakePhone struct {
 	stops      int
 	startErr   error
 	hang       bool // WDA doesn't start
+	known      bool // WDA was installed last time
+	missing    bool // WDA isn't installed
+	watches    int
+	checks     int
 	devModeOff bool
 	lost       chan struct{}
 	wdaDone    chan struct{}
@@ -96,8 +100,14 @@ func (f *fakePhone) PrepareImage(context.Context) (string, bool, error) {
 	}
 	return "", true, nil
 }
-func (f *fakePhone) PrepareWDA(context.Context) (string, bool, error) { return "", true, nil }
-func (f *fakePhone) WatchApps(context.Context) (appWatch, error)      { return f, nil }
+func (f *fakePhone) KnownWDA() (string, bool) { return "1", f.known }
+func (f *fakePhone) PrepareWDA(context.Context) (string, bool, error) {
+	f.checks++
+	was := f.missing
+	f.missing = false
+	return "", !was, nil
+}
+func (f *fakePhone) WatchApps(context.Context) (appWatch, error) { f.watches++; return f, nil }
 func (f *fakePhone) Running() ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -110,6 +120,9 @@ func (f *fakePhone) StartWDA(ctx context.Context, _ func()) (driver, error) {
 	if f.hang {
 		<-ctx.Done()
 		return nil, ctx.Err()
+	}
+	if f.missing {
+		return nil, errors.New("not installed")
 	}
 	if f.startErr != nil {
 		return nil, f.startErr
@@ -185,6 +198,13 @@ func up(t *testing.T, d *Device) {
 	}
 }
 
+func upAndReturn(t *testing.T, d *Device) {
+	t.Helper()
+	if err := d.Up(context.Background(), UpOptions{Return: true}, func(Event) {}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func send(d *Device, method, path, body string) (int, fault.Code) {
 	w := httptest.NewRecorder()
 	d.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
@@ -203,12 +223,47 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	t.Fatal("never happened: " + what)
 }
 
+func TestSkipsWhatIsNotNeeded(t *testing.T) {
+	f, d := newTest(t)
+	f.known = true
+	up(t, d)
+	if f.watches != 0 || f.checks != 0 {
+		t.Fatalf("watches %d checks %d", f.watches, f.checks)
+	}
+	_ = d.Down(context.Background())
+	if s := f.seen(); s != "" {
+		t.Fatalf("touched the screen: %s", s)
+	}
+	f.missing = true // removed from the phone meanwhile
+	up(t, d)
+	if f.checks != 1 {
+		t.Fatalf("checks %d", f.checks)
+	}
+	_ = d.Down(context.Background())
+	f.startErr = errors.New("boom") // not because of the install
+	if err := d.Up(context.Background(), UpOptions{}, func(Event) {}); err == nil || !strings.Contains(err.Error()+fmt.Sprint(errors.Unwrap(err)), "boom") || f.checks != 2 {
+		t.Fatalf("%v, checks %d", err, f.checks)
+	}
+}
+
+func TestBlockedAppsAreWatchedWithoutReturn(t *testing.T) {
+	f, d := newTest(t, "com.bank.app")
+	up(t, d)
+	if f.watches != 1 {
+		t.Fatal("not watched")
+	}
+	_ = d.Down(context.Background())
+	if s := f.seen(); s != "" {
+		t.Fatalf("touched the screen: %s", s)
+	}
+}
+
 func TestUpUseDown(t *testing.T) {
 	f, d := newTest(t)
 	if _, code := send(d, "GET", "/status", ""); code != fault.NotUp {
 		t.Fatalf("got %q", code)
 	}
-	up(t, d)
+	upAndReturn(t, d)
 	up(t, d) // does nothing
 	if status, _ := send(d, "GET", "/screenshot", ""); status != 200 {
 		t.Fatalf("got %d", status)
@@ -230,7 +285,7 @@ func TestUpUseDown(t *testing.T) {
 
 func TestReturnGoesHomeInsteadOfBlockedApp(t *testing.T) {
 	f, d := newTest(t, "com.owner.app")
-	up(t, d)
+	upAndReturn(t, d)
 	_ = d.Down(context.Background())
 	if s := f.seen(); !strings.Contains(s, "/wda/homescreen") || strings.Contains(s, "launchUnattached") {
 		t.Fatal(s)

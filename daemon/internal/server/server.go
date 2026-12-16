@@ -222,7 +222,7 @@ func (s *Server) up(w http.ResponseWriter, r *http.Request, d *device.Device) {
 	q := r.URL.Query()
 	d, err := s.syncFirst(r.Context(), d, func(e device.Event) { out <- e })
 	if err == nil {
-		err = d.Up(r.Context(), device.UpOptions{Wait: q.Get("wait") == "true", NoReturn: q.Get("return") == "false"}, func(e device.Event) { out <- e })
+		err = d.Up(r.Context(), device.UpOptions{Wait: q.Get("wait") == "true", Return: q.Get("return") == "true"}, func(e device.Event) { out <- e })
 	}
 	if err != nil {
 		out <- device.Event{Status: "fail", Error: fault.From(err)}

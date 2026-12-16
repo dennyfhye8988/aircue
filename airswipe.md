@@ -140,7 +140,7 @@ Anyone with this file has developer access to the phone. All runners share one i
 
 ## Using the owner's own phone
 
-- **Taking over the screen:** WDA leaves the app the owner is in. `wda up` records the app in front before it starts WDA, and `wda down` or the idle timeout returns to it. It goes to the Home Screen instead if that app is blocked. `--no-return` turns this off.
+- **Taking over the screen:** WDA leaves the app the owner is in. By default the phone stays where the task ended. With `--return`, `wda up` records the app in front before it starts WDA, and `wda down` or the idle timeout returns to it, or goes to the Home Screen if that app is blocked.
 - **Passcode prompt:** WDA waits up to 60 s for approval. If it isn't ready after 5 s, send a progress event saying "If the phone asks, enter the passcode to allow UI Automation". If it times out, return `needs_human`.
 - **Locking:** if the phone is locked during a task, stop sending input and return `needs_human`. Check whether WDA can keep the screen awake without changing the owner's Auto-Lock setting.
 - **Stopping:** `wda down` on the runner that holds the session stops it at once. Locking the phone must also stop input.
@@ -295,8 +295,8 @@ The pairing port is assumed to be 49152. No question is asked about blocked apps
 | `tunnel` | Pairing port → pair-verify → tunnel → service list | 15 s |
 | `lock` | Open `/.airswipe.lock` and take the exclusive AFC lock without blocking. On success, write `/.airswipe.owner` with `{host, pid, since, version}` | 45 s |
 | `ddi` | If Apple's disk image isn't mounted, check that Developer Mode is on (exit code 12 if not) and mount the image, then read the service list again. It comes from `image_dir`, never from a third-party download. Needs internet access | 120 s |
-| `install` | Install if WDA is missing or its build number differs, so `signing renew` must give every build a new number. Never signs: exit code 13 if there is no signed file that fits, 14 if it has expired, even when that build is already installed | 180 s |
-| `apps` | Follow which apps are on screen, and record the owner's app | 10 s |
+| `install` | Install if WDA is missing or its build number differs, so `signing renew` must give every build a new number. Never signs: exit code 13 if there is no signed file that fits, 14 if it has expired, even when that build is already installed. The build seen on the phone is remembered, so the next start doesn't ask the phone; if WDA then fails to start, the phone is checked and WDA installed if needed | 180 s |
+| `apps` | Follow which apps are on screen, and record the owner's app. Only with `--return` or blocked apps | 10 s |
 | `ready` | Start XCUITest with `USE_IP` set to the tunnel address, then poll `/status` through the tunnel. Show the passcode hint after 5 s | 75 s |
 
 Any failure releases the lock and closes the tunnel.

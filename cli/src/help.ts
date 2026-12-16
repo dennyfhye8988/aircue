@@ -53,7 +53,7 @@ Source code, for debugging (private, needs gh):
 `;
 
 const up = `  --wait        Wait while another computer uses the phone
-  --no-return   Don't reopen the owner's app afterwards`;
+  --return      Go back afterwards to the app that is open now. Takes a second or two longer`;
 const upCodes = `Exit codes
   10 busy           Another computer uses the phone. Use --wait
   12 needs_human    Ask the person to do what "fix" says; don't keep retrying
@@ -124,7 +124,8 @@ ${phone}
 
 ${upCodes}`,
 
-  "wda down": `airswipe wda down: stop WDA, return to the owner's app and release the phone.
+  "wda down": `airswipe wda down: stop WDA and release the phone. Returns to the owner's app
+if airswipe wda up had --return.
 Also stops a start in progress.
 
 ${phone}`,
