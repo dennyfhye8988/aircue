@@ -69,7 +69,7 @@ function describe(p: Phone): string {
   if (p.since) s += ` since ${time(p.since)}`;
   s += `\n  address     ${p.ip}`;
   if (p.alias) s += `\n  udid        ${p.udid}`;
-  if (p.signed_wda) s += `\n  signed WDA  build ${p.signed_wda.build}, valid until ${p.signed_wda.expires.slice(0, 10)}`;
+  if (p.signed_wda) s += `\n  signed app  build ${p.signed_wda.build}, valid until ${p.signed_wda.expires.slice(0, 10)}`;
   if (p.last_error) s += `\n  last error  ${p.last_error.message}`;
   return s;
 }
@@ -159,7 +159,7 @@ const commands: Record<string, Command> = {
       const phones = (await call<Phone[]>("GET", "/v1/devices")).map((p) => p.udid);
       const usb = process.platform === "darwin" ? await call<{ udid: string }[]>("GET", "/v1/usb").catch(() => []) : [];
       const s = await signing.renew(phones, !!flags["allow-account-changes"], usb[0]?.udid, note);
-      print(s, `Signed WDA build ${s.build}, valid until ${s.expires.slice(0, 10)}. The next \`airswipe wda up\` installs it.`);
+      print(s, `Signed the airswipe app and its companion, build ${s.build}, valid until ${s.expires.slice(0, 10)}. The next \`airswipe wda up\` installs them.`);
     },
   },
 

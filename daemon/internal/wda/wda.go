@@ -1,9 +1,9 @@
-// Package wda starts WebDriverAgent on a phone and talks to it through the tunnel.
+// Package wda starts the airswipe app on a phone and talks to it through the tunnel. The app
+// answers WebDriverAgent's HTTP API, so the names here are WDA's.
 package wda
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -24,7 +24,7 @@ const (
 	Port       = 8100
 	StreamPort = 9100
 
-	testBundle = "WebDriverAgentRunner.xctest"
+	testBundle = "Airswipe.xctest"
 	slowAfter  = 5 * time.Second
 	stopWithin = 5 * time.Second
 )
@@ -32,8 +32,6 @@ const (
 // Options for Start.
 type Options struct {
 	BundleID string
-	// TestBundle is the XCTest bundle inside the app; WDA's if empty.
-	TestBundle string
 	// Log receives WDA's own log. It can contain what is typed and shown on the phone.
 	Log io.Writer
 	// OnSlow is called once if WDA takes long to start, usually because iOS asks for the passcode.
@@ -68,7 +66,7 @@ func Start(ctx context.Context, s *phone.Session, opts Options) (*Runner, error)
 		defer close(r.done)
 		_, r.err = testmanagerd.RunTestWithConfig(runCtx, testmanagerd.TestConfig{
 			TestRunnerBundleId: opts.BundleID,
-			XctestConfigName:   cmp.Or(opts.TestBundle, testBundle),
+			XctestConfigName:   testBundle,
 			Device:             s.Device,
 			Env: map[string]any{
 				// WDA has no password. Binding to the tunnel address is what keeps it private.

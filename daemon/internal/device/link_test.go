@@ -30,6 +30,7 @@ func TestNeedsInstall(t *testing.T) {
 		"expired, though installed": {"wda", "2", expired, []string{"PHONE"}, false, fault.SignatureExpired},
 		"another phone":             {"wda", "1", valid, []string{"OTHER"}, false, fault.WDANotSigned},
 		"another app":               {"new", "2", valid, []string{"PHONE"}, false, fault.WDANotSigned},
+		"WebDriverAgent":            {"com.x.WebDriverAgentRunner", "1", valid, []string{"PHONE"}, false, fault.WDANotSigned},
 	} {
 		app := phone.SignedApp{BundleID: c.id, Build: "2", Expires: c.expires, UDIDs: c.phones}
 		install, err := needsInstall(app, dev, c.installed, now)

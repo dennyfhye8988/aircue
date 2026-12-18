@@ -28,10 +28,11 @@ import (
 )
 
 const (
-	wdaPath     = "wda/WebDriverAgent.ipa"
-	maxFile     = 200 << 20
-	maxFiles    = 1000
-	maxManifest = 1 << 20
+	wdaPath       = "wda/WebDriverAgent.ipa"
+	companionPath = "wda/Companion.ipa"
+	maxFile       = 200 << 20
+	maxFiles      = 1000
+	maxManifest   = 1 << 20
 )
 
 // synced are the folders that the master decides about.
@@ -44,7 +45,7 @@ var (
 
 // validPath says which files a master may write here.
 func validPath(p string) bool {
-	return p == wdaPath || devicePath.MatchString(p) || imagePath.MatchString(p)
+	return p == wdaPath || p == companionPath || devicePath.MatchString(p) || imagePath.MatchString(p)
 }
 
 func trimFiles(p string) string { return strings.TrimPrefix(p, "/v1/files/") }

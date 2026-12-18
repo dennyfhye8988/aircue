@@ -14,6 +14,9 @@ if [ $# -eq 2 ]; then
   target="--target=bun-$1-$2"
 fi
 mkdir -p "$out"
+# The source of the phone apps, which the CLI builds and signs on a Mac. Without downloads and builds.
+COPYFILE_DISABLE=1 tar -czf dist/apps.tar.gz -C .. --exclude build --exclude DDI --exclude libidevice_ffi.a \
+  --exclude xcuserdata --exclude .DS_Store app companion
 (cd ../daemon && CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$version" -o "../cli/$out/airswiped" ./cmd/airswiped)
 node_modules/.bin/bun build --compile ${target:-} --define "VERSION=\"$version\"" src/main.ts --outfile "$out/airswipe" >/dev/null
 echo "built $version in $(pwd)/$out"

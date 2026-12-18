@@ -52,7 +52,8 @@ func (r Registry) SaveInstalled(d Device, build string) error {
 	return files.Write(r.installedPath(d), []byte(build+"\n"))
 }
 
-// WDAPath is the signed WDA: an .ipa, or an .app folder.
+// WDAPath is the signed airswipe app, which stands in for WDA: an .ipa, or an .app folder.
+// The file keeps WDA's name, so that older files and computers still work.
 func (r Registry) WDAPath() string {
 	ipa := filepath.Join(r.Dir, "wda", "WebDriverAgent.ipa")
 	if _, err := os.Stat(ipa); err == nil {
@@ -60,6 +61,9 @@ func (r Registry) WDAPath() string {
 	}
 	return filepath.Join(r.Dir, "wda", "WebDriverAgent.app")
 }
+
+// CompanionPath is the signed companion app ("airswipe setup"), signed with the airswipe app.
+func (r Registry) CompanionPath() string { return filepath.Join(r.Dir, "wda", "Companion.ipa") }
 
 // ImageDir is the folder with Apple's developer disk image: the configured one or, on a
 // computer without Xcode, the copy from the master.

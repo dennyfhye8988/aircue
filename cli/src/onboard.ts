@@ -87,8 +87,12 @@ export async function onboard(o: Options): Promise<Phone> {
   if (!signed?.phones.includes(usb.udid) || Date.parse(signed.expires) < Date.now()) {
     const all = await call<Phone[]>("GET", "/v1/devices");
     const s = await signing.renew(all.map((p) => p.udid), o.allowAccountChanges, usb.udid, note);
-    note(`  signed WDA build ${s.build}, valid until ${s.expires.slice(0, 10)}`);
+    note(`  signed the airswipe app and its companion, build ${s.build}, valid until ${s.expires.slice(0, 10)}`);
   }
+
+  // The companion starts the airswipe app after a restart, with a pairing key of its own that stays on the phone.
+  await call("POST", `${usbPath}/companion`);
+  note("  the companion app (airswipe setup) is installed, with its own pairing key");
 
   await waitFor(note, 10, async () =>
     (await onCable()).some((p) => p.udid === usb.udid) ? { ask: "Unplug the cable and keep the iPhone unlocked, for a test without it." } : { done: true },

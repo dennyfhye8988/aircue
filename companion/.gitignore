@@ -1,4 +1,3 @@
 build/
-*.xcodeproj/
 DDI/
 idevice/libidevice_ffi.a

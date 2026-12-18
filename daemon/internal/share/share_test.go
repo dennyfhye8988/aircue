@@ -62,6 +62,7 @@ func setup(t *testing.T) (master, image string, h *handler, srv *httptest.Server
 	write(t, master+"/devices/00001111-A.json", `{"udid":"00001111-A","ip":"100.1.1.1"}`)
 	write(t, master+"/pairing/00001111-A.json", "key")
 	write(t, master+"/wda/WebDriverAgent.ipa", "wda")
+	write(t, master+"/wda/Companion.ipa", "companion")
 	write(t, image+"/BuildManifest.plist", "image")
 	write(t, image+"/Firmware/a.trustcache", "cache")
 	write(t, image+"/.DS_Store", "junk")
@@ -92,7 +93,7 @@ func TestSync(t *testing.T) {
 	if !f.Due() {
 		t.Error("never synced, so it is due")
 	}
-	if r := pull(); r.Phones != 1 || len(r.Updated) != 5 || len(r.Removed) != 0 {
+	if r := pull(); r.Phones != 1 || len(r.Updated) != 6 || len(r.Removed) != 0 {
 		t.Fatalf("%+v", r)
 	}
 	key := filepath.Join(f.reg.Dir, "pairing", "00001111-A.json")

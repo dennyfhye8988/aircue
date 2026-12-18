@@ -25,6 +25,9 @@ func (s *Server) setupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/usb/{udid}/pair", withUDID(func(r *http.Request, udid string) (any, error) {
 		return struct{}{}, setup.Pair(r.Context(), s.reg, udid)
 	}))
+	mux.HandleFunc("POST /v1/usb/{udid}/companion", withUDID(func(r *http.Request, udid string) (any, error) {
+		return struct{}{}, setup.Companion(r.Context(), s.reg, udid)
+	}))
 	mux.HandleFunc("POST /v1/usb/{udid}/link", withUDID(func(r *http.Request, udid string) (any, error) {
 		return setup.Link(r.Context(), s.cfg, s.reg, udid, r.URL.Query().Get("alias"))
 	}))

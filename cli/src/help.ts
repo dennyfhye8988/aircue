@@ -7,7 +7,7 @@ const release = version.includes("dev") ? "" : ` -- --branch v${version}`;
 export const main = `airswipe ${version}: control an iPhone over Tailscale
 
 Use the phone
-  airswipe wda up                   Connect and start WDA (WebDriverAgent)
+  airswipe wda up                   Connect and start WDA (the airswipe app)
   airswipe wda screenshot FILE      Save the screen as a PNG image
   airswipe wda request METHOD PATH [JSON]
                                     Send a request to WDA and print the answer
@@ -37,7 +37,7 @@ Check and fix
 Set up
   airswipe device onboard           Set up the iPhone on the cable (Mac with Xcode)
   airswipe device remove PHONE      Forget a phone
-  airswipe signing renew            Build and sign WDA again (Mac with Xcode)
+  airswipe signing renew            Build and sign the phone apps again (Mac with Xcode)
   airswipe sync serve               Share this Mac's phones with your other computers
   airswipe sync                     Get the phones from the master Mac
   airswipe config                   Show the settings; also config get, set and unset
@@ -49,7 +49,7 @@ Options and details: airswipe COMMAND --help
 
 Source code, for debugging (private, needs gh):
   gh repo clone nicorobinreal/airswipe${release}
-  WDA: ${wda}
+  WDA's API, which the airswipe app answers: ${wda}
 `;
 
 const up = `  --wait        Wait while another computer uses the phone
@@ -161,8 +161,8 @@ phone. Run it again to continue after a problem.
   "device remove": `airswipe device remove PHONE: forget a phone on this computer. Copies of its pairing key on other
 computers still work; to end those, first run airswipe device onboard --new-key.`,
 
-  "signing renew": `airswipe signing renew: build and sign WDA with Xcode, for all phones. The next airswipe wda up
-installs it. Other computers get it with airswipe sync.
+  "signing renew": `airswipe signing renew: build and sign the airswipe app and its companion with Xcode, for all
+phones. The next airswipe wda up installs them. Other computers get it with airswipe sync.
 
   --allow-account-changes
                 Let Xcode change the Apple account if it must: register phones, renew profiles or
@@ -171,7 +171,7 @@ installs it. Other computers get it with airswipe sync.
   "sync serve": `airswipe sync serve: on the master, share its phones over Tailscale until Ctrl-C. Your own
 Tailscale user's computers, and those with a tag in sync.allow_tags, can get the pairing keys.`,
 
-  sync: `airswipe sync: on a follower, get the phones, pairing keys and signed WDA from the master, where
+  sync: `airswipe sync: on a follower, get the phones, pairing keys and signed apps from the master, where
 airswipe sync serve must be running. First: airswipe config set master NAME`,
 
   skill: `airswipe skill: print the skill that tells agents how to use airswipe.

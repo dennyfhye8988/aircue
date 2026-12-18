@@ -52,6 +52,7 @@ func sources(reg registry.Registry, imageDir string) (map[string]string, error) 
 		out["pairing/"+d.UDID+".json"] = reg.PairingPath(d)
 	}
 	out[wdaPath] = filepath.Join(reg.Dir, filepath.FromSlash(wdaPath))
+	out[companionPath] = reg.CompanionPath()
 	for p, local := range out {
 		if _, err := os.Stat(local); errors.Is(err, fs.ErrNotExist) {
 			delete(out, p)
