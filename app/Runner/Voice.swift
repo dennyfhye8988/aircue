@@ -240,7 +240,16 @@ import Speech
         Self.record("heard \"\(text)\" (\(text.count) characters, \(Int(-Self.lastLoud.timeIntervalSinceNow * 1000)) ms after the sound ended (loudest \(Int(Self.loudest)) dB))")
         AudioServicesPlaySystemSound(1519)
         let words = text.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
-        if ["stop", "stop it", "cancel", "never mind"].contains(words) {
+        // "Stop" ends everything: the task, the microphone and the app, with its "Automation Running".
+        if ["stop", "stop it", "quit", "close"].contains(words) {
+            Agent.shared.stop()
+            stop()
+            Self.record("closing the app")
+            Task { try? await Task.sleep(for: .milliseconds(400)); exit(0) }
+            return
+        }
+        // These only end the task.
+        if ["cancel", "never mind"].contains(words) {
             if Agent.shared.running { Agent.shared.stop() } else { rest() }
             return
         }
