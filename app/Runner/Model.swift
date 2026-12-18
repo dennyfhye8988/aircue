@@ -6,11 +6,19 @@ typealias JSON = [String: Any]
 /// The API key, kept in the Keychain: only on this phone and only while it is unlocked.
 enum Key {
     private static let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "airswipe", kSecAttrAccount: "openai"]
+    /// The Keychain group this app shares with the companion app, where the key is entered.
+    static let shared = Bundle.main.object(forInfoDictionaryKey: "AirswipeSharedKeychain") as? String
+
+    /// The key from the companion app if there is one, otherwise one saved by this app.
     static func load() -> String? {
-        var out: CFTypeRef?
-        let q = query.merging([kSecReturnData: true]) { $1 }
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
-        return String(data: d, encoding: .utf8)
+        for group in [shared, nil] {
+            var out: CFTypeRef?
+            var q = query.merging([kSecReturnData: true]) { $1 }
+            if let group { q[kSecAttrAccessGroup] = group } else if shared != nil { q[kSecAttrAccessGroup] = Bundle.main.object(forInfoDictionaryKey: "AirswipeOwnKeychain") as? String }
+            if q[kSecAttrAccessGroup] == nil, group != nil { continue }
+            if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data { return String(data: d, encoding: .utf8) }
+        }
+        return nil
     }
     @discardableResult static func save(_ key: String) -> Bool {
         SecItemDelete(query as CFDictionary)

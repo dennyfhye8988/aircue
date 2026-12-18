@@ -26,6 +26,11 @@ $plist -c "Add :NSSpeechRecognitionUsageDescription string 'To understand tasks 
 $plist -c "Print :UIBackgroundModes" "$app/Info.plist" 2>/dev/null | grep -q audio || { $plist -c "Add :UIBackgroundModes array" "$app/Info.plist" 2>/dev/null || true; $plist -c "Add :UIBackgroundModes: string audio" "$app/Info.plist"; }
 sign=$(security find-identity -v -p codesigning | awk '/Apple Development/{print $2; exit}')
 codesign -f -s "$sign" "$app/PlugIns/Airswipe.xctest" 2>/dev/null
-codesign -f -s "$sign" --preserve-metadata=entitlements "$app" 2>/dev/null
+# A Keychain group shared with the companion app, where the OpenAI key can be entered.
+$plist -c "Delete :AirswipeSharedKeychain" -c "Delete :AirswipeOwnKeychain" "$app/Info.plist" 2>/dev/null || true
+$plist -c "Add :AirswipeSharedKeychain string $TEAM.com.airswipe.shared" -c "Add :AirswipeOwnKeychain string $TEAM.$id.xctrunner" "$app/Info.plist"
+codesign -d --entitlements :- "$app" > build/entitlements.plist 2>/dev/null
+$plist -c "Print :keychain-access-groups" build/entitlements.plist | grep -q "com.airswipe.shared" || $plist -c "Add :keychain-access-groups: string $TEAM.com.airswipe.shared" build/entitlements.plist
+codesign -f -s "$sign" --entitlements build/entitlements.plist "$app" 2>/dev/null
 codesign --verify --deep --strict "$app"
 echo "$PWD/$app"

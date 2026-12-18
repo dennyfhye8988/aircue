@@ -126,12 +126,16 @@ struct Status: View {
             .buttonStyle(.borderedProminent).controlSize(.large).disabled(setup.busy != nil)
             if let p = setup.problem { Text(p).foregroundStyle(.red).multilineTextAlignment(.center) }
             Spacer()
+            KeyField()
+            Spacer()
             Text("Uses a VPN that never leaves this phone, for a few seconds.")
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
         .padding(32)
         .task {
             if ProcessInfo.processInfo.environment["SETUP_TEST"] == "install" { await setup.installImage() }
+            if ProcessInfo.processInfo.environment["SETUP_TEST"] == "testkey" { note("test key saved: \(Key.save("airswipe-shared-test"))") }
+            if ProcessInfo.processInfo.environment["SETUP_TEST"] == "nokey" { Key.delete(); note("test key removed, saved now: \(Key.saved)") }
         }
     }
 }

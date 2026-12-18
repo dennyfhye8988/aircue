@@ -35,6 +35,7 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         LSApplicationQueriesSchemes: [airswipe]
+        AirswipeSharedKeychain: $(AppIdentifierPrefix)com.airswipe.shared
         NSLocalNetworkUsageDescription: To reach this iPhone's own developer services, to start airswipe after a restart.
         NSBonjourServices: [_remotepairing._tcp]
         UIFileSharingEnabled: false
