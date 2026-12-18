@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -301,7 +302,7 @@ func (d *Device) ownersApp(w appWatch) (string, error) {
 	}
 	app := ""
 	for _, id := range running {
-		if isHome(id) || id == d.info.WDABundleID {
+		if isHome(id) || id == d.info.WDABundleID || id == os.Getenv("AIRSWIPE_RUNNER") {
 			continue
 		}
 		if app != "" {

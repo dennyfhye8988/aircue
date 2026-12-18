@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -137,7 +138,14 @@ func developerModeError() *fault.Error {
 	return fault.New(fault.NeedsHuman, "Developer Mode is off", "on the iPhone, turn it on under Settings > Privacy & Security > Developer Mode. The phone restarts; then unlock it and confirm. If the setting is missing, run `airswipe device onboard` on the master")
 }
 
+// runnerApp is the airswipe app's bundle ID, when it stands in for WDA: AIRSWIPE_RUNNER, for trying it out.
+// The app is installed by other means, so it isn't installed here.
+func runnerApp() string { return os.Getenv("AIRSWIPE_RUNNER") }
+
 func (l *phoneLink) PrepareWDA(ctx context.Context) (string, bool, error) {
+	if runnerApp() != "" {
+		return "the airswipe app", true, nil
+	}
 	file := l.reg.WDAPath()
 	app, err := phone.ReadSignedApp(file)
 	if err != nil {
@@ -161,6 +169,9 @@ func (l *phoneLink) PrepareWDA(ctx context.Context) (string, bool, error) {
 }
 
 func (l *phoneLink) KnownWDA() (string, bool) {
+	if runnerApp() != "" {
+		return "the airswipe app", true
+	}
 	app, err := phone.ReadSignedApp(l.reg.WDAPath())
 	if err != nil {
 		return "", false
@@ -196,7 +207,11 @@ func (l *phoneLink) WatchApps(ctx context.Context) (appWatch, error) {
 }
 
 func (l *phoneLink) StartWDA(ctx context.Context, onSlow func()) (driver, error) {
-	w, err := wda.Start(ctx, l.Session, wda.Options{BundleID: l.dev.WDABundleID, OnSlow: onSlow})
+	opts := wda.Options{BundleID: l.dev.WDABundleID, OnSlow: onSlow}
+	if id := runnerApp(); id != "" {
+		opts.BundleID, opts.TestBundle = id, "Airswipe.xctest"
+	}
+	w, err := wda.Start(ctx, l.Session, opts)
 	if err != nil {
 		return nil, err
 	}

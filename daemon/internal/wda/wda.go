@@ -3,6 +3,7 @@ package wda
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -31,6 +32,8 @@ const (
 // Options for Start.
 type Options struct {
 	BundleID string
+	// TestBundle is the XCTest bundle inside the app; WDA's if empty.
+	TestBundle string
 	// Log receives WDA's own log. It can contain what is typed and shown on the phone.
 	Log io.Writer
 	// OnSlow is called once if WDA takes long to start, usually because iOS asks for the passcode.
@@ -65,7 +68,7 @@ func Start(ctx context.Context, s *phone.Session, opts Options) (*Runner, error)
 		defer close(r.done)
 		_, r.err = testmanagerd.RunTestWithConfig(runCtx, testmanagerd.TestConfig{
 			TestRunnerBundleId: opts.BundleID,
-			XctestConfigName:   testBundle,
+			XctestConfigName:   cmp.Or(opts.TestBundle, testBundle),
 			Device:             s.Device,
 			Env: map[string]any{
 				// WDA has no password. Binding to the tunnel address is what keeps it private.
