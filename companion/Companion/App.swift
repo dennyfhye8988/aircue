@@ -128,6 +128,10 @@ struct Status: View {
             Spacer()
             KeyField()
             Spacer()
+            // A Shortcut that opens airswipe listening, for the Action button. Shared from Shortcuts as an iCloud link.
+            Link(destination: URL(string: "https://www.icloud.com/shortcuts/7fc9b64d2b8043c1839059ade260a0a8")!) {
+                Label("Add the shortcut", systemImage: "plus.circle")
+            }
             Text("Uses a VPN that never leaves this phone, for a few seconds.")
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
