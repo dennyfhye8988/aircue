@@ -264,6 +264,11 @@ enum Pixel {
         input.append(try await shot())
         for _ in 1...25 {
             if let block = stats.block, block(try await Agent.phone { try Hand.read() }) { throw PhoneError.failed("stopped: this screen must not be sent in this test") }
+            // What the owner said since the last turn.
+            let said = Voice.take()
+            if !said.isEmpty {
+                input.append(["role": "user", "content": "The owner just said: \(said.joined(separator: " "))\nIt may change or add to the task. If it says to stop, finish."])
+            }
             stats.turns += 1
             let asked = Date(), runner = Runner()
             var streamed = 0
@@ -286,7 +291,13 @@ enum Pixel {
             stats.steps += runner.count
             if reply.calls.first?.name == "finish" {
                 let c = reply.calls[0]
-                return (c.args["done"] as? Bool ?? false, c.args["result"] as? String ?? "")
+                // Something said during the last turn comes first.
+                let late = Voice.take()
+                guard !late.isEmpty else { return (c.args["done"] as? Bool ?? false, c.args["result"] as? String ?? "") }
+                Voice.putBack(late)
+                for c in reply.calls { input.append(["type": "function_call_output", "call_id": c.id, "output": "Not finished: the owner said something while you were finishing."]) }
+                input.append(try await shot())
+                continue
             }
             Agent.record("turn \(stats.turns): \(runner.count) steps done after \(String(format: "%.2f", -asked.timeIntervalSinceNow)) s")
             // The effect of the last touch shows a moment after it.

@@ -140,3 +140,93 @@ static NSArray *active(void) {
     return out;
 }
 @end
+
+// XCTest presses Home at startup, to get the runner out of the way, unless the app is already in the background.
+// Until the test starts, the app says it is in the background, so it stays in front.
+static BOOL starting = YES;
+static NSMutableArray<NSString *> *startNotes;
+static IMP realState, realPress;
+
+static NSInteger fakeState(id self, SEL _cmd) {
+    NSInteger s = ((NSInteger (*)(id, SEL))realState)(self, _cmd);
+    if (!starting) return s;
+    @synchronized (startNotes) { if (startNotes.count < 20) [startNotes addObject:[NSString stringWithFormat:@"state asked (really %ld)", (long)s]]; }
+    return 2; // UIApplicationStateBackground
+}
+
+static void notePress(id self, SEL _cmd, NSInteger button) {
+    if (starting) @synchronized (startNotes) { [startNotes addObject:[NSString stringWithFormat:@"button %ld pressed during startup", (long)button]]; }
+    ((void (*)(id, SEL, NSInteger))realPress)(self, _cmd, button);
+}
+
+@implementation Phone (Startup)
++ (void)load {
+    startNotes = [NSMutableArray new];
+    Method m = class_getInstanceMethod(NSClassFromString(@"UIApplication"), NSSelectorFromString(@"applicationState"));
+    if (m) realState = method_setImplementation(m, (IMP)fakeState);
+    Method p = class_getInstanceMethod(NSClassFromString(@"XCUIDevice"), NSSelectorFromString(@"_silentPressButton:"));
+    if (p) realPress = method_setImplementation(p, (IMP)notePress);
+    [startNotes addObject:[NSString stringWithFormat:@"startup hooks: state %d, press %d", m != nil, p != nil]];
+    [self performSelector:NSSelectorFromString(@"hookLinks")];
+}
+
++ (NSArray<NSString *> *)startupDone {
+    starting = NO;
+    @synchronized (startNotes) { return [startNotes copy]; }
+}
+@end
+
+// Links like airswipe://voice, from Shortcuts. XCTest's app delegate gets them, so it is given a method for them.
+static NSMutableArray<NSURL *> *links;
+static IMP realOpenURL;
+
+static BOOL openLink(id self, SEL _cmd, id app, NSURL *url, NSDictionary *options) {
+    @synchronized (links) { [links addObject:url]; }
+    dispatch_async(dispatch_get_main_queue(), ^{ [NSNotificationCenter.defaultCenter postNotificationName:@"AirswipeLink" object:nil]; });
+    if (realOpenURL) ((BOOL (*)(id, SEL, id, NSURL *, NSDictionary *))realOpenURL)(self, _cmd, app, url, options);
+    return YES;
+}
+
+static IMP realSceneURL;
+static void sceneLinks(id self, SEL _cmd, id scene, NSSet *contexts) {
+    for (id c in contexts) openLink(nil, nil, nil, [c valueForKey:@"URL"], nil);
+    if (realSceneURL) ((void (*)(id, SEL, id, NSSet *))realSceneURL)(self, _cmd, scene, contexts);
+}
+
+static IMP realConnect;
+static void connectLinks(id self, SEL _cmd, id scene, id session, id options) {
+    for (id c in [options valueForKey:@"URLContexts"]) openLink(nil, nil, nil, [c valueForKey:@"URL"], nil);
+    if (realConnect) ((void (*)(id, SEL, id, id, id))realConnect)(self, _cmd, scene, session, options);
+}
+
+@implementation Phone (Links)
++ (void)hookLinks {
+    links = [NSMutableArray new];
+    id app = [NSClassFromString(@"UIApplication") performSelector:NSSelectorFromString(@"sharedApplication")];
+    id delegate = [app performSelector:NSSelectorFromString(@"delegate")];
+    SEL s = NSSelectorFromString(@"application:openURL:options:");
+    Class c = [delegate class];
+    if (!c) { [startNotes addObject:@"links: no app delegate yet"]; return; }
+    Method m = class_getInstanceMethod(c, s);
+    if (m) realOpenURL = method_setImplementation(m, (IMP)openLink);
+    else class_addMethod(c, s, (IMP)openLink, "B@:@@@");
+    [startNotes addObject:[NSString stringWithFormat:@"links: %@ %@", NSStringFromClass(c), m ? @"had the method" : @"was given the method"]];
+    // It is also the scene's delegate, which gets links while the app runs.
+    SEL sc = NSSelectorFromString(@"scene:openURLContexts:");
+    Method ms = class_getInstanceMethod(c, sc);
+    if (ms) realSceneURL = method_setImplementation(ms, (IMP)sceneLinks);
+    else class_addMethod(c, sc, (IMP)sceneLinks, "v@:@@");
+    [startNotes addObject:[NSString stringWithFormat:@"links: scene method %@", ms ? @"replaced" : @"added"]];
+    // On a fresh start the link comes with the scene's connection.
+    SEL wc = NSSelectorFromString(@"scene:willConnectToSession:options:");
+    Method mw = class_getInstanceMethod(c, wc);
+    if (mw) realConnect = method_setImplementation(mw, (IMP)connectLinks);
+    else class_addMethod(c, wc, (IMP)connectLinks, "v@:@@@");
+    id scenes = [app performSelector:NSSelectorFromString(@"connectedScenes")];
+    [startNotes addObject:[NSString stringWithFormat:@"links: connect method %@, %lu scenes connected already", mw ? @"replaced" : @"added", (unsigned long)[scenes count]]];
+}
+
++ (NSArray<NSURL *> *)takeLinks {
+    @synchronized (links) { NSArray *a = [links copy]; [links removeAllObjects]; return a ?: @[]; }
+}
+@end

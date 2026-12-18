@@ -2,6 +2,7 @@ import SwiftUI
 
 struct Chat: View {
     @ObservedObject var agent = Agent.shared
+    @ObservedObject var voice = Voice.shared
     @State private var text = ""
     @State private var reply = ""
 
@@ -11,6 +12,9 @@ struct Chat: View {
                 Text("airswipe").font(.headline)
                 Spacer()
                 if agent.running { Button("Stop", role: .destructive) { agent.stop() }.buttonStyle(.borderedProminent) }
+                Button { voice.toggle() } label: { Image(systemName: voice.on ? "mic.fill" : "mic").font(.title2) }
+                    .tint(voice.on ? .red : .accentColor)
+                    .accessibilityLabel(voice.on ? "Stop listening" : "Listen")
             }.padding()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -21,6 +25,7 @@ struct Chat: View {
                 }
                 .onChange(of: agent.lines.count) { if let l = agent.lines.last { proxy.scrollTo(l.id, anchor: .bottom) } }
             }
+            if voice.on { Text(!voice.attentive ? "Microphone ready. Press the Action button to talk." : voice.hearing.isEmpty ? "Listening…" : voice.hearing).foregroundStyle(.secondary).padding(.horizontal) }
             if agent.hasKey {
                 HStack {
                     TextField("Task", text: $text, axis: .vertical).textFieldStyle(.roundedBorder).lineLimit(1...4)

@@ -18,6 +18,10 @@ NS_ASSUME_NONNULL_BEGIN
 + (pid_t)processOf:(NSString *)bundleID;
 + (void)closeApp:(NSString *)bundleID;
 + (BOOL)openApp:(NSString *)bundleID;
+/// Ends pretending to be in the background, and says what happened at startup.
++ (NSArray<NSString *> *)startupDone;
+/// Links opened since the last call, like airswipe://voice.
++ (NSArray<NSURL *> *)takeLinks;
 /// What an active app shows, depth first: {type, label, value, x, y, w, h, end}. Nil if it can't be read.
 + (nullable NSArray<NSDictionary<NSString *, id> *> *)elementsOf:(pid_t)pid screen:(CGRect)screen;
 @end

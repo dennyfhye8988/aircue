@@ -31,7 +31,7 @@ struct Question: Identifiable {
 
     func add(_ kind: Line.Kind, _ text: String) { lines.append(Line(kind: kind, text: text)) }
 
-    func start(_ text: String) {
+    func start(_ text: String, byVoice: Bool = false) {
         guard !running, let key = Key.load() else { return }
         running = true
         add(.user, text)
@@ -42,12 +42,14 @@ struct Question: Identifiable {
                 let (done, result) = try await self.loop(text, key, Setup(), Stats())
                 Self.record("finished done=\(done) in \(String(format: "%.1f", -began.timeIntervalSinceNow)) s: \(result)")
                 await self.add(done ? .agent : .problem, result)
+                if byVoice { await Voice.shared.taskEnded() }
             } catch {
                 let why = Task.isCancelled || error is CancellationError ? "Stopped." : error.localizedDescription
                 Self.record("ended: \(why)")
                 await self.add(.problem, why)
             }
-            try? await Self.phone { try Hand.open(Hand.me) }
+            // Asked by voice, you are in the app it worked in, so stay there.
+            if !byVoice { try? await Self.phone { try Hand.open(Hand.me) } }
             await MainActor.run { self.running = false; self.question = nil }
         }
     }

@@ -16,6 +16,14 @@ $plist -c "Set :CFBundleIdentifier $id.xctrunner" "$app/PlugIns/Airswipe.xctest/
 $plist -c "Set :CFBundleDisplayName airswipe" "$app/Info.plist" 2>/dev/null || $plist -c "Add :CFBundleDisplayName string airswipe" "$app/Info.plist"
 # Otherwise iOS thinks the app is made for a 320x480 screen.
 $plist -c "Add :UILaunchScreen dict" "$app/Info.plist" 2>/dev/null || true
+# airswipe://voice starts listening, for the Action button.
+$plist -c "Delete :CFBundleURLTypes" "$app/Info.plist" 2>/dev/null || true
+$plist -c "Add :CFBundleURLTypes array" -c "Add :CFBundleURLTypes:0 dict" -c "Add :CFBundleURLTypes:0:CFBundleURLName string airswipe" \
+  -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string airswipe" "$app/Info.plist"
+# Voice: the microphone, also while other apps are in front.
+$plist -c "Set :NSMicrophoneUsageDescription 'To hear tasks you say.'" "$app/Info.plist" 2>/dev/null || $plist -c "Add :NSMicrophoneUsageDescription string 'To hear tasks you say.'" "$app/Info.plist"
+$plist -c "Add :NSSpeechRecognitionUsageDescription string 'To understand tasks you say, on this phone.'" "$app/Info.plist" 2>/dev/null || true
+$plist -c "Print :UIBackgroundModes" "$app/Info.plist" 2>/dev/null | grep -q audio || { $plist -c "Add :UIBackgroundModes array" "$app/Info.plist" 2>/dev/null || true; $plist -c "Add :UIBackgroundModes: string audio" "$app/Info.plist"; }
 sign=$(security find-identity -v -p codesigning | awk '/Apple Development/{print $2; exit}')
 codesign -f -s "$sign" "$app/PlugIns/Airswipe.xctest" 2>/dev/null
 codesign -f -s "$sign" --preserve-metadata=entitlements "$app" 2>/dev/null

@@ -99,6 +99,8 @@ enum Hand {
     nonisolated(unsafe) static var size = CGSize(width: 393, height: 852)
     /// Whether this app is in front. XCTest can't tell that about the app it runs in.
     nonisolated(unsafe) static var selfInFront = false
+    /// When this app last brought itself to the front, rather than the owner.
+    nonisolated(unsafe) static var openedSelf = Date.distantPast
     /// iOS only gives the process IDs of apps, so remember those we opened.
     nonisolated(unsafe) private static var opened: [pid_t: String] = [:]
     private static let homePID = Phone.process(of: home)
@@ -279,6 +281,7 @@ enum Hand {
     static func open(_ app: String) throws {
         guard Phone.openApp(app) else { throw PhoneError.failed("\(app) can't be opened; it may not be installed, or the ID is wrong") }
         if app == me {
+            openedSelf = Date()
             for _ in 0..<40 where !selfInFront { usleep(100_000) }
             return
         }
