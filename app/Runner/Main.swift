@@ -29,6 +29,8 @@ final class Main: XCTestCase {
             }
         }
         Voice.shared.serve()
+        // For a computer, in place of WebDriverAgent.
+        Server.shared.start()
         // Ask for the microphone now, while the app is in front.
         AVAudioApplication.requestRecordPermission { ok in Agent.record("microphone allowed: \(ok)") }
         let task = ProcessInfo.processInfo.environment["AIRSWIPE_TASK"]

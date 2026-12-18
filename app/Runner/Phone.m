@@ -230,3 +230,16 @@ static void connectLinks(id self, SEL _cmd, id scene, id session, id options) {
     @synchronized (links) { NSArray *a = [links copy]; [links removeAllObjects]; return a ?: @[]; }
 }
 @end
+
+extern int proc_pidpath(int pid, void *buffer, uint32_t buffersize);
+
+@implementation Phone (Bundles)
++ (nullable NSString *)bundleOfProcess:(pid_t)pid {
+    char path[4096];
+    if (proc_pidpath(pid, path, sizeof(path)) <= 0) return nil;
+    NSString *p = [NSString stringWithUTF8String:path];
+    // From the executable up to its .app folder.
+    while (p.length > 1 && ![p.pathExtension isEqualToString:@"app"]) p = p.stringByDeletingLastPathComponent;
+    return [NSBundle bundleWithPath:p].bundleIdentifier;
+}
+@end

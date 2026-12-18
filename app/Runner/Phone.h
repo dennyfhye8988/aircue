@@ -22,6 +22,8 @@ NS_ASSUME_NONNULL_BEGIN
 + (NSArray<NSString *> *)startupDone;
 /// Links opened since the last call, like airswipe://voice.
 + (NSArray<NSURL *> *)takeLinks;
+/// The bundle ID of a running app, from its path.
++ (nullable NSString *)bundleOfProcess:(pid_t)pid NS_SWIFT_NAME(bundle(ofProcess:));
 /// What an active app shows, depth first: {type, label, value, x, y, w, h, end}. Nil if it can't be read.
 + (nullable NSArray<NSDictionary<NSString *, id> *> *)elementsOf:(pid_t)pid screen:(CGRect)screen;
 @end

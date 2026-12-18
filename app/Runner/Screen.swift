@@ -296,7 +296,8 @@ enum Hand {
     }
 
     static func goHome() {
-        _ = Phone.catching { XCUIApplication(bundleIdentifier: home).activate() }
+        // The Home button, as WDA does. Bringing SpringBoard to the front doesn't always leave the app.
+        _ = Phone.catching { XCUIDevice.shared.press(.home) }
     }
 
     /// A quicker screenshot without hidden areas: shrinks while decoding.
