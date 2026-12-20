@@ -3,7 +3,7 @@ import Network
 import idevice
 
 /// Mounts the developer disk image on this phone, through the VPN, as a computer would.
-/// On iOS 26.4 and later it is installed as a "cryptex".
+/// It is installed as a "cryptex", which needs iOS 26.4 and stays after a restart.
 enum Mount {
     /// The pairing file, made once on a Mac. Changing the passcode makes it invalid.
     static var pairingFile: URL { URL.documentsDirectory.appendingPathComponent("pairing.plist") }

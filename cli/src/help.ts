@@ -151,7 +151,7 @@ ${phone}`,
 Needs GitHub's gh tool, logged in to an account with access.`,
 
   "device onboard": `airswipe device onboard: install the airswipe app and its companion on the iPhone on the cable.
-Needs a Mac with Xcode and a person at the phone. Run it again to continue after a problem, or to
+Needs a Mac with Xcode, iOS 26.4 or later and a person at the phone. Run it again to continue after a problem, or to
 update the apps on a phone without remote access.
 
   --name NAME   Alias for the phone

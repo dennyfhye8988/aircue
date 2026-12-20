@@ -33,7 +33,7 @@ func (s *Server) setupRoutes(mux *http.ServeMux) {
 		return map[string]bool{"key_replaced": replaced}, err
 	}))
 	mux.HandleFunc("POST /v1/usb/{udid}/image", withUDID(func(r *http.Request, udid string) (any, error) {
-		return struct{}{}, setup.Image(r.Context(), s.reg.ImageDir(s.cfg.ImageDir), udid)
+		return struct{}{}, setup.Image(r.Context(), s.reg, s.cfg.ImageDir, udid)
 	}))
 	mux.HandleFunc("POST /v1/usb/{udid}/link", withUDID(func(r *http.Request, udid string) (any, error) {
 		return setup.Link(r.Context(), s.cfg, s.reg, udid, r.URL.Query().Get("alias"))

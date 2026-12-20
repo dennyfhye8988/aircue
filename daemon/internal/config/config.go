@@ -30,7 +30,7 @@ var othersSettings = []string{"signing"}
 type Config struct {
 	Master   string `toml:"master"`    // on a follower: the master's Tailscale name or IP
 	Network  string `toml:"network"`   // auto, direct or socks5://host:port
-	ImageDir string `toml:"image_dir"` // folder with the developer disk image; default Xcode's own
+	ImageDir string `toml:"image_dir"` // folder with another developer disk image than the downloaded one
 	Timeouts struct {
 		WDAIdle     Duration `toml:"wda_idle"`
 		TunnelGrace Duration `toml:"tunnel_grace"`
@@ -76,7 +76,6 @@ func DefaultPaths() (Paths, error) {
 func Load(path string) (Config, error) {
 	var c Config
 	c.Network = "auto"
-	c.ImageDir = "/Library/Developer/DeveloperDiskImages/iOS_DDI/Restore"
 	c.Timeouts.WDAIdle.Duration = 10 * time.Minute
 	c.Timeouts.TunnelGrace.Duration = 30 * time.Second
 	c.Timeouts.DaemonGrace.Duration = 60 * time.Second

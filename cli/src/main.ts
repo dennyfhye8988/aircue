@@ -142,11 +142,10 @@ const commands: Record<string, Command> = {
         ? " Try: airswipe wda up"
         : (image
             ? `
-Open airswipe on the iPhone. After a restart of the iPhone, first open "airswipe setup", tap "Install disk image"
-and allow the VPN if asked.`
+Open airswipe on the iPhone. If it doesn't start, such as after an iOS update, open "airswipe setup", tap
+"Install disk image" and allow the VPN if asked.`
             : `
-On the iPhone, open "airswipe setup", tap "Install disk image" and allow the VPN if asked. Then open airswipe.
-After a restart of the iPhone, do this again.`) + (p.remote ? "\nRemote access is still on." : "\nTo control this phone from your computer, run `airswipe device onboard --remote`.");
+On the iPhone, open "airswipe setup", tap "Install disk image" and allow the VPN if asked. Then open airswipe.`) + (p.remote ? "\nRemote access is still on." : "\nTo control this phone from your computer, run `airswipe device onboard --remote`.");
       print({ udid: p.udid, alias: p.alias, remote: p.remote, disk_image: image, ready: true }, `\n${nameOf(p)} is ready.${next}`);
     },
   },

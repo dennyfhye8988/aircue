@@ -35,7 +35,7 @@ async function waitFor<T>(note: (s: string) => void, minutes: number, look: () =
 
 /**
  * Sets up the phone on the cable. Every step first looks at whether it is already done, so
- * running it again continues after a failure. Says whether the disk image is mounted. Remote access comes last, and only if asked for.
+ * running it again continues after a failure. Says whether the disk image is installed. Remote access comes last, and only if asked for.
  */
 export async function onboard(o: Options): Promise<{ phone: Phone; image: boolean }> {
   const { note } = o;
@@ -53,7 +53,7 @@ export async function onboard(o: Options): Promise<{ phone: Phone; image: boolea
   });
   note(`  found ${usb.name}, iOS ${usb.ios}`);
   const [major = 0, minor = 0] = (usb.ios ?? "").split(".").map(Number);
-  if (major < 18 || (major === 18 && minor < 2)) throw fail("error", `iOS ${usb.ios} is too old`, "update the iPhone to iOS 18.2 or later");
+  if (major < 26 || (major === 26 && minor < 4)) throw fail("error", `iOS ${usb.ios} is too old`, "update the iPhone to iOS 26.4 or later");
   const usbPath = `/v1/usb/${usb.udid}`;
 
   if (!usb.developer_mode) {
@@ -86,7 +86,7 @@ export async function onboard(o: Options): Promise<{ phone: Phone; image: boolea
   let image = true;
   try {
     await call("POST", `${usbPath}/image`);
-    note("  Apple's developer disk image is mounted, so the airswipe app can run");
+    note("  Apple's developer disk image is installed, so the airswipe app can run");
   } catch (e) {
     if (!(e instanceof CliError)) throw e;
     image = false;

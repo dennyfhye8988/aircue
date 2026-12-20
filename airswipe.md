@@ -61,7 +61,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 | Phone | The owner's personal phone, with its passcode kept. The owner is present to unlock it and approve prompts |
 | Phone state during a task | Unlocked, joined to a Wi-Fi network and connected to Tailscale. Anything else gives a clear error |
 | Network | The phone must be on Wi-Fi with internet. When travelling, use a hotspot from a second device. Mobile data alone isn't supported |
-| iOS versions | 18.2 or later. Only 26.5.2 is tested so far |
+| iOS versions | 26.4 or later. Only 26.5.2 is tested so far |
 | pymobiledevice3 | Reference for behaviour only. It is GPLv3: do not copy or translate its code |
 
 ## Scope
@@ -136,7 +136,7 @@ Anyone with this file has developer access to the phone. All runners share one i
 
 - Closing the tunnel ends every connection inside it, including WDA.
 - The tunnel address changes every time, so WDA must be relaunched with the new address after a reconnect.
-- After a restart, the phone isn't reachable until someone unlocks it. The disk image must then be mounted again.
+- After a restart, the phone isn't reachable until someone unlocks it. The disk image stays installed.
 
 ## Using the owner's own phone
 
@@ -277,12 +277,12 @@ HTTP/1.1 on one Unix socket per user.
 
 On the master (a Mac with Xcode), with the cable: `airswipe device onboard`. It installs the apps. With `--remote` it then also lets this computer control the phone over Tailscale; that can be added later. Each step first checks whether it's already done, so running the command again continues after a problem. There is nothing to type, so an agent can run it while a person holds the phone.
 
-1. **Detect** the phone over USB: iOS 18.2 or later, trusted (the person taps Trust) and unlocked.
+1. **Detect** the phone over USB: iOS 26.4 or later, trusted (the person taps Trust) and unlocked.
 2. **Developer Mode:** show the setting, then wait while the person turns it on, the phone restarts and they confirm. Skip if already on.
 3. **Save** the phone and its alias. Without an IP it has no remote access: `wda up` refuses it, and it isn't synced.
 4. **Signing:** if no signed apps cover this phone, do what `airswipe signing renew` does. Without `--allow-account-changes` it never changes the Apple account.
 5. **Apps:** install the airswipe app and its companion over the cable if missing or older. The companion gets a pairing key of its own, which stays on the phone. An existing one is tested over the cable, and replaced if the phone doesn't confirm it.
-6. **Disk image:** mount Apple's developer disk image if it isn't mounted, through a tunnel over the cable. If it fails, say so and go on: the companion app can do it too, as after every restart.
+6. **Disk image:** install Apple's developer disk image if the phone has none, through a tunnel over the cable. If it fails, say so and go on: the companion app can do it too.
 
 Only with `--remote`:
 
@@ -293,14 +293,9 @@ Only with `--remote`:
 
 **Transport for the disk image over the cable**
 
-| iOS | Image | Service | Reached over the cable by |
-| --- | --- | --- | --- |
-| 17.0–17.3 | Personalized image | `mobile_image_mounter` | lockdown through usbmuxd. A tunnel needs `remoted`'s USB network. Not supported here |
-| 17.4–26.3 | Personalized image | `mobile_image_mounter` | lockdown, or a tunnel through `CoreDeviceProxy`, a lockdown service |
-| 26.4–26.x | Cryptex, or still the personalized image | `cryptexd`, or `mobile_image_mounter` | cryptex: only a tunnel |
-| 27 and later | Cryptex; newer phones have no other | `cryptexd` | only a tunnel |
+The image is installed as a cryptex by the phone's `cryptexd`, which is only reachable through a tunnel. iOS allows that from 26.4, so that is the minimum version. The cryptex works on every phone model and stays on the phone after a restart; an iOS update probably removes it. The older personalized image (`mobile_image_mounter`) isn't used: it is gone after every restart, and only fits the models it lists.
 
-Onboarding always uses the `CoreDeviceProxy` tunnel, with the network stack inside the daemon: no root, no network interface, no `remoted`. The versions are from pymobiledevice3 and go-ios.
+Onboarding always uses the `CoreDeviceProxy` tunnel, with the network stack inside the daemon: no root, no network interface, no `remoted`. The minimum version is from pymobiledevice3.
 
 Without `--remote`, remote access that is already on stays on. A phone without it gets app updates by running onboarding again.
 
@@ -313,7 +308,7 @@ The pairing port is assumed to be 49152. No question is asked about blocked apps
 | `resolve` | Look up the phone's IP by its stable Tailscale ID | 5 s |
 | `tunnel` | Pairing port → pair-verify → tunnel → service list | 15 s |
 | `lock` | Open `/.airswipe.lock` and take the exclusive AFC lock without blocking. On success, write `/.airswipe.owner` with `{host, pid, since, version}` | 45 s |
-| `ddi` | If Apple's disk image isn't mounted, check that Developer Mode is on (exit code 12 if not) and mount the image, then read the service list again. It comes from `image_dir`, never from a third-party download. This computer needs internet access, to have Apple sign the image for the phone | 120 s |
+| `ddi` | If Apple's disk image isn't mounted, check that Developer Mode is on (exit code 12 if not) and install the image, then read the service list again. The daemon downloads image 27.2 once from a public copy on GitHub, pinned by SHA-256, or uses `image_dir`. The companion app carries the same files. This computer needs internet access, to have Apple sign the image for the phone | 120 s |
 | `install` | Install if WDA is missing or its build number differs, so `signing renew` must give every build a new number. Never signs: exit code 13 if there is no signed file that fits, 14 if it has expired, even when that build is already installed. The build seen on the phone is remembered, so the next start doesn't ask the phone; if WDA then fails to start, the phone is checked and WDA installed if needed | 180 s |
 | `apps` | Follow which apps are on screen, and record the owner's app. Only with `--return` or blocked apps | 10 s |
 | `ready` | Start XCUITest with `USE_IP` set to the tunnel address, then poll `/status` through the tunnel. Show the passcode hint after 5 s | 75 s |
@@ -356,7 +351,7 @@ This also leaves out ports 8100 and 9100, as a second layer of protection for WD
 
 - **Server:** `airswipe sync serve` on the master, until Ctrl-C, on its Tailscale IP and port 7300. The master must run Tailscale with a network interface, or it can't tell callers apart. Followers only need it for changes.
 - **Access:** check each caller with Tailscale's WhoIs. Allow computers of the master's own Tailscale user, and those with a tag in `sync.allow_tags`. Refuse connections from the master itself, which may come from another local user or a VM without its own Tailscale. Refuse other host names, so a website can't read the key through an allowed computer's browser.
-- **Content:** a manifest with hashes, `devices/<udid>.json`, `pairing/<udid>.json`, the signed WDA, and Apple's developer disk image from the master's Xcode (runners without Xcode need it after the phone restarts). Nothing else is served. Signing keys stay in the master's Keychain.
+- **Content:** a manifest with hashes, `devices/<udid>.json`, `pairing/<udid>.json`, the signed WDA, and Apple's developer disk image, if the master has downloaded it (a runner can also download it). Nothing else is served. Signing keys stay in the master's Keychain.
 - **Runner pulls:** on `airswipe sync`, and before `wda up` if the last one is older than `sync.interval`. If the master is off, use the local copy and say so. Never while a phone is in use.
 - **Writes:** accept only known paths, download everything to a temporary folder, check the hashes, then rename.
 - **Removals:** the manifest is the full list, and other synced files are deleted. A runner that is offline keeps its copy of the key, so removing a phone doesn't withdraw access.
@@ -379,7 +374,7 @@ All secrets are mode 0600 in 0700 folders. Logs must never contain keys, pairing
 | --- | --- |
 | `master` | none. On a runner: the master's Tailscale name or IP |
 | `network` | `auto` |
-| `image_dir` | Xcode's `/Library/Developer/DeveloperDiskImages/iOS_DDI/Restore` |
+| `image_dir` | none: the downloaded image. Otherwise the `Restore` folder of another one |
 | `timeouts.wda_idle` | `10m` |
 | `timeouts.tunnel_grace` | `30s` |
 | `timeouts.daemon_grace` | `60s` |

@@ -69,18 +69,6 @@ func (r Registry) WDAPath() string {
 // CompanionPath is the signed companion app ("airswipe setup"), signed with the airswipe app.
 func (r Registry) CompanionPath() string { return filepath.Join(r.Dir, "wda", "Companion.ipa") }
 
-// ImageDir is the folder with Apple's developer disk image: the configured one or, on a
-// computer without Xcode, the copy from the master.
-func (r Registry) ImageDir(configured string) string {
-	synced := filepath.Join(r.Dir, "image")
-	if _, err := os.Stat(filepath.Join(configured, "BuildManifest.plist")); err != nil {
-		if _, err := os.Stat(filepath.Join(synced, "BuildManifest.plist")); err == nil {
-			return synced
-		}
-	}
-	return configured
-}
-
 func (r Registry) List() ([]Device, error) {
 	files, err := filepath.Glob(filepath.Join(r.Dir, "devices", "*.json"))
 	if err != nil {

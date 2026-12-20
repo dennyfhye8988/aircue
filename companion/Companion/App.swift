@@ -118,7 +118,7 @@ struct Status: View {
             Spacer()
             Image(systemName: setup.mounted == true ? "checkmark.circle.fill" : "externaldrive.badge.plus")
                 .font(.system(size: 64)).foregroundStyle(setup.mounted == true ? .green : .accentColor)
-            Text(setup.mounted == true ? "Disk image installed" : "Install the disk image after a restart, so airswipe can run.")
+            Text(setup.mounted == true ? "Disk image installed" : "Install the disk image, so airswipe can run.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             Button { Task { await setup.installImage() } } label: {
                 Text(setup.busy ?? "Install disk image").frame(maxWidth: .infinity)

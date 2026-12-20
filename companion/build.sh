@@ -19,7 +19,8 @@ fetch() {
   echo "$file"
 }
 
-# The developer disk image, as a cryptex for iOS 26.4 and later. The app installs it on the phone after a restart.
+# The developer disk image, as a cryptex for iOS 26.4 and later. The daemon downloads the same files:
+# daemon/internal/registry/image.go.
 # Xcode's own copy names its build identity in a way the idevice library doesn't find, so this one is used.
 ddi=https://raw.githubusercontent.com/doronz88/DeveloperDiskImage/a9ae4c1c47105d195d860badf04c0e2a835b99d8/PersonalizedImages/Xcode_iOS_DDI_Cryptex
 mkdir -p DDI/Restore

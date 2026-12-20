@@ -58,16 +58,14 @@ func (s *Session) DeveloperMode(ctx context.Context) (bool, error) {
 	return within(ctx, func() (bool, error) { return imagemounter.IsDevModeEnabled(s.Device) })
 }
 
-// MountDiskImage mounts the developer disk image from dir, the "Restore" folder of Apple's
-// image. This computer needs internet access: it asks Apple to sign the image for this phone,
-// unless the phone still has a signature from before.
+// MountDiskImage installs the developer disk image from dir as a cryptex. It stays on the phone
+// after a restart. This computer needs internet access: it asks Apple to sign the image for
+// this phone.
 func (s *Session) MountDiskImage(ctx context.Context, dir string) error {
 	if _, err := os.Stat(filepath.Join(dir, "BuildManifest.plist")); err != nil {
 		return fmt.Errorf("no developer disk image in %s", dir)
 	}
-	_, err := within(ctx, func() (struct{}, error) {
-		return struct{}{}, imagemounter.MountImage(s.Device, dir)
-	})
+	_, err := within(ctx, func() (struct{}, error) { return struct{}{}, s.installImage(dir) })
 	if err != nil {
 		return err
 	}
@@ -88,6 +86,32 @@ func (s *Session) MountDiskImage(ctx context.Context, dir string) error {
 		}
 	}
 }
+
+// installImage doesn't try the older, personalized image: it is gone after every restart.
+func (s *Session) installImage(dir string) error {
+	v, err := ios.GetProductVersion(s.Device)
+	if err != nil {
+		return err
+	}
+	if !cryptexImage(v.Major(), v.Minor()) {
+		return fmt.Errorf("iOS %s is too old; update the iPhone to iOS 26.4 or later", v)
+	}
+	m, err := imagemounter.NewCryptexDeveloperDiskImageMounter(s.Device)
+	if err != nil {
+		return err
+	}
+	// Its services are missing, so one that is listed doesn't work.
+	if old, err := m.ListImages(); err == nil && len(old) > 0 {
+		if err := m.UnmountImage(); err != nil {
+			return err
+		}
+	}
+	return m.MountImage(dir)
+}
+
+// cryptexImage reports whether this iOS lets the disk image be installed as a cryptex. Trying
+// it on an older one can crash the phone's cryptexd.
+func cryptexImage(major, minor int64) bool { return major > 26 || major == 26 && minor >= 4 }
 
 func (s *Session) services() (ios.RsdHandshakeResponse, error) {
 	conn, err := s.Device.Dial(s.tunnel.RsdPort)

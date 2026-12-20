@@ -64,7 +64,7 @@ func sources(reg registry.Registry, imageDir string) (map[string]string, error) 
 	err = filepath.WalkDir(imageDir, func(p string, e fs.DirEntry, err error) error {
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
-				return nil // followers on a Mac with Xcode don't need it
+				return nil // followers can download it themselves
 			}
 			return err
 		}

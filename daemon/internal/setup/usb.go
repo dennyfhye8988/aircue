@@ -213,13 +213,11 @@ func Apps(ctx context.Context, reg registry.Registry, udid string) (replaced boo
 	return replaced, nil
 }
 
-// Image mounts Apple's developer disk image over the cable, unless it is mounted already. The
-// airswipe app needs it to run. It is gone after a restart of the phone; then the companion app
-// or this computer mounts it again.
+// Image installs Apple's developer disk image over the cable, unless the phone has one already.
+// The airswipe app needs it to run.
 //
-// This goes through a tunnel, as from iOS 26.4 the image is installed as a cryptex, and the
-// service for that isn't offered over the cable directly. iOS 17.4 and later offer a tunnel there.
-func Image(ctx context.Context, dir, udid string) error {
+// This goes through a tunnel, as the service for that isn't offered over the cable directly.
+func Image(ctx context.Context, reg registry.Registry, configured, udid string) error {
 	d, err := find(udid)
 	if err != nil {
 		return err
@@ -234,8 +232,12 @@ func Image(ctx context.Context, dir, udid string) error {
 	if s.DiskImageMounted() {
 		return nil
 	}
-	if err := s.MountDiskImage(ctx, dir); err != nil {
-		return fault.Wrap(fault.Internal, err, "can't mount Apple's developer disk image", "check that this computer has internet and that the phone is unlocked")
+	dir, err := reg.FetchImage(ctx, configured)
+	if err == nil {
+		err = s.MountDiskImage(ctx, dir)
+	}
+	if err != nil {
+		return fault.Wrap(fault.Internal, err, "can't install Apple's developer disk image", "check that this computer has internet and that the phone is unlocked")
 	}
 	return nil
 }

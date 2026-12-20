@@ -130,8 +130,12 @@ func (l *phoneLink) PrepareImage(ctx context.Context) (string, bool, error) {
 	if on, err := l.DeveloperMode(withTimeout(ctx, 10*time.Second)); err == nil && !on {
 		return "", false, developerModeError()
 	}
-	if err := l.MountDiskImage(ctx, l.reg.ImageDir(l.cfg.ImageDir)); err != nil {
-		return "", false, fault.Wrap(fault.Internal, err, "can't mount Apple's developer disk image", "check that this computer has internet and that the phone is unlocked; without Xcode here, run `airswipe sync`")
+	dir, err := l.reg.FetchImage(ctx, l.cfg.ImageDir)
+	if err == nil {
+		err = l.MountDiskImage(ctx, dir)
+	}
+	if err != nil {
+		return "", false, fault.Wrap(fault.Internal, err, "can't install Apple's developer disk image", "check that this computer has internet, and that the phone is unlocked and has iOS 26.4 or later")
 	}
 	return "mounted", false, nil
 }

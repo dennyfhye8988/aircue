@@ -102,7 +102,7 @@ func TestSync(t *testing.T) {
 	if info, err := os.Stat(key); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("%v, %v", info, err)
 	}
-	if f.reg.ImageDir("/nonexistent") != filepath.Join(f.reg.Dir, "image") {
+	if f.reg.ImageDir("") != filepath.Join(f.reg.Dir, "image") {
 		t.Error("the synced image is not used")
 	}
 	if r := pull(); len(r.Updated)+len(r.Removed) != 0 {
