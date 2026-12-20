@@ -59,7 +59,8 @@ func (s *Session) DeveloperMode(ctx context.Context) (bool, error) {
 }
 
 // MountDiskImage mounts the developer disk image from dir, the "Restore" folder of Apple's
-// image. The phone needs internet access, and Apple signs the image for this phone.
+// image. This computer needs internet access: it asks Apple to sign the image for this phone,
+// unless the phone still has a signature from before.
 func (s *Session) MountDiskImage(ctx context.Context, dir string) error {
 	if _, err := os.Stat(filepath.Join(dir, "BuildManifest.plist")); err != nil {
 		return fmt.Errorf("no developer disk image in %s", dir)

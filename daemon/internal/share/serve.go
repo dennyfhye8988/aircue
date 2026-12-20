@@ -48,6 +48,9 @@ func sources(reg registry.Registry, imageDir string) (map[string]string, error) 
 	}
 	out := map[string]string{}
 	for _, d := range devices {
+		if !d.Remote() {
+			continue // other computers can do nothing with it
+		}
 		out["devices/"+d.UDID+".json"] = filepath.Join(reg.Dir, "devices", d.UDID+".json")
 		out["pairing/"+d.UDID+".json"] = reg.PairingPath(d)
 	}

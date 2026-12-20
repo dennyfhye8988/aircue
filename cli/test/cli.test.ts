@@ -50,6 +50,18 @@ test("finds the phone", async () => {
   expect((await run("wda", "forward", "one", "--listen", "0.0.0.0:80")).code).toBe(17);
 });
 
+test("a phone with only the apps", async () => {
+  addPhone("00001111-AAAA", "one");
+  writeFileSync(join(dir, "data", "devices", "00003333-CCCC.json"), JSON.stringify({ udid: "00003333-CCCC", alias: "apps" }));
+  expect((await run("status", "apps", "--json")).json()).toMatchObject({ remote: false, state: "down" });
+  expect((await run("status", "apps")).out).toContain("only the apps");
+  expect((await run("wda", "up", "--json")).json().message).toContain("pairing record"); // chose the other phone
+  const up = await run("wda", "up", "apps", "--json");
+  expect([up.code, up.json().fix]).toEqual([17, expect.stringContaining("onboard --remote")]);
+  expect((await run("doctor", "apps", "--json")).json().checks[0]).toMatchObject({ name: "remote", status: "ok" });
+  expect((await run("device", "remove", "apps")).out).toContain("apps stay on the phone");
+});
+
 test("removes a phone", async () => {
   addPhone("00001111-AAAA", "one");
   expect((await run("device", "remove")).code).toBe(2);
@@ -68,7 +80,7 @@ test("a follower can't change the master's phones", async () => {
 });
 
 test("wrong arguments", async () => {
-  for (const args of [["fly"], ["wda"], ["status", "a", "b"], ["status", "--wait"], ["--nope"], ["config", "get"], ["config", "set", "x", "1"], ["logs", "-n", "x"], ["toString"], ["status", "a", "--phone", "b"], ["sync", "--phone", "a"], ["wda", "screenshot"], ["wda", "request", "GET"], ["wda", "request", "PUT", "/a"], ["wda", "request", "GET", "a"], ["wda", "request", "GET", "/mjpeg"], ["wda", "request", "POST", "/a", "{"]]) {
+  for (const args of [["fly"], ["wda"], ["status", "a", "b"], ["status", "--wait"], ["device", "onboard", "--new-key"], ["--nope"], ["config", "get"], ["config", "set", "x", "1"], ["logs", "-n", "x"], ["toString"], ["status", "a", "--phone", "b"], ["sync", "--phone", "a"], ["wda", "screenshot"], ["wda", "request", "GET"], ["wda", "request", "PUT", "/a"], ["wda", "request", "GET", "a"], ["wda", "request", "GET", "/mjpeg"], ["wda", "request", "POST", "/a", "{"]]) {
     const r = await run(...args, "--json");
     expect([args, r.code, r.json().code]).toEqual([args, 2, "usage"]);
   }

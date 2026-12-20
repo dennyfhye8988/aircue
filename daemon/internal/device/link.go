@@ -71,6 +71,9 @@ func NewConnector(cfg config.Config, reg registry.Registry, version string) conn
 			addr string
 		)
 		err := step("resolve", 5*time.Second, func(ctx context.Context) (string, bool, error) {
+			if !d.Remote() {
+				return "", false, fault.New(fault.NotConfigured, "this phone only has the apps, without remote access", "to add it, put the phone on the cable and run `airswipe device onboard --remote`")
+			}
 			var err error
 			if rec, err = phone.LoadRecord(reg.PairingPath(d)); err != nil {
 				return "", false, fault.Wrap(fault.NotConfigured, err, "no usable pairing record", "set up the phone, or sync from the master")
@@ -128,7 +131,7 @@ func (l *phoneLink) PrepareImage(ctx context.Context) (string, bool, error) {
 		return "", false, developerModeError()
 	}
 	if err := l.MountDiskImage(ctx, l.reg.ImageDir(l.cfg.ImageDir)); err != nil {
-		return "", false, fault.Wrap(fault.Internal, err, "can't mount Apple's developer disk image", "check that the phone has internet and is unlocked; without Xcode here, run `airswipe sync`")
+		return "", false, fault.Wrap(fault.Internal, err, "can't mount Apple's developer disk image", "check that this computer has internet and that the phone is unlocked; without Xcode here, run `airswipe sync`")
 	}
 	return "mounted", false, nil
 }

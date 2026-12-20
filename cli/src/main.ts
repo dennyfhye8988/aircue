@@ -22,6 +22,7 @@ const options = {
   listen: { type: "string" },
   detach: { type: "boolean" },
   name: { type: "string" },
+  remote: { type: "boolean" },
   "new-key": { type: "boolean" },
   "allow-account-changes": { type: "boolean" },
   phone: { type: "string" },
@@ -50,12 +51,14 @@ const phonePath = (name: string) => `/v1/devices/${encodeURIComponent(name)}`;
 const noPhone = () =>
   fail("not_configured", "no phone is set up on this computer", settings.get("master").value ? "run `airswipe sync`" : "run `airswipe device onboard`, or on a follower `airswipe config set master NAME`");
 
-/** The phone called name, or the only one. Starts the service. */
+/** The phone called name, or the only one, or the only one with remote access. Starts the service. */
 async function findPhone(name?: string): Promise<Phone> {
   await ensure();
   if (name) return call<Phone>("GET", phonePath(name));
   const all = await call<Phone[]>("GET", "/v1/devices");
   if (all.length === 1) return all[0]!;
+  const remote = all.filter((p) => p.remote);
+  if (remote.length === 1) return remote[0]!;
   if (all.length === 0)
     throw noPhone();
   throw fail("usage", "there are several phones; say which one", all.map((p) => p.alias ?? p.udid).join(", "));
@@ -65,9 +68,9 @@ const nameOf = (p: Phone) => p.alias ?? p.udid;
 const time = (iso: string) => new Date(iso).toLocaleTimeString("sv-SE");
 
 function describe(p: Phone): string {
-  let s = `${nameOf(p)}  ${p.state}`;
+  let s = `${nameOf(p)}  ${p.remote ? p.state : "only the apps, no remote access"}`;
   if (p.since) s += ` since ${time(p.since)}`;
-  s += `\n  address     ${p.ip}`;
+  if (p.ip) s += `\n  address     ${p.ip}`;
   if (p.alias) s += `\n  udid        ${p.udid}`;
   if (p.signed_wda) s += `\n  signed app  build ${p.signed_wda.build}, valid until ${p.signed_wda.expires.slice(0, 10)}`;
   if (p.last_error) s += `\n  last error  ${p.last_error.message}`;
@@ -130,11 +133,21 @@ const commands: Record<string, Command> = {
 
   "device onboard": {
     maxArgs: 0,
-    flags: ["name", "new-key", "allow-account-changes"],
+    flags: ["name", "remote", "new-key", "allow-account-changes"],
     async run(_, flags) {
+      if (flags["new-key"] && !flags.remote) throw fail("usage", "--new-key replaces the key for remote access", "airswipe device onboard --remote --new-key");
       await ensure();
-      const p = await onboard({ name: flags.name, newKey: !!flags["new-key"], allowAccountChanges: !!flags["allow-account-changes"], up: (p) => up(p, {}), note });
-      print({ udid: p.udid, alias: p.alias, ready: true }, `\n${nameOf(p)} is ready. Try: airswipe wda up`);
+      const { phone: p, image } = await onboard({ name: flags.name, remote: !!flags.remote, newKey: !!flags["new-key"], allowAccountChanges: !!flags["allow-account-changes"], up: (p) => up(p, {}), note });
+      const next = flags.remote
+        ? " Try: airswipe wda up"
+        : (image
+            ? `
+Open airswipe on the iPhone. After a restart of the iPhone, first open "airswipe setup", tap "Install disk image"
+and allow the VPN if asked.`
+            : `
+On the iPhone, open "airswipe setup", tap "Install disk image" and allow the VPN if asked. Then open airswipe.
+After a restart of the iPhone, do this again.`) + (p.remote ? "\nRemote access is still on." : "\nTo control this phone from your computer, run `airswipe device onboard --remote`.");
+      print({ udid: p.udid, alias: p.alias, remote: p.remote, disk_image: image, ready: true }, `\n${nameOf(p)} is ready.${next}`);
     },
   },
 
@@ -146,7 +159,7 @@ const commands: Record<string, Command> = {
       const p = await call<Phone>("DELETE", phonePath(name));
       print(
         { udid: p.udid, removed: true },
-        `${nameOf(p)} is removed from this computer. Copies of its pairing key on other computers still work. To end those, run \`airswipe device onboard --new-key\` before removing it.`,
+        `${nameOf(p)} is removed from this computer.` + (!p.remote ? " Its apps stay on the phone." : ` Copies of its pairing key on other computers still work. To end those, run \`airswipe device onboard --remote --new-key\` before removing it.`),
       );
     },
   },
@@ -156,10 +169,13 @@ const commands: Record<string, Command> = {
     flags: ["allow-account-changes"],
     async run(_, flags) {
       await ensure();
-      const phones = (await call<Phone[]>("GET", "/v1/devices")).map((p) => p.udid);
+      const all = await call<Phone[]>("GET", "/v1/devices");
+      const phones = all.map((p) => p.udid);
+      const cable = all.filter((p) => !p.remote).map(nameOf);
       const usb = process.platform === "darwin" ? await call<{ udid: string }[]>("GET", "/v1/usb").catch(() => []) : [];
       const s = await signing.renew(phones, !!flags["allow-account-changes"], usb[0]?.udid, note);
-      print(s, `Signed the airswipe app and its companion, build ${s.build}, valid until ${s.expires.slice(0, 10)}. The next \`airswipe wda up\` installs them.`);
+      print(s, `Signed the airswipe app and its companion, build ${s.build}, valid until ${s.expires.slice(0, 10)}. The next \`airswipe wda up\` installs them.` +
+        (cable.length ? `\nWithout remote access, put the phone on the cable and run \`airswipe device onboard\`: ${cable.join(", ")}.` : ""));
     },
   },
 

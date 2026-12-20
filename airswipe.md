@@ -199,7 +199,7 @@ Every command supports `--json` and fixed exit codes. Commands marked TTY need a
 | `airswipe doctor [device]` | no | Check everything and suggest a fix for each failure |
 | `airswipe status [device]` | no | Daemon and device state, lock holder, expiry dates, last error |
 | `airswipe logs [device]` | no | Daemon or device logs |
-| `airswipe device onboard` | no | Set up a phone over the cable. `--name`, `--new-key`, `--allow-account-changes` |
+| `airswipe device onboard` | no | Install the apps over the cable; with `--remote`, also set up remote access. `--name`, `--new-key` (with `--remote`), `--allow-account-changes` |
 | `airswipe device remove <device>` | no | Remove it from the registry. Says clearly that old copies of the key still work until the phone is paired again |
 | `airswipe wda up <device>` | no | Connect, lock, prepare and start WDA. Safe to repeat |
 | `airswipe wda down <device>` | no | Stop WDA and release the lock |
@@ -249,7 +249,7 @@ HTTP/1.1 on one Unix socket per user.
 | `GET /v1/devices/{d}/doctor` | Step-by-step checks |
 | `POST /v1/shutdown` | Stop, unless a phone is in use |
 | `POST /v1/sync` | Pull now |
-| `GET /v1/usb`, `POST /v1/usb/{udid}/developer-mode`, `/pair`, `/link` | Onboarding steps |
+| `GET /v1/usb`, `POST /v1/usb/{udid}/developer-mode`, `/save`, `/apps`, `/image`, `/pair`, `/link` | Onboarding steps |
 | `DELETE /v1/devices/{d}` | Remove a phone |
 | `ANY /d/{d}/…` | Proxy to WDA on port 8100 in the tunnel |
 | `GET /d/{d}/mjpeg` | Proxy to the video stream on port 9100 |
@@ -275,15 +275,34 @@ HTTP/1.1 on one Unix socket per user.
 
 ## Onboarding
 
-On the master (a Mac with Xcode), with the cable: `airswipe device onboard`. Each step first checks whether it's already done, so running the command again continues after a problem. There is nothing to type, so an agent can run it while a person holds the phone.
+On the master (a Mac with Xcode), with the cable: `airswipe device onboard`. It installs the apps. With `--remote` it then also lets this computer control the phone over Tailscale; that can be added later. Each step first checks whether it's already done, so running the command again continues after a problem. There is nothing to type, so an agent can run it while a person holds the phone.
 
 1. **Detect** the phone over USB: iOS 18.2 or later, trusted (the person taps Trust) and unlocked.
 2. **Developer Mode:** show the setting, then wait while the person turns it on, the phone restarts and they confirm. Skip if already on.
-3. **Explain** what the pairing key gives access to, and that the phone needs Wi-Fi and Tailscale.
-4. **Pairing record:** create it over the cable through `com.apple.dt.remotepairingdeviced.lockdown`. Skip if the phone accepts an existing one. `--new-key` replaces the key under the same host identifier, which makes the phone refuse copies of the old one. Keys from other tools or other masters keep working.
-5. **Tailscale link:** connect to each online iPhone in Tailscale with the record. Only the right one accepts it. Save its stable ID and IP.
-6. **Signing:** if no signed WDA covers this phone, do what `airswipe signing renew` does. Without `--allow-account-changes` it never changes the Apple account.
-7. **Test without the cable:** wait until it's unplugged, then run `wda up`, take a screenshot and run `wda down`.
+3. **Save** the phone and its alias. Without an IP it has no remote access: `wda up` refuses it, and it isn't synced.
+4. **Signing:** if no signed apps cover this phone, do what `airswipe signing renew` does. Without `--allow-account-changes` it never changes the Apple account.
+5. **Apps:** install the airswipe app and its companion over the cable if missing or older. The companion gets a pairing key of its own, which stays on the phone. An existing one is tested over the cable, and replaced if the phone doesn't confirm it.
+6. **Disk image:** mount Apple's developer disk image if it isn't mounted, through a tunnel over the cable. If it fails, say so and go on: the companion app can do it too, as after every restart.
+
+Only with `--remote`:
+
+7. **Explain** what the pairing key gives access to, and that the phone needs Wi-Fi and Tailscale.
+8. **Pairing record:** create it over the cable through `com.apple.dt.remotepairingdeviced.lockdown`. Skip if the phone accepts an existing one. `--new-key` replaces the key under the same host identifier, which makes the phone refuse copies of the old one. Keys from other tools or other masters keep working.
+9. **Tailscale link:** connect to each online iPhone in Tailscale with the record. Only the right one accepts it. Save its stable ID and IP.
+10. **Test without the cable:** wait until it's unplugged, then run `wda up`, take a screenshot and run `wda down`.
+
+**Transport for the disk image over the cable**
+
+| iOS | Image | Service | Reached over the cable by |
+| --- | --- | --- | --- |
+| 17.0–17.3 | Personalized image | `mobile_image_mounter` | lockdown through usbmuxd. A tunnel needs `remoted`'s USB network. Not supported here |
+| 17.4–26.3 | Personalized image | `mobile_image_mounter` | lockdown, or a tunnel through `CoreDeviceProxy`, a lockdown service |
+| 26.4–26.x | Cryptex, or still the personalized image | `cryptexd`, or `mobile_image_mounter` | cryptex: only a tunnel |
+| 27 and later | Cryptex; newer phones have no other | `cryptexd` | only a tunnel |
+
+Onboarding always uses the `CoreDeviceProxy` tunnel, with the network stack inside the daemon: no root, no network interface, no `remoted`. The versions are from pymobiledevice3 and go-ios.
+
+Without `--remote`, remote access that is already on stays on. A phone without it gets app updates by running onboarding again.
 
 The pairing port is assumed to be 49152. No question is asked about blocked apps.
 
@@ -294,7 +313,7 @@ The pairing port is assumed to be 49152. No question is asked about blocked apps
 | `resolve` | Look up the phone's IP by its stable Tailscale ID | 5 s |
 | `tunnel` | Pairing port → pair-verify → tunnel → service list | 15 s |
 | `lock` | Open `/.airswipe.lock` and take the exclusive AFC lock without blocking. On success, write `/.airswipe.owner` with `{host, pid, since, version}` | 45 s |
-| `ddi` | If Apple's disk image isn't mounted, check that Developer Mode is on (exit code 12 if not) and mount the image, then read the service list again. It comes from `image_dir`, never from a third-party download. Needs internet access | 120 s |
+| `ddi` | If Apple's disk image isn't mounted, check that Developer Mode is on (exit code 12 if not) and mount the image, then read the service list again. It comes from `image_dir`, never from a third-party download. This computer needs internet access, to have Apple sign the image for the phone | 120 s |
 | `install` | Install if WDA is missing or its build number differs, so `signing renew` must give every build a new number. Never signs: exit code 13 if there is no signed file that fits, 14 if it has expired, even when that build is already installed. The build seen on the phone is remembered, so the next start doesn't ask the phone; if WDA then fails to start, the phone is checked and WDA installed if needed | 180 s |
 | `apps` | Follow which apps are on screen, and record the owner's app. Only with `--return` or blocked apps | 10 s |
 | `ready` | Start XCUITest with `USE_IP` set to the tunnel address, then poll `/status` through the tunnel. Show the passcode hint after 5 s | 75 s |

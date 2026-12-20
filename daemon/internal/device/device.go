@@ -542,9 +542,10 @@ func (m *Manager) get(info registry.Device) *Device {
 
 // Info is a known phone and its state.
 type Info struct {
-	UDID  string `json:"udid"`
-	Alias string `json:"alias,omitempty"`
-	IP    string `json:"ip"`
+	UDID   string `json:"udid"`
+	Alias  string `json:"alias,omitempty"`
+	IP     string `json:"ip,omitempty"`
+	Remote bool   `json:"remote"` // false: the phone only has the apps
 	State
 	SignedWDA *SignedWDA `json:"signed_wda,omitempty"` // the signed file on this computer
 }
@@ -555,7 +556,7 @@ type SignedWDA struct {
 }
 
 func (d *Device) Info() Info {
-	i := Info{UDID: d.info.UDID, Alias: d.info.Alias, IP: d.info.IP, State: d.State()}
+	i := Info{UDID: d.info.UDID, Alias: d.info.Alias, IP: d.info.IP, Remote: d.info.Remote(), State: d.State()}
 	if app, err := phone.ReadSignedApp(d.reg.WDAPath()); err == nil {
 		i.SignedWDA = &SignedWDA{Build: app.Build, Expires: app.Expires}
 	}

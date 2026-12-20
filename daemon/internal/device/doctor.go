@@ -53,6 +53,9 @@ func (l *phoneLink) Inspect(ctx context.Context) Inspection {
 
 // Doctor checks everything that up needs. It changes nothing on the phone.
 func (d *Device) Doctor(ctx context.Context) []Check {
+	if !d.info.Remote() {
+		return []Check{{Name: "remote", Status: "ok", Detail: "off: the phone only has the apps"}, fileCheck(d.reg, nil)}
+	}
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	checks := tailscaleChecks(ctx, d.info)

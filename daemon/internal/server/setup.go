@@ -25,8 +25,15 @@ func (s *Server) setupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/usb/{udid}/pair", withUDID(func(r *http.Request, udid string) (any, error) {
 		return struct{}{}, setup.Pair(r.Context(), s.reg, udid)
 	}))
-	mux.HandleFunc("POST /v1/usb/{udid}/companion", withUDID(func(r *http.Request, udid string) (any, error) {
-		return struct{}{}, setup.Companion(r.Context(), s.reg, udid)
+	mux.HandleFunc("POST /v1/usb/{udid}/save", withUDID(func(r *http.Request, udid string) (any, error) {
+		return setup.Save(s.reg, udid, r.URL.Query().Get("alias"))
+	}))
+	mux.HandleFunc("POST /v1/usb/{udid}/apps", withUDID(func(r *http.Request, udid string) (any, error) {
+		replaced, err := setup.Apps(r.Context(), s.reg, udid)
+		return map[string]bool{"key_replaced": replaced}, err
+	}))
+	mux.HandleFunc("POST /v1/usb/{udid}/image", withUDID(func(r *http.Request, udid string) (any, error) {
+		return struct{}{}, setup.Image(r.Context(), s.reg.ImageDir(s.cfg.ImageDir), udid)
 	}))
 	mux.HandleFunc("POST /v1/usb/{udid}/link", withUDID(func(r *http.Request, udid string) (any, error) {
 		return setup.Link(r.Context(), s.cfg, s.reg, udid, r.URL.Query().Get("alias"))

@@ -186,7 +186,7 @@ func newTest(t *testing.T, blocked ...string) (*fakePhone, *Device) {
 	cfg.Timeouts.WDAIdle.Duration = time.Hour
 	cfg.Timeouts.TunnelGrace.Duration = time.Hour
 	cfg.Apps.Blocked = blocked
-	d := newDevice(registry.Device{UDID: "U", WDABundleID: "wda"}, registry.Registry{Dir: t.TempDir()}, cfg, f.connect, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	d := newDevice(registry.Device{UDID: "U", IP: "100.1.1.1", WDABundleID: "wda"}, registry.Registry{Dir: t.TempDir()}, cfg, f.connect, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	t.Cleanup(func() { d.Close(context.Background()) })
 	return f, d
 }

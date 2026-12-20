@@ -35,7 +35,8 @@ Check and fix
   airswipe update                   Install the newest release
 
 Set up
-  airswipe device onboard           Set up the iPhone on the cable (Mac with Xcode)
+  airswipe device onboard           Install the apps on the iPhone on the cable (Mac with Xcode)
+  airswipe device onboard --remote  Also control it from this computer, over Tailscale
   airswipe device remove PHONE      Forget a phone
   airswipe signing renew            Build and sign the phone apps again (Mac with Xcode)
   airswipe sync serve               Share this Mac's phones with your other computers
@@ -149,20 +150,25 @@ ${phone}`,
   update: `airswipe update: install the newest release over this one. Refused while a phone is in use.
 Needs GitHub's gh tool, logged in to an account with access.`,
 
-  "device onboard": `airswipe device onboard: set up the iPhone on the cable. Needs a Mac with Xcode and a person at the
-phone. Run it again to continue after a problem.
+  "device onboard": `airswipe device onboard: install the airswipe app and its companion on the iPhone on the cable.
+Needs a Mac with Xcode and a person at the phone. Run it again to continue after a problem, or to
+update the apps on a phone without remote access.
 
   --name NAME   Alias for the phone
-  --new-key     Replace the pairing key; copies of the old one stop working
+  --remote      Also let this computer control the phone over Tailscale, and test that without the
+                cable. Can be added later. Without it, remote access that is already on stays on
+  --new-key     With --remote: replace the pairing key; copies of the old one stop working
   --allow-account-changes
                 Let Xcode change the Apple account if it must: register the phone, renew profiles or
                 create a certificate. It never revokes certificates`,
 
   "device remove": `airswipe device remove PHONE: forget a phone on this computer. Copies of its pairing key on other
-computers still work; to end those, first run airswipe device onboard --new-key.`,
+computers still work; to end those, first run
+airswipe device onboard --remote --new-key.`,
 
   "signing renew": `airswipe signing renew: build and sign the airswipe app and its companion with Xcode, for all
-phones. The next airswipe wda up installs them. Other computers get it with airswipe sync.
+phones. The next airswipe wda up installs them; phones without remote access get them on the cable,
+with airswipe device onboard. Other computers get it with airswipe sync.
 
   --allow-account-changes
                 Let Xcode change the Apple account if it must: register phones, renew profiles or

@@ -226,10 +226,10 @@ index 0000000..5a6d881
 +}
 diff --git a/ios/tunnel/direct.go b/ios/tunnel/direct.go
 new file mode 100644
-index 0000000..c16a51e
+index 0000000..b68b55c
 --- /dev/null
 +++ b/ios/tunnel/direct.go
-@@ -0,0 +1,225 @@
+@@ -0,0 +1,250 @@
 +package tunnel
 +
 +import (
@@ -245,6 +245,7 @@ index 0000000..c16a51e
 +	"sync"
 +	"time"
 +
++	"github.com/danielpaulus/go-ios/ios"
 +	"github.com/danielpaulus/go-ios/ios/tunnel/tlspsk"
 +	"golang.org/x/crypto/ed25519"
 +	"gvisor.dev/gvisor/pkg/tcpip"
@@ -395,15 +396,39 @@ index 0000000..c16a51e
 +	if err != nil {
 +		return nil, fmt.Errorf("ConnectDirect: TLS-PSK: %w", err)
 +	}
-+	info, err := exchangeCoreTunnelParameters(tlsConn)
-+	if err != nil {
-+		return nil, fmt.Errorf("ConnectDirect: tunnel parameters: %w", err)
++	if err := t.start(tlsConn); err != nil {
++		return nil, fmt.Errorf("ConnectDirect: %w", err)
 +	}
-+	if err := t.iface.Init(uint32(info.ClientParameters.Mtu), newFramedIPv6Conn(tlsConn), info.ClientParameters.Address, 64); err != nil {
-+		return nil, fmt.Errorf("ConnectDirect: network stack: %w", err)
++	return t, nil
++}
++
++// ConnectDirectLockdown opens a tunnel over lockdown, so also over the cable through usbmuxd.
++// Trust in this computer is enough; it needs no other pairing. Needs iOS 17.4 or later.
++func ConnectDirectLockdown(ctx context.Context, device ios.DeviceEntry) (_ *DirectTunnel, err error) {
++	conn, err := ios.ConnectToService(device, coreDeviceProxy)
++	if err != nil {
++		return nil, fmt.Errorf("ConnectDirectLockdown: %w", err)
++	}
++	t := &DirectTunnel{closers: []io.Closer{conn}}
++	defer closeOnCancel(ctx, conn)()
++	if err := t.start(conn); err != nil {
++		_ = t.Close()
++		return nil, fmt.Errorf("ConnectDirectLockdown: %w", err)
++	}
++	return t, nil
++}
++
++// start agrees on the tunnel's addresses over conn and connects the network stack to it.
++func (t *DirectTunnel) start(conn io.ReadWriteCloser) error {
++	info, err := exchangeCoreTunnelParameters(conn)
++	if err != nil {
++		return fmt.Errorf("tunnel parameters: %w", err)
++	}
++	if err := t.iface.Init(uint32(info.ClientParameters.Mtu), newFramedIPv6Conn(conn), info.ClientParameters.Address, 64); err != nil {
++		return fmt.Errorf("network stack: %w", err)
 +	}
 +	t.Address, t.RsdPort = info.ServerAddress, int(info.ServerRSDPort)
-+	return t, nil
++	return nil
 +}
 +
 +func (t *tunnelService) handshakeForVerify() error {
@@ -507,10 +532,10 @@ index 0000000..a473c46
 +}
 diff --git a/ios/tunnel/pair_direct.go b/ios/tunnel/pair_direct.go
 new file mode 100644
-index 0000000..49c2297
+index 0000000..9769cdd
 --- /dev/null
 +++ b/ios/tunnel/pair_direct.go
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,107 @@
 +package tunnel
 +
 +import (
@@ -555,6 +580,31 @@ index 0000000..49c2297
 +	}
 +	if err := t.exchangeDeviceInfo(key); err != nil {
 +		return fmt.Errorf("Pair: exchange device info: %w", err)
++	}
++	return nil
++}
++
++// Verify checks over a connection to PairService that the device accepts id. It never pairs.
++// The error wraps ErrPairingRejected if the device refuses it.
++func Verify(ctx context.Context, conn io.ReadWriteCloser, id HostIdentity) error {
++	if len(id.PrivateKey) != ed25519.SeedSize || id.Identifier == "" {
++		return errors.New("Verify: incomplete host identity")
++	}
++	defer closeOnCancel(ctx, conn)()
++	t := &tunnelService{
++		c:              conn,
++		controlChannel: newControlChannelReadWriter(rpPairingConn{conn}),
++		pairRecords:    PairRecordManager{selfId: selfIdentity{Identifier: id.Identifier, PrivateKey: id.PrivateKey}},
++	}
++	if err := t.handshakeForVerify(); err != nil {
++		return fmt.Errorf("Verify: handshake: %w", err)
++	}
++	if err := t.verifyPair(); err != nil {
++		var rejected tlvError
++		if errors.As(err, &rejected) {
++			return fmt.Errorf("Verify: %w: %w", ErrPairingRejected, err)
++		}
++		return fmt.Errorf("Verify: %w", err)
 +	}
 +	return nil
 +}
@@ -761,3 +811,63 @@ index b58704b..58a48ae 100644
  		"remotepairing_serial_number": "remote-serial",
  	})
  
+diff --git a/ios/tunnel/verify_test.go b/ios/tunnel/verify_test.go
+new file mode 100644
+index 0000000..61f7fb1
+--- /dev/null
++++ b/ios/tunnel/verify_test.go
+@@ -0,0 +1,54 @@
++package tunnel
++
++import (
++	"context"
++	"crypto/ecdh"
++	"crypto/rand"
++	"net"
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/require"
++	"golang.org/x/crypto/ed25519"
++)
++
++func TestVerify(t *testing.T) {
++	_, private, err := ed25519.GenerateKey(nil)
++	require.NoError(t, err)
++	for name, reject := range map[string]bool{"accepted": false, "rejected": true} {
++		t.Run(name, func(t *testing.T) {
++			host, device := net.Pipe()
++			defer device.Close()
++			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
++			defer cancel()
++			result := make(chan error, 1)
++			go func() { result <- Verify(ctx, host, HostIdentity{"HOST-ID", private.Seed()}) }()
++
++			ch := newControlChannelReadWriter(rpPairingConn{device})
++			_, err := ch.read() // handshake
++			require.NoError(t, err)
++			require.NoError(t, ch.write(map[string]interface{}{"plain": map[string]interface{}{}}))
++			var msg pairingData
++			require.NoError(t, ch.readEvent(&msg))
++			key, err := ecdh.X25519().GenerateKey(rand.Reader)
++			require.NoError(t, err)
++			out := newTlvBuffer()
++			out.writeData(typePublicKey, key.PublicKey().Bytes())
++			require.NoError(t, ch.writeEvent(&pairingData{data: out.bytes()}))
++			require.NoError(t, ch.readEvent(&msg))
++			out = newTlvBuffer()
++			if reject {
++				out.writeByte(typeError, 2)
++			} else {
++				out.writeByte(typeState, 4)
++			}
++			require.NoError(t, ch.writeEvent(&pairingData{data: out.bytes()}))
++			if reject {
++				_, _ = ch.read() // pairVerifyFailed
++				require.ErrorIs(t, <-result, ErrPairingRejected)
++				return
++			}
++			require.NoError(t, <-result)
++		})
++	}
++}

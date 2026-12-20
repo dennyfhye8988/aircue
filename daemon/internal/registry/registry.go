@@ -20,10 +20,14 @@ type Device struct {
 	UDID        string `json:"udid"`
 	Alias       string `json:"alias,omitempty"`
 	TailscaleID string `json:"tailscale_id,omitempty"` // stable; the IP can change
-	IP          string `json:"ip"`                     // last known Tailscale IP
+	IP          string `json:"ip,omitempty"`           // last known Tailscale IP; "" without remote access
 	Port        int    `json:"port"`                   // pairing port
 	WDABundleID string `json:"-"`                      // from the signed WDA; "" if there is none
 }
+
+// Remote reports whether this computer can control the phone over Tailscale. Otherwise the
+// phone only has the apps.
+func (d Device) Remote() bool { return d.IP != "" }
 
 // PairingPort is where iPhones listen for paired computers.
 const PairingPort = 49152
@@ -98,9 +102,6 @@ func (r Registry) List() ([]Device, error) {
 		}
 		if !udidPattern.MatchString(d.UDID) || d.UDID+".json" != filepath.Base(f) {
 			return nil, fmt.Errorf("%s: the udid is invalid or doesn't match the file name", f)
-		}
-		if d.IP == "" {
-			return nil, errors.New(f + ": ip is required")
 		}
 		devices = append(devices, d)
 	}

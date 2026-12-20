@@ -18,7 +18,9 @@ export interface Event {
 export interface Phone {
   udid: string;
   alias?: string;
-  ip: string;
+  ip?: string;
+  /** Can be controlled over Tailscale. Otherwise it only has the apps. */
+  remote: boolean;
   state: "down" | "starting" | "up";
   since?: string;
   last_error?: Failure;

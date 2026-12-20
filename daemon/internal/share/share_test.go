@@ -61,6 +61,8 @@ func setup(t *testing.T) (master, image string, h *handler, srv *httptest.Server
 	master, image = t.TempDir(), t.TempDir()
 	write(t, master+"/devices/00001111-A.json", `{"udid":"00001111-A","ip":"100.1.1.1"}`)
 	write(t, master+"/pairing/00001111-A.json", "key")
+	write(t, master+"/devices/00003333-C.json", `{"udid":"00003333-C"}`) // only the apps, so not shared
+	write(t, master+"/pairing/00003333-C.json", "key")
 	write(t, master+"/wda/WebDriverAgent.ipa", "wda")
 	write(t, master+"/wda/Companion.ipa", "companion")
 	write(t, image+"/BuildManifest.plist", "image")

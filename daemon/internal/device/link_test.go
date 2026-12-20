@@ -47,7 +47,7 @@ func TestNeedsInstall(t *testing.T) {
 func TestDeveloperModeOff(t *testing.T) {
 	f := newFake(t)
 	f.devModeOff = true
-	d := newDevice(registry.Device{UDID: "PHONE"}, registry.Registry{}, config.Config{}, f.connect, slog.New(slog.DiscardHandler))
+	d := newDevice(registry.Device{UDID: "PHONE", IP: "100.1.1.1"}, registry.Registry{}, config.Config{}, f.connect, slog.New(slog.DiscardHandler))
 	err := d.Up(context.Background(), UpOptions{}, func(Event) {})
 	if err == nil || fault.From(err).Code != fault.NeedsHuman || f.held {
 		t.Fatalf("got %v, lock held: %v", err, f.held)
