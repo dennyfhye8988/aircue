@@ -21,6 +21,9 @@ Push a version tag. GitHub Actions then tests, builds and publishes it:
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
+To try all of that without publishing: `gh workflow run release.yml --ref BRANCH`. The archives stay with
+the run for a week.
+
 ## Install
 
 Needs [gh](https://cli.github.com), logged in to an account with access to this repo:
