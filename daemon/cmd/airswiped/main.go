@@ -19,9 +19,11 @@ import (
 
 	"github.com/danielpaulus/go-ios/ios/golog"
 
+	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
 	"github.com/nicorobinreal/airswipe/daemon/internal/config"
 	"github.com/nicorobinreal/airswipe/daemon/internal/device"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/airswipe/daemon/internal/parts"
 	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
 	"github.com/nicorobinreal/airswipe/daemon/internal/server"
 	"github.com/nicorobinreal/airswipe/daemon/internal/share"
@@ -31,7 +33,13 @@ var version = "dev"
 
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "airswiped:", err)
+		text := err.Error()
+		var f *fault.Error
+		if errors.As(err, &f) { // with its code, for the CLI
+			raw, _ := json.Marshal(f)
+			text = string(raw)
+		}
+		fmt.Fprintln(os.Stderr, "airswiped:", text)
 		if errors.Is(err, server.ErrRunning) {
 			os.Exit(3)
 		}
@@ -51,17 +59,26 @@ func run() error {
 		return err
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil)) // the CLI sends this to a file
+	slog.SetDefault(log)
 	// go-ios logs whole messages at lower levels, and those can hold what is on screen.
 	golog.SetLogger(slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	reg := registry.Registry{Dir: paths.Data}
+	if err := reg.Upgrade(); err != nil {
+		return err
+	}
+	if len(os.Args) == 2 && os.Args[1] == "helper" { // airswipe login runs it itself
+		path, err := parts.Helper()
+		if err == nil {
+			fmt.Println(path)
+		}
+		return err
+	}
 	if len(os.Args) == 2 && os.Args[1] == "share" { // airswipe sync serve
-		err := share.Serve(ctx, cfg, reg, log, func(addr string, phones int) {
+		if err := share.Serve(ctx, cfg, reg, log, func(addr string, phones int) {
 			_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"address": addr, "phones": phones})
-		})
-		if err != nil { // with its code, for the CLI
-			raw, _ := json.Marshal(fault.From(err))
-			return errors.New(string(raw))
+		}); err != nil {
+			return fault.From(err)
 		}
 		return nil
 	}
@@ -72,8 +89,9 @@ func run() error {
 	}
 	defer closeSocket()
 
-	devices := device.NewManager(reg, cfg, device.NewConnector(cfg, reg, version), log)
-	s := server.New(devices, reg, cfg, log, version, func() bool {
+	signer := apple.New(paths.Data, cfg.Signing.AnisetteURL)
+	devices := device.NewManager(reg, cfg, device.NewConnector(cfg, reg, version, signer), log)
+	s := server.New(devices, signer, reg, cfg, log, version, func() bool {
 		now, err := config.Load(paths.Config)
 		return err != nil || !reflect.DeepEqual(now, cfg)
 	})

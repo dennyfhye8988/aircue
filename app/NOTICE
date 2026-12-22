@@ -1,0 +1,3 @@
+Runner/Phone.h and Runner/Phone.m are adapted from iCTRL (https://github.com/OpenMinis/iCTRL, commit
+bd053710b614963fe9dfd50862b596ec791bc7f6), Apache License 2.0. See LICENSE-iCTRL. Changed: reduced to
+reading the screen, touching it and switching apps; the snapshot is returned as data instead of text.

@@ -5,7 +5,9 @@
 #   gh api repos/nicorobinreal/airswipe/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
 #
 # For a certain version, end with: | sh -s v0.1.0
-# `airswipe update` runs this same script, which is built into the program.
+# `airswipe update` downloads this script from the release that it installs, and runs it with that
+# version and with AIRSWIPE_BIN. Older versions do that too, so both must keep working. Up to 0.1.4,
+# they run their own copy, which only installs airswipe and airswiped: put new files inside those.
 set -eu
 
 main() {

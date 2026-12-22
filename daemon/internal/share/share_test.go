@@ -61,7 +61,9 @@ func setup(t *testing.T) (master, image string, h *handler, srv *httptest.Server
 	master, image = t.TempDir(), t.TempDir()
 	write(t, master+"/devices/00001111-A.json", `{"udid":"00001111-A","ip":"100.1.1.1"}`)
 	write(t, master+"/pairing/00001111-A.json", "key")
-	write(t, master+"/wda/WebDriverAgent.ipa", "wda")
+	write(t, master+"/devices/00003333-C.json", `{"udid":"00003333-C"}`) // only the apps, so not shared
+	write(t, master+"/pairing/00003333-C.json", "key")
+	write(t, master+"/wda/WebDriverAgent.ipa", "left by an older version, so not shared")
 	write(t, image+"/BuildManifest.plist", "image")
 	write(t, image+"/Firmware/a.trustcache", "cache")
 	write(t, image+"/.DS_Store", "junk")
@@ -92,14 +94,14 @@ func TestSync(t *testing.T) {
 	if !f.Due() {
 		t.Error("never synced, so it is due")
 	}
-	if r := pull(); r.Phones != 1 || len(r.Updated) != 5 || len(r.Removed) != 0 {
+	if r := pull(); r.Phones != 1 || len(r.Updated) != 4 || len(r.Removed) != 0 {
 		t.Fatalf("%+v", r)
 	}
 	key := filepath.Join(f.reg.Dir, "pairing", "00001111-A.json")
 	if info, err := os.Stat(key); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("%v, %v", info, err)
 	}
-	if f.reg.ImageDir("/nonexistent") != filepath.Join(f.reg.Dir, "image") {
+	if f.reg.ImageDir("") != filepath.Join(f.reg.Dir, "image") {
 		t.Error("the synced image is not used")
 	}
 	if r := pull(); len(r.Updated)+len(r.Removed) != 0 {
@@ -162,18 +164,20 @@ func TestServerRefuses(t *testing.T) {
 }
 
 func TestFollowerRefusesBadMaster(t *testing.T) {
+	const imageFile = "image/BuildManifest.plist"
 	for name, file := range map[string]File{
 		"outside":     {Path: "../evil", SHA256: "x"},
+		"old master":  {Path: "wda/WebDriverAgent.ipa"},
 		"config":      {Path: "state/sync.json"},
 		"hidden dir":  {Path: "image/../../evil"},
 		"wrong hash":  {Path: "pairing/00001111-A.json", Size: 4, SHA256: "00"},
-		"too large":   {Path: wdaPath, Size: maxFile + 1},
-		"longer body": {Path: wdaPath, Size: 1, SHA256: "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"},
+		"too large":   {Path: imageFile, Size: maxFile + 1},
+		"longer body": {Path: imageFile, Size: 1, SHA256: "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/v1/manifest" {
-					_ = json.NewEncoder(w).Encode(Manifest{1, []File{file}})
+					_ = json.NewEncoder(w).Encode(Manifest{Version: 1, Files: []File{file}})
 					return
 				}
 				_, _ = io.WriteString(w, "aaaa")

@@ -25,12 +25,12 @@ func (d *Duration) UnmarshalText(b []byte) (err error) {
 }
 
 // othersSettings are the settings that only the CLI uses.
-var othersSettings = []string{"signing"}
+var othersSettings = []string{"signing.team"}
 
 type Config struct {
 	Master   string `toml:"master"`    // on a follower: the master's Tailscale name or IP
 	Network  string `toml:"network"`   // auto, direct or socks5://host:port
-	ImageDir string `toml:"image_dir"` // folder with the developer disk image; default Xcode's own
+	ImageDir string `toml:"image_dir"` // folder with another developer disk image than the downloaded one
 	Timeouts struct {
 		WDAIdle     Duration `toml:"wda_idle"`
 		TunnelGrace Duration `toml:"tunnel_grace"`
@@ -43,11 +43,14 @@ type Config struct {
 		Interval  Duration `toml:"interval"`
 		AllowTags []string `toml:"allow_tags"` // computers that may sync, besides the user's own
 	} `toml:"sync"`
+	Signing struct {
+		AnisetteURL string `toml:"anisette_url"` // server that makes this computer look like a Mac to Apple; "" for the usual one
+	} `toml:"signing"`
 }
 
 type Paths struct {
 	Config string // config.toml
-	Data   string // devices/, pairing/, wda/, state/
+	Data   string // devices/, pairing/, apple/, state/
 }
 
 // DefaultPaths returns the normal locations. AIRSWIPE_CONFIG and AIRSWIPE_DATA override them.
@@ -76,7 +79,6 @@ func DefaultPaths() (Paths, error) {
 func Load(path string) (Config, error) {
 	var c Config
 	c.Network = "auto"
-	c.ImageDir = "/Library/Developer/DeveloperDiskImages/iOS_DDI/Restore"
 	c.Timeouts.WDAIdle.Duration = 10 * time.Minute
 	c.Timeouts.TunnelGrace.Duration = 30 * time.Second
 	c.Timeouts.DaemonGrace.Duration = 60 * time.Second
@@ -88,7 +90,7 @@ func Load(path string) (Config, error) {
 	}
 	// A misspelled apps.blocked must not silently block nothing.
 	for _, key := range meta.Undecoded() {
-		if !slices.Contains(othersSettings, key[0]) {
+		if !slices.Contains(othersSettings, key.String()) {
 			return c, fmt.Errorf("settings: unknown setting %s", key)
 		}
 	}
@@ -112,6 +114,9 @@ func Load(path string) (Config, error) {
 	}
 	if v := os.Getenv("AIRSWIPE_IMAGE_DIR"); v != "" {
 		c.ImageDir = v
+	}
+	if v := os.Getenv("AIRSWIPE_SIGNING_ANISETTE_URL"); v != "" {
+		c.Signing.AnisetteURL = v
 	}
 	for name, list := range map[string]*[]string{"AIRSWIPE_APPS_BLOCKED": &c.Apps.Blocked, "AIRSWIPE_SYNC_ALLOW_TAGS": &c.Sync.AllowTags} {
 		if v, ok := os.LookupEnv(name); ok {

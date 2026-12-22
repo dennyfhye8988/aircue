@@ -3,6 +3,7 @@ import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, st
 import { request, type IncomingMessage } from "node:http";
 import { dirname } from "node:path";
 import { createInterface } from "node:readline";
+import { during } from "./busy.ts";
 import { CliError, fail, type Failure } from "./errors.ts";
 import { daemonPath, logPath, socketPath } from "./paths.ts";
 import { version } from "./version.ts";
@@ -18,7 +19,9 @@ export interface Event {
 export interface Phone {
   udid: string;
   alias?: string;
-  ip: string;
+  ip?: string;
+  /** Can be controlled over Tailscale. Otherwise it only has the app. */
+  remote: boolean;
   state: "down" | "starting" | "up";
   since?: string;
   last_error?: Failure;
@@ -154,8 +157,20 @@ export async function stop(): Promise<boolean> {
   }
 }
 
+/** The error in what the service program wrote before it stopped, if it gave one. */
+export function failure(said: string): CliError | undefined {
+  if (!said.startsWith("airswiped: {")) return undefined;
+  try {
+    return new CliError(JSON.parse(said.slice("airswiped: ".length)));
+  } catch {
+    return undefined;
+  }
+}
+
 /** Makes sure that a service of our version runs, with the current settings if possible. */
-export async function ensure(): Promise<void> {
+export const ensure = () => during("starting the background service", start);
+
+async function start(): Promise<void> {
   const deadline = Date.now() + 30_000; // an old one may need a while to release a phone
   while (Date.now() < deadline) {
     const health = await running();
@@ -169,7 +184,7 @@ export async function ensure(): Promise<void> {
       continue;
     }
     const log = openLog();
-    const start = log.size;
+    const before = log.size;
     const child = spawn(daemonPath(), [], { detached: true, cwd: "/", stdio: ["ignore", log.fd, log.fd] });
     closeSync(log.fd);
     let exited: number | null | undefined;
@@ -183,8 +198,8 @@ export async function ensure(): Promise<void> {
     }
     if (missing) throw fail("error", `can't start the service: ${missing.message}`, "install airswipe again");
     if (exited !== undefined && exited !== 3) {
-      const said = readFileSync(logPath()).subarray(start).toString().trim().split("\n").at(-1) ?? "";
-      throw fail("not_configured", said.replace(/^airswiped: /, "") || `the service stopped with code ${exited}`, "run `airswipe logs`");
+      const said = readFileSync(logPath()).subarray(before).toString().trim().split("\n").at(-1) ?? "";
+      throw failure(said) ?? fail("not_configured", said.replace(/^airswiped: /, "") || `the service stopped with code ${exited}`, "run `airswipe logs`");
     }
     if (exited === 3) await Bun.sleep(200); // another one is starting or stopping
   }

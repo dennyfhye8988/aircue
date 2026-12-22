@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
 	"github.com/nicorobinreal/airswipe/daemon/internal/network"
 	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
@@ -30,9 +31,10 @@ func failed(name string, err error) Check {
 // Inspection is what doctor reads from the phone.
 type Inspection struct {
 	ImageMounted bool
-	DevModeOff   bool   // false if the phone didn't say
-	Build        string // of the installed WDA; "" if it isn't installed
-	BuildErr     error
+	DevModeOff   bool // false if the phone didn't say
+	Pin          int  // version of the airswipe app on the phone; 0 if it isn't installed
+	Ours         int  // the version here
+	AppErr       error
 	LockTaken    bool
 	LockOwner    string
 	LockErr      error
@@ -42,7 +44,12 @@ func (l *phoneLink) Inspect(ctx context.Context) Inspection {
 	i := Inspection{ImageMounted: l.DiskImageMounted()}
 	on, err := l.DeveloperMode(withTimeout(ctx, 10*time.Second))
 	i.DevModeOff = err == nil && !on
-	i.Build, i.BuildErr = l.InstalledBuild(ctx, l.dev.WDABundleID)
+	if i.Ours, i.AppErr = l.signer.Pin(); i.AppErr == nil {
+		var pins map[string]int
+		if pins, i.AppErr = l.AirswipePins(ctx); i.AppErr == nil {
+			i.Pin, i.AppErr = pins[l.dev.WDABundleID], refuseNewer(pins, i.Ours)
+		}
+	}
 	var owner *phone.Owner
 	i.LockTaken, owner, i.LockErr = l.LockHolder(ctx)
 	if owner != nil {
@@ -53,6 +60,9 @@ func (l *phoneLink) Inspect(ctx context.Context) Inspection {
 
 // Doctor checks everything that up needs. It changes nothing on the phone.
 func (d *Device) Doctor(ctx context.Context) []Check {
+	if !d.info.Remote() {
+		return []Check{{Name: "remote", Status: "ok", Detail: "off: the phone only has the app"}, signingCheck(d.reg)}
+	}
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	checks := tailscaleChecks(ctx, d.info)
@@ -81,7 +91,7 @@ func (d *Device) Doctor(ctx context.Context) []Check {
 			return err
 		})
 		if err != nil {
-			return append(checks, failed("connection", err), fileCheck(d.reg, nil))
+			return append(checks, failed("connection", err), signingCheck(d.reg))
 		}
 		defer l.Close()
 		checks = append(checks, Check{Name: "connection", Status: "ok", Detail: fmt.Sprintf("%d ms", time.Since(start).Milliseconds())})
@@ -118,16 +128,22 @@ func (d *Device) Doctor(ctx context.Context) []Check {
 	}
 	image := Check{Name: "disk image", Status: "ok", Detail: "mounted"}
 	if !i.ImageMounted {
-		image.Detail = "not mounted; the next start mounts it"
-		if _, err := os.Stat(filepath.Join(d.reg.ImageDir(d.cfg.ImageDir), "BuildManifest.plist")); err != nil {
-			image = Check{Name: "disk image", Status: "fail", Detail: "not mounted, and there is no image in " + d.cfg.ImageDir, Fix: "install Xcode, or run `airswipe sync` on a follower", Code: fault.NotConfigured}
+		image.Detail = "not mounted; the next start installs it"
+		if _, err := os.Stat(filepath.Join(d.cfg.ImageDir, "BuildManifest.plist")); err != nil && d.cfg.ImageDir != "" {
+			image = Check{Name: "disk image", Status: "fail", Detail: "not mounted, and there is no image in " + d.cfg.ImageDir, Fix: "run `airswipe config unset image_dir`", Code: fault.NotConfigured}
 		}
 	}
 	checks = append(checks, image)
-	if i.BuildErr != nil {
-		return append(checks, failed("WDA", i.BuildErr))
+	app := Check{Name: "app", Status: "ok", Detail: fmt.Sprintf("version %d", i.Pin)}
+	switch {
+	case i.AppErr != nil:
+		app = failed("app", i.AppErr)
+	case i.Pin == 0:
+		app.Detail = "not installed; the next start installs it"
+	case i.Pin != i.Ours:
+		app.Detail += fmt.Sprintf("; the next start installs version %d", i.Ours)
 	}
-	return append(checks, fileCheck(d.reg, &i.Build))
+	return append(checks, app, signingCheck(d.reg))
 }
 
 func tailscaleChecks(ctx context.Context, info registry.Device) []Check {
@@ -145,29 +161,24 @@ func tailscaleChecks(ctx context.Context, info registry.Device) []Check {
 	return []Check{{Name: "tailscale", Status: "ok", Detail: "the phone is online"}}
 }
 
-// fileCheck compares the signed WDA on this computer with the installed build. installed is nil
-// if the phone couldn't be asked.
-func fileCheck(reg registry.Registry, installed *string) Check {
-	c := Check{Name: "WDA", Status: "ok"}
-	app, err := phone.ReadSignedApp(reg.WDAPath())
-	have := installed != nil && *installed != ""
-	switch {
-	case err != nil && have:
-		c.Detail = "build " + *installed + " is installed; there is no signed file here to check its expiry date"
-	case err != nil && installed == nil:
-		c.Status, c.Detail = "warn", "no signed file here"
-	case err != nil:
-		c = Check{Name: "WDA", Status: "fail", Detail: "not installed, and no signed file here", Fix: renewFix, Code: fault.WDANotSigned}
-	case time.Now().After(app.Expires):
-		c = Check{Name: "WDA", Status: "fail", Detail: "the signature expired on " + app.Expires.Format(time.DateOnly), Fix: renewFix, Code: fault.SignatureExpired}
-	default:
-		c.Detail = "build " + app.Build + ", valid until " + app.Expires.Format(time.DateOnly)
-		if time.Until(app.Expires) < 30*24*time.Hour {
-			c.Status, c.Fix = "warn", renewFix
-		}
-		if installed != nil && *installed != app.Build {
-			c.Detail += "; the next start installs it"
-		}
+// signingCheck is about signing with an Apple account. The next start renews the app itself, so only
+// what a person has to renew counts.
+func signingCheck(reg registry.Registry) Check {
+	const month = 30 * 24 * time.Hour
+	login, cert, err := apple.Expiry(reg.Dir)
+	if err != nil {
+		return failed("signing", err)
+	}
+	first, what := login, "the Apple login"
+	if cert.Before(first) {
+		first, what = cert, "the signing certificate"
+	}
+	c := Check{Name: "signing", Status: "ok", Detail: what + " is valid until " + first.Format(time.DateOnly)}
+	if time.Until(first) < month {
+		c.Status, c.Fix = "warn", "run `airswipe login` on the master"
+	}
+	if time.Now().After(first) {
+		c.Status, c.Detail, c.Code = "fail", what+" expired on "+first.Format(time.DateOnly), fault.SignatureExpired
 	}
 	return c
 }

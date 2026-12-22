@@ -1,7 +1,7 @@
 // Runs the built programs in an empty environment, without a phone.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const bin = join(import.meta.dir, "..", "dist", "airswipe");
 let dir: string;
@@ -45,9 +45,22 @@ test("finds the phone", async () => {
   expect((await run("status", "0000", "--json")).json().alias).toBe("one");
   const up = await run("wda", "up", "--json"); // without a pairing record
   expect([up.code, up.json().code, up.json().step]).toEqual([17, "not_configured", "resolve"]);
+  expect(up.err).not.toContain("\x1b"); // shows what is going on only in a terminal
   addPhone("00002222-BBBB", "two");
   expect([(await run("wda", "up")).code, (await run("status", "0000")).code, (await run("status", "two")).code]).toEqual([2, 2, 0]);
   expect((await run("wda", "forward", "one", "--listen", "0.0.0.0:80")).code).toBe(17);
+});
+
+test("a phone with only the apps", async () => {
+  addPhone("00001111-AAAA", "one");
+  writeFileSync(join(dir, "data", "devices", "00003333-CCCC.json"), JSON.stringify({ udid: "00003333-CCCC", alias: "apps" }));
+  expect((await run("status", "apps", "--json")).json()).toMatchObject({ remote: false, state: "down" });
+  expect((await run("status", "apps")).out).toContain("only the app");
+  expect((await run("wda", "up", "--json")).json().message).toContain("pairing record"); // chose the other phone
+  const up = await run("wda", "up", "apps", "--json");
+  expect([up.code, up.json().fix]).toEqual([17, expect.stringContaining("onboard --remote")]);
+  expect((await run("doctor", "apps", "--json")).json().checks[0]).toMatchObject({ name: "remote", status: "ok" });
+  expect((await run("device", "remove", "apps")).out).toContain("app stays on the phone");
 });
 
 test("removes a phone", async () => {
@@ -68,7 +81,7 @@ test("a follower can't change the master's phones", async () => {
 });
 
 test("wrong arguments", async () => {
-  for (const args of [["fly"], ["wda"], ["status", "a", "b"], ["status", "--wait"], ["--nope"], ["config", "get"], ["config", "set", "x", "1"], ["logs", "-n", "x"], ["toString"], ["status", "a", "--phone", "b"], ["sync", "--phone", "a"], ["wda", "screenshot"], ["wda", "request", "GET"], ["wda", "request", "PUT", "/a"], ["wda", "request", "GET", "a"], ["wda", "request", "GET", "/mjpeg"], ["wda", "request", "POST", "/a", "{"]]) {
+  for (const args of [["fly"], ["wda"], ["status", "a", "b"], ["status", "--wait"], ["device", "onboard", "--new-key"], ["--nope"], ["config", "get"], ["config", "set", "x", "1"], ["logs", "-n", "x"], ["toString"], ["status", "a", "--phone", "b"], ["sync", "--phone", "a"], ["wda", "screenshot"], ["wda", "request", "GET"], ["wda", "request", "PUT", "/a"], ["wda", "request", "GET", "a"], ["wda", "request", "GET", "/mjpeg"], ["wda", "request", "POST", "/a", "{"]]) {
     const r = await run(...args, "--json");
     expect([args, r.code, r.json().code]).toEqual([args, 2, "usage"]);
   }
@@ -130,7 +143,11 @@ test("missing service program", async () => {
 test("updates itself from a release", async () => {
   const platform = [process.platform, process.arch];
   const build = (version: string) => {
-    const r = Bun.spawnSync([join(import.meta.dir, "..", "build.sh"), ...platform], { env: { ...process.env, AIRSWIPE_VERSION: version } });
+    // Stand-ins: building the real ones needs Xcode and Rust.
+    const parts = join(dir, "parts-" + version);
+    mkdirSync(parts);
+    for (const f of ["airswipe.ipa", "airswipe-apple-" + platform.join("-")]) writeFileSync(join(parts, f), `${f} of ${version}`);
+    const r = Bun.spawnSync([join(import.meta.dir, "..", "build.sh"), ...platform], { env: { ...process.env, AIRSWIPE_VERSION: version, AIRSWIPE_PARTS: parts } });
     expect(r.exitCode).toBe(0);
     return join(import.meta.dir, "..", "dist", platform.join("-"));
   };
@@ -141,7 +158,8 @@ test("updates itself from a release", async () => {
   const sh = (cmd: string) => expect(Bun.spawnSync(["sh", "-c", cmd], { cwd: releases }).exitCode).toBe(0);
   const archive = `airswipe-${platform.join("-")}.tar.gz`;
   sh(`tar -czf ${archive} -C ${build("0.0.2")} airswipe airswiped && (shasum -a 256 ${archive} || sha256sum ${archive}) > SHA256SUMS`);
-  sh(`cp ${build("0.0.1")}/airswipe* ${home}/`);
+  const old = build("0.0.1");
+  sh(`cp ${old}/airswipe ${old}/airswiped ${home}/`);
 
   const gh = (script: string) => {
     writeFileSync(join(tools, "gh"), `#!/bin/sh\n${script}\n`);
@@ -159,7 +177,9 @@ test("updates itself from a release", async () => {
   expect((await airswipe("doctor")).checks).toMatchObject([{ name: "phone", status: "fail" }, { name: "updates", status: "warn", code: "not_configured" }]);
 
   // "gh release download TAG -R REPO -D FOLDER ..."
-  const works = `[ "$2" = view ] && echo v0.0.2 || cp ${releases}/* "$7"`;
+  // and "gh api ... repos/REPO/contents/install.sh?ref=TAG ...", which gives that release's own installer.
+  writeFileSync(join(dir, "install.sh"), readFileSync(join(import.meta.dir, "..", "..", "install.sh"), "utf8") + `\n: >${dir}/ran\n`);
+  const works = `case "$1 $2 $*" in api*install.sh?ref=v0.0.2*) cat ${dir}/install.sh; exit ;; api*) exit 1 ;; esac; [ "$2" = view ] && echo v0.0.2 || cp ${releases}/* "$7"`;
   gh(works);
   addPhone("00001111-AAAA", "one");
   expect((await airswipe("doctor")).checks.at(-1)).toMatchObject({ name: "updates", status: "warn", fix: "run `airswipe update`" });
@@ -174,6 +194,11 @@ test("updates itself from a release", async () => {
   expect(await airswipe("update")).toMatchObject({ version: "0.0.2", updated: false });
   expect((await airswipe("status")).code).toBe(0); // the new service starts
   expect(readdirSync(home).sort()).toEqual(["airswipe", "airswiped"]);
+  expect(existsSync(join(dir, "ran"))).toBe(true); // the release's installer, not one of this version
+  const helper = Bun.spawnSync([join(home, "airswiped"), "helper"], { env }).stdout.toString().trim();
+  expect(readFileSync(helper, "utf8")).toEndWith("of 0.0.2");
+  // Leave no stand-ins for a later build by hand.
+  for (const f of ["airswipe.ipa", "airswipe-apple"]) rmSync(join(import.meta.dir, "..", "..", "daemon", "internal", "parts", "files", f));
 }, 60_000);
 
 test("help for every command", async () => {
@@ -202,4 +227,25 @@ test("requests to WDA need a started phone", async () => {
   expect([r.code, r.json().code]).toEqual([11, "not_up"]);
   expect((await run("wda", "screenshot", join(dir, "x.png"), "--phone", "one")).code).toBe(11);
   expect(existsSync(join(dir, "x.png"))).toBe(false);
+});
+
+test("refuses data of a newer version", async () => {
+  expect((await run("status")).code).toBe(0);
+  const file = join(dir, "data", "schema");
+  expect(readFileSync(file, "utf8")).toBe("1\n");
+  expect((await run("status")).code).toBe(0); // the running service has checked it before
+  writeFileSync(file, "99\n");
+  while (existsSync(env.AIRSWIPE_SOCKET!)) await Bun.sleep(50); // until the service ends
+  for (const command of [["status"], ["sync", "serve"]]) {
+    const r = await run(...command, "--json");
+    expect([r.code, r.json().code, r.json().fix]).toEqual([19, "version_mismatch", "run `airswipe update`"]);
+  }
+  expect(readFileSync(file, "utf8")).toBe("99\n");
+}, 15_000);
+
+test("has the app and airswipe-apple inside", async () => {
+  const p = Bun.spawnSync([join(dirname(bin), "airswiped"), "helper"], { env });
+  const path = p.stdout.toString().trim();
+  expect(path).toStartWith(join(dir, "parts"));
+  expect(Bun.spawnSync([path], { env }).exitCode).not.toBe(null); // runs here
 });

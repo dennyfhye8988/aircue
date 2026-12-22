@@ -27,12 +27,26 @@ type Session struct {
 
 // Connect opens a tunnel to the phone at host:port and reads its list of services.
 // Errors wrap tunnel.ErrPairingRejected when the phone doesn't accept the record.
-func Connect(ctx context.Context, dial tunnel.DialFunc, host string, port int, rec Record) (_ *Session, err error) {
+func Connect(ctx context.Context, dial tunnel.DialFunc, host string, port int, rec Record) (*Session, error) {
 	t, err := tunnel.ConnectDirect(ctx, dial, host, port,
 		tunnel.HostIdentity{Identifier: rec.HostIdentifier, PrivateKey: rec.HostPrivateKey})
 	if err != nil {
 		return nil, err
 	}
+	return open(ctx, t, rec.UDID)
+}
+
+// ConnectUSB opens a tunnel to a phone on the cable. It needs no pairing record.
+func ConnectUSB(ctx context.Context, d ios.DeviceEntry) (*Session, error) {
+	t, err := tunnel.ConnectDirectLockdown(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	return open(ctx, t, d.Properties.SerialNumber)
+}
+
+// open reads the phone's list of services. It closes the tunnel if that fails.
+func open(ctx context.Context, t *tunnel.DirectTunnel, udid string) (_ *Session, err error) {
 	defer func() {
 		if err != nil {
 			_ = t.Close()
@@ -54,12 +68,12 @@ func Connect(ctx context.Context, dial tunnel.DialFunc, host string, port int, r
 	if err != nil {
 		return nil, fmt.Errorf("service discovery: %w", err)
 	}
-	if services.Udid != rec.UDID {
+	if services.Udid != udid {
 		return nil, errors.New("a different phone answered")
 	}
 
 	device := ios.DeviceEntry{Address: t.Address, Rsd: services}
-	device.Properties.SerialNumber = rec.UDID
+	device.Properties.SerialNumber = udid
 	device.Dial = func(port int) (net.Conn, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), dialTimeout)
 		defer cancel()

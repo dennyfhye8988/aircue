@@ -1,4 +1,5 @@
-import { source as wda } from "./signing.ts";
+// The airswipe app answers WebDriverAgent's HTTP API, which is documented there.
+const wda = "https://github.com/appium/WebDriverAgent";
 import { version } from "./version.ts";
 
 const release = version.includes("dev") ? "" : ` -- --branch v${version}`;
@@ -7,7 +8,7 @@ const release = version.includes("dev") ? "" : ` -- --branch v${version}`;
 export const main = `airswipe ${version}: control an iPhone over Tailscale
 
 Use the phone
-  airswipe wda up                   Connect and start WDA (WebDriverAgent)
+  airswipe wda up                   Connect and start WDA (the airswipe app)
   airswipe wda screenshot FILE      Save the screen as a PNG image
   airswipe wda request METHOD PATH [JSON]
                                     Send a request to WDA and print the answer
@@ -35,9 +36,11 @@ Check and fix
   airswipe update                   Install the newest release
 
 Set up
-  airswipe device onboard           Set up the iPhone on the cable (Mac with Xcode)
+  airswipe login                    Log in to Apple, to sign the app. A free account works
+  airswipe install                  Sign the app and install it on the iPhone, over the cable or Tailscale
+  airswipe device onboard           Set up the iPhone on the cable: log in to Apple, install the app (Mac)
+  airswipe device onboard --remote  Also control it from this computer, over Tailscale
   airswipe device remove PHONE      Forget a phone
-  airswipe signing renew            Build and sign WDA again (Mac with Xcode)
   airswipe sync serve               Share this Mac's phones with your other computers
   airswipe sync                     Get the phones from the master Mac
   airswipe config                   Show the settings; also config get, set and unset
@@ -49,7 +52,7 @@ Options and details: airswipe COMMAND --help
 
 Source code, for debugging (private, needs gh):
   gh repo clone nicorobinreal/airswipe${release}
-  WDA: ${wda}
+  WDA's API, which the airswipe app answers: ${wda}
 `;
 
 const up = `  --wait        Wait while another computer uses the phone
@@ -61,6 +64,30 @@ const upCodes = `Exit codes
 const phone = "  --phone NAME  An alias, a UDID or the start of one. Not needed if there is only one";
 
 export const commands: Record<string, string> = {
+  login: `airswipe login: log in to an Apple account, which signs the airswipe app. A free account works.
+
+Asks for the email, the password and the code that Apple sends. The password isn't saved; the login lasts about a
+year. Makes a signing certificate if the account has none, and never revokes one. Needs a person at a terminal.
+Run it again when the login or the certificate has expired.
+
+Settings: signing.team, for an account with several teams; signing.anisette_url, for another anisette server
+
+--json returns {"team", "name"}`,
+
+  install: `airswipe install [PHONE]: sign the airswipe app and install it, over the cable if the phone is on it, or else over
+Tailscale. A new phone on the cable is added. Needs \`airswipe login\` once.
+
+  --new-profile  Get a new profile from Apple even if the old one is fine
+${phone}
+
+Free accounts have profiles of 7 days. This and \`airswipe wda up\` get a new one when 2 days are left. Without either
+of them the app stops opening after 7 days, until you run one again.
+
+Exit codes
+  12 needs_human       Ask the person to do what "fix" says; don't keep retrying
+  17 not_configured    Run airswipe login
+  19 version_mismatch  The phone has a newer app: run airswipe update`,
+
   "wda up": `airswipe wda up: connect to the phone and start WDA. Does nothing if it is already up.
 
 ${up}
@@ -149,30 +176,27 @@ ${phone}`,
   update: `airswipe update: install the newest release over this one. Refused while a phone is in use.
 Needs GitHub's gh tool, logged in to an account with access.`,
 
-  "device onboard": `airswipe device onboard: set up the iPhone on the cable. Needs a Mac with Xcode and a person at the
-phone. Run it again to continue after a problem.
+  "device onboard": `airswipe device onboard: set up the iPhone on the cable. It logs in to Apple if needed, turns on
+Developer Mode, installs the airswipe app and waits until a person trusts its developer on the phone. Needs a Mac,
+iOS 26.4 or later and a person at the phone. Run it again to continue after a problem.
 
   --name NAME   Alias for the phone
-  --new-key     Replace the pairing key; copies of the old one stop working
-  --allow-account-changes
-                Let Xcode change the Apple account if it must: register the phone, renew profiles or
-                create a certificate. It never revokes certificates`,
+  --remote      Also let this computer control the phone over Tailscale, and test that without the
+                cable. Can be added later. Without it, remote access that is already on stays on
+  --new-key     With --remote: replace the pairing key; copies of the old one stop working
+
+An agent can run this, but logging in needs a terminal: run \`airswipe login\` there first.`,
 
   "device remove": `airswipe device remove PHONE: forget a phone on this computer. Copies of its pairing key on other
-computers still work; to end those, first run airswipe device onboard --new-key.`,
-
-  "signing renew": `airswipe signing renew: build and sign WDA with Xcode, for all phones. The next airswipe wda up
-installs it. Other computers get it with airswipe sync.
-
-  --allow-account-changes
-                Let Xcode change the Apple account if it must: register phones, renew profiles or
-                create a certificate. It never revokes certificates`,
+computers still work; to end those, first run
+airswipe device onboard --remote --new-key.`,
 
   "sync serve": `airswipe sync serve: on the master, share its phones over Tailscale until Ctrl-C. Your own
-Tailscale user's computers, and those with a tag in sync.allow_tags, can get the pairing keys.`,
+Tailscale user's computers, and those with a tag in sync.allow_tags, can get the pairing keys,
+and the Apple login and signing key.`,
 
-  sync: `airswipe sync: on a follower, get the phones, pairing keys and signed WDA from the master, where
-airswipe sync serve must be running. First: airswipe config set master NAME`,
+  sync: `airswipe sync: on a follower, get the phones, pairing keys, Apple login and signing key from the
+master, where airswipe sync serve must be running. First: airswipe config set master NAME`,
 
   skill: `airswipe skill: print the skill that tells agents how to use airswipe.
 

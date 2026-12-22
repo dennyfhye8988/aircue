@@ -8,10 +8,14 @@ require (
 	github.com/google/uuid v1.1.2
 	golang.org/x/net v0.65.0
 	howett.net/plist v1.0.1
+	software.sslmate.com/src/go-pkcs12 v0.7.2
 )
 
 require (
 	github.com/Masterminds/semver v1.5.0 // indirect
+	github.com/aluedeke/go-codesign v0.0.6 // indirect
+	github.com/blacktop/go-dwarf v1.0.14 // indirect
+	github.com/blacktop/go-macho v1.1.258 // indirect
 	github.com/cenkalti/backoff v2.2.1+incompatible // indirect
 	github.com/google/btree v1.1.2 // indirect
 	github.com/grandcat/zeroconf v1.0.0 // indirect
@@ -34,7 +38,6 @@ require (
 	golang.org/x/tools v0.53.0 // indirect
 	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2 // indirect
 	gvisor.dev/gvisor v0.0.0-20240405191320-0878b34101b5 // indirect
-	software.sslmate.com/src/go-pkcs12 v0.7.2 // indirect
 )
 
 replace github.com/danielpaulus/go-ios => ../go-ios/src

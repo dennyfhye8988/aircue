@@ -13,21 +13,20 @@ interface Setting {
 const duration = (v: string) =>
   /^(\d+(\.\d+)?(ms|s|m|h))+$/.test(v) && /[1-9]/.test(v) ? undefined : "use a time such as 30s, 10m or 1h";
 
-const imageDir = "/Library/Developer/DeveloperDiskImages/iOS_DDI/Restore";
-
 export const settings: Record<string, Setting> = {
   master: { default: null, check: (v) => (/^[0-9A-Za-z][0-9A-Za-z.-]*$/.test(v) ? undefined : "use the master's Tailscale name or IP") },
   network: {
     default: "auto",
     check: (v) => (/^(auto|direct|socks5h?:\/\/.+)$/.test(v) ? undefined : "use auto, direct or socks5://host:port"),
   },
-  image_dir: { default: imageDir },
+  image_dir: { default: null },
   "timeouts.wda_idle": { default: "10m", check: duration },
   "timeouts.tunnel_grace": { default: "30s", check: duration },
   "timeouts.daemon_grace": { default: "60s", check: duration },
   "apps.blocked": { default: [] },
   "sync.interval": { default: "10m", check: duration },
   "sync.allow_tags": { default: ["tag:ios-runner"] },
+  "signing.anisette_url": { default: null, check: (v) => (/^https:\/\/[^\s/]+(\/\S*)?$/.test(v) ? undefined : "use an https:// address") },
   "signing.team": { default: null, check: (v) => (/^[A-Z0-9]{10}$/.test(v) ? undefined : "use the 10-character team ID") },
 };
 

@@ -1,13 +1,43 @@
 # Tests, builds and publishes a release when a version tag is pushed:
 #   git tag v0.1.0 && git push origin v0.1.0
+# For a trial, which does the same but publishes nothing and keeps the archives with the run for a week:
+#   gh workflow run release.yml --ref BRANCH
 name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch: # a trial
 permissions:
   contents: write # to create the release
 jobs:
+  # What the release job can't build: the phone app needs Xcode, and airswipe-apple is built on each system.
+  parts:
+    strategy:
+      matrix:
+        include:
+          - { os: macos-26, platform: darwin-arm64 }
+          - { os: ubuntu-22.04-arm, platform: linux-arm64 } # the older system, for its older glibc
+          - { os: ubuntu-22.04, platform: linux-x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo build --release --locked
+        working-directory: apple
+      - run: mkdir parts && cp apple/target/release/airswipe-apple parts/airswipe-apple-${{ matrix.platform }}
+      - if: matrix.platform == 'darwin-arm64'
+        run: app/package.sh && cp app/build/airswipe.ipa parts/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parts-${{ matrix.platform }}
+          path: parts/
+          if-no-files-found: error
   release:
+    needs: parts
     runs-on: ubuntu-24.04 # Go and Bun also sign the Mac programs here, which a Mac needs to run them
     timeout-minutes: 30
     env:
@@ -15,11 +45,16 @@ jobs:
     steps:
       - name: Check the version
         run: |
+          if [ "$GITHUB_EVENT_NAME" != push ]; then echo "AIRSWIPE_VERSION=0.0.0-dev.trial$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"; exit; fi
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the tag must look like v1.2.3"; exit 1; }
           echo "AIRSWIPE_VERSION=${TAG#v}" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: cli/parts
+          merge-multiple: true
       - run: go-ios/setup.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -43,7 +78,22 @@ jobs:
           done
           cd release
           sha256sum *.tar.gz > SHA256SUMS
+      - name: Try the archive for this system
+        run: |
+          mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
+          tar -xzf "$GITHUB_WORKSPACE/cli/release/airswipe-linux-x64.tar.gz"
+          [ "$(./airswipe --version)" = "$AIRSWIPE_VERSION" ]
+          helper="$(./airswiped helper)"
+          ("$helper" 2>&1 || true) | grep '"code":"usage"' # it starts, and says that it needs a command
+      - name: Keep the archives of a trial
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trial
+          path: cli/release/
+          retention-days: 7
       - name: Publish
+        if: github.event_name == 'push'
         working-directory: cli/release
         env:
           GH_TOKEN: ${{ github.token }}

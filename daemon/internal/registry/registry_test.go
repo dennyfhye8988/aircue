@@ -43,6 +43,19 @@ func TestSaveAndRemove(t *testing.T) {
 	if got, err := r.Find("main"); err != nil || got != d {
 		t.Fatalf("got %+v, %v", got, err)
 	}
+	if !d.Remote() {
+		t.Error("a phone with an address has remote access")
+	}
+	apps := Device{UDID: "00003333-C", Alias: "apps", Port: PairingPort}
+	if err := r.Save(apps); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.Find("apps"); err != nil || got != apps || got.Remote() {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if err := r.Remove(apps); err != nil {
+		t.Fatal(err)
+	}
 	for _, bad := range []Device{{UDID: "00002222-B", Alias: "main"}, {UDID: "00002222-B", Alias: "my phone"}, {UDID: "../../evil"}} {
 		bad.IP = "100.1.1.2"
 		if err := r.Save(bad); err == nil {

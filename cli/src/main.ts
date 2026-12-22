@@ -1,13 +1,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import * as apple from "./apple.ts";
+import { busy, during, note } from "./busy.ts";
 import { call, ensure, events, running, stop, wda, type Check, type Phone } from "./daemon.ts";
 import { CliError, fail, type Failure } from "./errors.ts";
 import * as help from "./help.ts";
 import { logPath, socketPath } from "./paths.ts";
-import { onboard } from "./onboard.ts";
+import { freeName, onboard, openApp, type UsbPhone } from "./onboard.ts";
 import { share } from "./share.ts";
-import * as signing from "./signing.ts";
 import * as settings from "./settings.ts";
 import skill from "../../skills/airswipe/SKILL.md" with { type: "text" };
 import { checkUpdates, update } from "./update.ts";
@@ -22,8 +23,9 @@ const options = {
   listen: { type: "string" },
   detach: { type: "boolean" },
   name: { type: "string" },
+  remote: { type: "boolean" },
   "new-key": { type: "boolean" },
-  "allow-account-changes": { type: "boolean" },
+  "new-profile": { type: "boolean" },
   phone: { type: "string" },
   lines: { type: "string", short: "n" },
 } as const;
@@ -44,18 +46,19 @@ const json = process.argv.includes("--json"); // also for errors in the argument
 function print(value: unknown, text: string): void {
   process.stdout.write((json ? JSON.stringify(value) : text) + "\n");
 }
-const note = (text: string) => void process.stderr.write(text + "\n");
 const phonePath = (name: string) => `/v1/devices/${encodeURIComponent(name)}`;
 
 const noPhone = () =>
   fail("not_configured", "no phone is set up on this computer", settings.get("master").value ? "run `airswipe sync`" : "run `airswipe device onboard`, or on a follower `airswipe config set master NAME`");
 
-/** The phone called name, or the only one. Starts the service. */
+/** The phone called name, or the only one, or the only one with remote access. Starts the service. */
 async function findPhone(name?: string): Promise<Phone> {
   await ensure();
   if (name) return call<Phone>("GET", phonePath(name));
   const all = await call<Phone[]>("GET", "/v1/devices");
   if (all.length === 1) return all[0]!;
+  const remote = all.filter((p) => p.remote);
+  if (remote.length === 1) return remote[0]!;
   if (all.length === 0)
     throw noPhone();
   throw fail("usage", "there are several phones; say which one", all.map((p) => p.alias ?? p.udid).join(", "));
@@ -65,11 +68,11 @@ const nameOf = (p: Phone) => p.alias ?? p.udid;
 const time = (iso: string) => new Date(iso).toLocaleTimeString("sv-SE");
 
 function describe(p: Phone): string {
-  let s = `${nameOf(p)}  ${p.state}`;
+  let s = `${nameOf(p)}  ${p.remote ? p.state : "only the app, no remote access"}`;
   if (p.since) s += ` since ${time(p.since)}`;
-  s += `\n  address     ${p.ip}`;
+  if (p.ip) s += `\n  address     ${p.ip}`;
   if (p.alias) s += `\n  udid        ${p.udid}`;
-  if (p.signed_wda) s += `\n  signed WDA  build ${p.signed_wda.build}, valid until ${p.signed_wda.expires.slice(0, 10)}`;
+  if (p.signed_wda) s += `\n  signed app  version ${p.signed_wda.build}, valid until ${p.signed_wda.expires.slice(0, 10)}`;
   if (p.last_error) s += `\n  last error  ${p.last_error.message}`;
   return s;
 }
@@ -78,17 +81,83 @@ async function up(p: Phone, flags: Flags): Promise<void> {
   const query = new URLSearchParams();
   if (flags.wait) query.set("wait", "true");
   if (flags.return) query.set("return", "true");
-  for await (const e of events("POST", `${phonePath(p.udid)}/up?${query}`)) {
-    if (e.status === "done") return;
-    if (e.status === "fail" && !e.step) throw new CliError(e.error!);
-    if (e.status === "info") note(`  ${e.detail}`);
-    else if (e.status !== "start" && e.status !== "fail")
-      note(`  ${e.step!.padEnd(8)} ${e.status}${e.ms ? ` ${e.ms} ms` : ""}${e.detail ? `  ${e.detail}` : ""}`);
+  await progress(`${phonePath(p.udid)}/up?${query}`);
+}
+
+const install = (p: Phone, newProfile: boolean) => progress(`${phonePath(p.udid)}/install?new_profile=${newProfile}`);
+
+/** What the steps of the service do. */
+const steps: Record<string, string> = {
+  resolve: "looking up the phone",
+  tunnel: "connecting to the phone",
+  lock: "checking that no other computer uses the phone",
+  check: "checking which version the phone has",
+  sign: "signing the app, with a new profile from Apple if needed",
+  install: "installing or renewing the app if needed",
+  ddi: "installing Apple's developer disk image if needed",
+  apps: "checking which app is open",
+  ready: "starting airswipe on the phone",
+};
+
+/** Shows the steps of a longer request. */
+async function progress(path: string): Promise<void> {
+  let stop = busy("preparing");
+  try {
+    for await (const e of events("POST", path)) {
+      if (e.status === "done") return;
+      if (e.status === "fail" && !e.step) throw new CliError(e.error!);
+      if (e.status === "info") {
+        note(`  ${e.detail}`);
+        continue;
+      }
+      stop();
+      stop = busy(e.status === "start" ? (steps[e.step!] ?? e.step!) : "preparing the next step");
+      if (e.status !== "start" && e.status !== "fail")
+        note(`  ${e.step!.padEnd(8)} ${e.status}${e.ms ? ` ${e.ms} ms` : ""}${e.detail ? `  ${e.detail}` : ""}`);
+    }
+  } finally {
+    stop();
   }
   throw fail("lost", "the background service stopped", "run `airswipe logs`, then try again");
 }
 
+/** The phone to install on: the one called name, the one on the cable, which is added if it is new, or the only one. */
+async function phoneToInstall(name?: string): Promise<Phone> {
+  if (name) return findPhone(name);
+  await ensure();
+  const usb = settings.get("master").value ? [] : await call<UsbPhone[]>("GET", "/v1/usb").catch(() => []);
+  if (usb.length !== 1) return findPhone();
+  const [{ udid, trusted }] = usb as [UsbPhone];
+  const known = (await call<Phone[]>("GET", "/v1/devices")).find((p) => p.udid === udid);
+  if (known) return known;
+  if (!trusted) throw fail("needs_human", "the iPhone on the cable doesn't trust this computer", "unlock it, tap Trust and enter the passcode, then try again");
+  await call("POST", `/v1/usb/${udid}/save?${new URLSearchParams({ alias: await freeName() })}`);
+  return call<Phone>("GET", phonePath(udid));
+}
+
 const commands: Record<string, Command> = {
+  login: {
+    maxArgs: 0,
+    async run() {
+      const t = await apple.login(note);
+      print({ team: t.id, name: t.name }, `Logged in, and ready to sign for ${t.name ?? t.id}. Next: airswipe install, with the iPhone on the cable.`);
+    },
+  },
+
+  install: {
+    maxArgs: 1,
+    phone: "argument",
+    flags: ["new-profile"],
+    async run([name], flags) {
+      const p = await phoneToInstall(name);
+      await install(p, !!flags["new-profile"]);
+      // Only wait for a person if one is watching.
+      if (process.stderr.isTTY) await openApp(p.udid, note, "airswipe install");
+      else await call("POST", `${phonePath(p.udid)}/open`);
+      print({ udid: p.udid, installed: true }, `airswipe is installed and open on ${nameOf(p)}.`);
+    },
+  },
+
   status: {
     maxArgs: 1,
     phone: "argument",
@@ -117,7 +186,7 @@ const commands: Record<string, Command> = {
         const { message, fix, code } = noPhone().failure;
         return [{ name: "phone", status: "fail", detail: message, fix, code }];
       };
-      const [checks, updates] = await Promise.all([phone(), checkUpdates()]);
+      const [checks, updates] = await during("checking the phone and for updates", () => Promise.all([phone(), checkUpdates()]));
       checks.push(updates);
       const mark = { ok: "ok  ", warn: "warn", fail: "FAIL" };
       print(
@@ -130,11 +199,13 @@ const commands: Record<string, Command> = {
 
   "device onboard": {
     maxArgs: 0,
-    flags: ["name", "new-key", "allow-account-changes"],
+    flags: ["name", "remote", "new-key"],
     async run(_, flags) {
+      if (flags["new-key"] && !flags.remote) throw fail("usage", "--new-key replaces the key for remote access", "airswipe device onboard --remote --new-key");
       await ensure();
-      const p = await onboard({ name: flags.name, newKey: !!flags["new-key"], allowAccountChanges: !!flags["allow-account-changes"], up: (p) => up(p, {}), note });
-      print({ udid: p.udid, alias: p.alias, ready: true }, `\n${nameOf(p)} is ready. Try: airswipe wda up`);
+      const p = await onboard({ name: flags.name, remote: !!flags.remote, newKey: !!flags["new-key"], up: (p) => up(p, {}), install: (p) => install(p, false), note });
+      const next = flags.remote ? "Try: airswipe wda up" : p.remote ? "Remote access is still on." : "To control this phone from your computer, run `airswipe device onboard --remote`.";
+      print({ udid: p.udid, alias: p.alias, remote: p.remote, ready: true }, `\n${nameOf(p)} is ready. ${next}`);
     },
   },
 
@@ -143,23 +214,11 @@ const commands: Record<string, Command> = {
     async run([name]) {
       if (!name) throw fail("usage", "say which phone", "airswipe device remove PHONE");
       await ensure();
-      const p = await call<Phone>("DELETE", phonePath(name));
+      const p = await during("removing the phone", () => call<Phone>("DELETE", phonePath(name)));
       print(
         { udid: p.udid, removed: true },
-        `${nameOf(p)} is removed from this computer. Copies of its pairing key on other computers still work. To end those, run \`airswipe device onboard --new-key\` before removing it.`,
+        `${nameOf(p)} is removed from this computer.` + (!p.remote ? " The app stays on the phone." : ` Copies of its pairing key on other computers still work. To end those, run \`airswipe device onboard --remote --new-key\` before removing it.`),
       );
-    },
-  },
-
-  "signing renew": {
-    maxArgs: 0,
-    flags: ["allow-account-changes"],
-    async run(_, flags) {
-      await ensure();
-      const phones = (await call<Phone[]>("GET", "/v1/devices")).map((p) => p.udid);
-      const usb = process.platform === "darwin" ? await call<{ udid: string }[]>("GET", "/v1/usb").catch(() => []) : [];
-      const s = await signing.renew(phones, !!flags["allow-account-changes"], usb[0]?.udid, note);
-      print(s, `Signed WDA build ${s.build}, valid until ${s.expires.slice(0, 10)}. The next \`airswipe wda up\` installs it.`);
     },
   },
 
@@ -167,7 +226,7 @@ const commands: Record<string, Command> = {
     maxArgs: 0,
     async run() {
       await ensure();
-      const r = await call<{ master: string; updated: string[]; removed: string[]; phones: number }>("POST", "/v1/sync");
+      const r = await during("syncing with the master", () => call<{ master: string; updated: string[]; removed: string[]; phones: number }>("POST", "/v1/sync"));
       const changes = r.updated.length + r.removed.length;
       print(r, `Synced with ${r.master}: ${r.phones} ${r.phones === 1 ? "phone" : "phones"}, ${changes ? `${r.updated.length} files updated, ${r.removed.length} removed` : "nothing changed"}.`);
     },
@@ -179,7 +238,7 @@ const commands: Record<string, Command> = {
       await share((address, phones) => {
         print({ address, phones }, `Sharing ${phones} ${phones === 1 ? "phone" : "phones"} at ${address}.`);
         const tags = (settings.get("sync.allow_tags").value as string[]).join(", ");
-        note(`Computers of your own Tailscale user${tags ? `, and those tagged ${tags},` : ""} can get the pairing keys.`);
+        note(`Computers of your own Tailscale user${tags ? `, and those tagged ${tags},` : ""} can get the pairing keys, and the Apple login and signing key if there are any.`);
         note(`On the other computer: airswipe config set master ${address.split(":")[0]}, then airswipe sync. Ctrl-C stops sharing.`);
       }, note);
     },
@@ -206,7 +265,7 @@ const commands: Record<string, Command> = {
     async run([file], flags) {
       if (!file) throw fail("usage", "say where to save it", "airswipe wda screenshot FILE");
       const p = await findPhone(flags.phone);
-      const image = Buffer.from(String(await wda(p.udid, "GET", "/screenshot")), "base64");
+      const image = Buffer.from(String(await during("taking a screenshot", () => wda(p.udid, "GET", "/screenshot"))), "base64");
       writeFileSync(file, image, { mode: 0o600 });
       print({ file: resolve(file), bytes: image.length }, `Saved ${file}.`);
     },
@@ -230,7 +289,7 @@ const commands: Record<string, Command> = {
         }
       }
       const p = await findPhone(flags.phone);
-      const value = await wda(p.udid, method, path, body ?? (method === "POST" ? "{}" : undefined));
+      const value = await during("waiting for the phone's answer", () => wda(p.udid, method!, path!, body ?? (method === "POST" ? "{}" : undefined)));
       print(value ?? null, typeof value === "string" ? value : JSON.stringify(value ?? null));
     },
   },
@@ -245,7 +304,7 @@ const commands: Record<string, Command> = {
       if (!name && all.length > 1) throw fail("usage", "there are several phones; say which one", all.map(nameOf).join(", "));
       const target = name ?? all[0]?.udid;
       if (!target) return print({ state: "down" }, "Nothing is running.");
-      const p = await call<Phone>("POST", `${phonePath(target)}/down`);
+      const p = await during("releasing the phone", () => call<Phone>("POST", `${phonePath(target)}/down`));
       print({ udid: p.udid, state: p.state }, `${nameOf(p)} is released.`);
     },
   },

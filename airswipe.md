@@ -52,16 +52,16 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 
 | Topic | Decision |
 | --- | --- |
-| Apple account | Paid accounts only, signed in to Xcode on the master. No API key, no free Apple IDs, no xtool |
-| Master | Must be a Mac with Xcode. Runners can be macOS or Linux |
-| Signing | Xcode signs, on the master only and only when the user runs `airswipe signing renew`. No other command signs anything |
-| WDA | Appium's WDA, unmodified, pinned to 16.15.3 or later |
+| Apple account | Any account, also a free one, with `airswipe login` on the master. A spare one is safest. No API key |
+| Master | Must be a Mac, for onboarding over the cable. Runners can be macOS or Linux |
+| Signing | airswipe signs a prebuilt app itself, without Xcode. `airswipe install` and `wda up` get a new profile from Apple when needed, on runners too. Only `airswipe login` can make a certificate |
+| WDA | Our own app, `app/`, answers WDA's HTTP API |
 | Locking | The AFC lock on the phone, between computers. No central lock and no lease file |
 | Several agents on one computer | Allowed, but not coordinated in v1. The user makes sure they don't use one phone at once |
 | Phone | The owner's personal phone, with its passcode kept. The owner is present to unlock it and approve prompts |
 | Phone state during a task | Unlocked, joined to a Wi-Fi network and connected to Tailscale. Anything else gives a clear error |
 | Network | The phone must be on Wi-Fi with internet. When travelling, use a hotspot from a second device. Mobile data alone isn't supported |
-| iOS versions | 18.2 or later. Only 26.5.2 is tested so far |
+| iOS versions | 26.4 or later. Only 26.5.2 is tested so far |
 | pymobiledevice3 | Reference for behaviour only. It is GPLv3: do not copy or translate its code |
 
 ## Scope
@@ -70,14 +70,13 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 
 - One-time setup over the cable: trust, Developer Mode, pairing, Tailscale link, WDA signing and install.
 - Tunnels over Tailscale without admin rights, on demand, with idle shutdown.
-- Syncing pairing records and signed WDA builds from the master to runners.
+- Syncing pairing records, the Apple login and the signing key from the master to runners.
 - A Bun CLI with `--json` output for agents, and a Go daemon built on a fork of go-ios.
-- macOS and Linux, arm64 and x64, for runners. The master is a Mac with Xcode.
+- macOS and Linux, arm64 and x64, for runners. The master is a Mac.
 
 **Not in scope**
 
 - Appium server, simulators, Android, Windows, a graphical interface.
-- Free Apple accounts.
 - Coordinating several agents on one computer. A client-side lock can be added later.
 - Unlocking the phone, entering its passcode, or recovering it after a restart.
 - Unattended use. It would need a separate phone without a passcode.
@@ -87,7 +86,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 - **CLI `airswipe` (TypeScript, Bun):** commands, prompts and JSON output. Starts the daemon when needed.
 - **Daemon `airswiped` (Go):** one per user. Serves HTTP on a Unix socket. One actor (goroutine) per phone owns its tunnel, lock, WDA session and timers.
 - **Phone:** reached on two TCP ports at its Tailscale IP: the pairing port (usually 49152) and a tunnel port chosen per connection. Everything else runs inside the tunnel.
-- **Master:** a Mac with Xcode. Does onboarding and signing, and serves records with `airswipe sync serve`.
+- **Master:** a Mac. Does onboarding and the Apple login, and serves records with `airswipe sync serve`.
 
 **Network listeners:** by default, the master's sync port is the only TCP port `airswipe` opens. `airswipe wda forward` opens a localhost port when the user asks for one. go-ios's userspace tunnel also opens a localhost port, with no authentication; the fork must replace that with in-process dialing (see M1).
 
@@ -97,12 +96,13 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 /cli      Bun CLI
 /daemon   Go daemon: router, device actors, sync
 /go-ios   our patch for go-ios, and the script that fetches it
-/wda      pinned WDA version, build script, LICENSE
+/app      the airswipe app for the phone. Building it needs Xcode
+/apple    airswipe-apple, which talks to Apple (Rust)
 /spikes   throwaway test scripts
 /docs     design and protocol notes, M0 findings
 ```
 
-**go-ios fork:** keep patches small and suitable for upstream. go-ios already has pair-verify, the TCP listener request, the TLS-PSK tunnel, the gVisor network stack, disk image mounting and XCUITest launch. We don't use its signing.
+**go-ios fork:** keep patches small and suitable for upstream. go-ios already has pair-verify, the TCP listener request, the TLS-PSK tunnel, the gVisor network stack, disk image mounting and XCUITest launch. `internal/apple` uses its signing.
 
 ## Protocol
 
@@ -136,7 +136,7 @@ Anyone with this file has developer access to the phone. All runners share one i
 
 - Closing the tunnel ends every connection inside it, including WDA.
 - The tunnel address changes every time, so WDA must be relaunched with the new address after a reconnect.
-- After a restart, the phone isn't reachable until someone unlocks it. The disk image must then be mounted again.
+- After a restart, the phone isn't reachable until someone unlocks it. The disk image stays installed.
 
 ## Using the owner's own phone
 
@@ -164,29 +164,22 @@ Results from Dec 15:
 
 An ESP32 giving the phone a network without internet was considered and dropped. In no test did the pairing service run while Tailscale used mobile data. With the USB network's internet cut, the phone didn't switch to mobile data.
 
-## WDA build and signing
+## The app and signing
 
-**No patch needed.** Use Appium's WDA 16.15.3 or later. The daemon passes `USE_IP=<serverAddress>` at launch; the main server (port 8100) and the video stream (port 9100) both bind to that tunnel address. Don't use older versions: 9.8.0 aborts with an IPv6 address.
+The daemon passes `USE_IP=<serverAddress>` at launch; the main server (port 8100) and the video stream (port 9100) both bind to that tunnel address. After every change to the servers in the app, repeat the G2 port checks. They have no password, so binding to the tunnel is what keeps them private.
 
-After every WDA version change, repeat the G2 port checks before using it. WDA has no password, so binding to the tunnel is what keeps it private.
+`airswipe login` and `airswipe install` sign a prebuilt app with any Apple account, also a free one. At first the master built and signed the app with Xcode, and a companion app started it after a restart; both are gone. Their apps stay on the phone until its owner deletes them.
 
-**Signing (master only, with Xcode)**
+- `app/package.sh` builds `airswipe.ipa`, signed only ad hoc. `app/PIN` is its version; every change to the app must raise it. A phone with a newer version is left alone.
+- `apple/` is `airswipe-apple`, a small Rust program that talks to Apple with the isideload library. The service runs it; the login and the key are in `apple/` in the data folder. The password is never saved.
+- Only `airswipe login` can make a certificate, and only if the account has none. If there is one whose key isn't here, it stops. Nothing ever revokes one.
+- `airswipe install` gets a new profile if the old one is missing, expired, ends within 2 days, or doesn't fit the phone, app or certificate. If only the 2 days are the reason and Apple can't be reached, it uses the old one.
+- `wda up` starts the app right away if a note from last time says that its version fits and its profile lasts 2 more days. Otherwise it asks the phone, and does the least: nothing, only a new profile, or an installation. A phone whose app has another certificate gets an installation.
+- Tested on iOS 26.5.2: with only a new profile sent, and the one the app was installed with removed from the phone, the app still opens. Not tested: that it opens after the date in the old profile has passed.
+- Sync shares the login, the "Mac" it belongs to, the certificate with its key, the profile and the signed app. Followers get new profiles themselves, and keep their own if it lasts longer than the master's. They can't make a certificate. A follower with an older app than the master must be updated first. Whoever may sync can therefore sign as the account.
+- After every start of the app's test, the service ends iOS's AutomationModeUI once. iOS never removes that app's touch listeners from earlier tests, and about 30 of them made scrolling lag.
 
-`airswipe signing renew` builds and signs WDA from source, pinned to a release tag, with one `xcodebuild build-for-testing` call. The private key stays in Keychain, and `airswipe` stores no signing secrets.
-
-1. Check that Xcode is installed. Use the only signing team, or ask for `signing.team` if there are several.
-2. Build with our own bundle ID, then set a build number and sign the app again with the same certificate, so the daemon can tell which build is installed. The team's development profile for any app covers the ID.
-3. Build **without** `-allowProvisioningUpdates` first. This uses the existing certificate and profile and changes nothing on the Apple account.
-4. Stop and explain if that fails, if the profile leaves out a known phone, or if it has expired. `airswipe signing renew --allow-account-changes` then lets Xcode register phones, renew profiles and, if none exists, create a certificate. **Never revoke certificates.**
-5. Save one signed file for all phones, with its build number, expiry date and the phones it covers.
-
-The Mac must be unlocked, and macOS may ask for permission to use the signing key. Over SSH, Keychain may be locked; detect this and say so.
-
-**Nothing signs automatically.** `wda up` and `wda forward` only install a file that is already signed. If it's missing, doesn't cover the phone, or has expired, they stop with exit code 13 or 14. On the master, the error says to run `airswipe signing renew`. On a runner, it says to do that on the master, then run `airswipe sync`. `status` and `doctor` warn 30 days before expiry.
-
-**Tested:** building, signing and installing with an existing certificate and profile. **Not tested:** `--allow-account-changes`, meaning renewing an expired profile or adding a phone.
-
-**Fallback:** signing Appium's ready-made WDA with go-ios and an API key also works (gate G3, `spikes/g3-signing`).
+**Tested:** getting a profile, signing, installing, and renewing with only a new profile, with a free account. **Not tested:** a paid account, a new certificate after the old one expired, and a real second computer.
 
 ## Commands
 
@@ -199,12 +192,11 @@ Every command supports `--json` and fixed exit codes. Commands marked TTY need a
 | `airswipe doctor [device]` | no | Check everything and suggest a fix for each failure |
 | `airswipe status [device]` | no | Daemon and device state, lock holder, expiry dates, last error |
 | `airswipe logs [device]` | no | Daemon or device logs |
-| `airswipe device onboard` | no | Set up a phone over the cable. `--name`, `--new-key`, `--allow-account-changes` |
+| `airswipe device onboard` | no | Log in to Apple if needed and install the app over the cable; with `--remote`, also set up remote access. `--name`, `--new-key` (with `--remote`) |
 | `airswipe device remove <device>` | no | Remove it from the registry. Says clearly that old copies of the key still work until the phone is paired again |
 | `airswipe wda up <device>` | no | Connect, lock, prepare and start WDA. Safe to repeat |
 | `airswipe wda down <device>` | no | Stop WDA and release the lock |
 | `airswipe wda forward <device> [--listen 127.0.0.1:PORT] [--detach]` | no | Localhost port for WebDriver libraries that can't use Unix sockets. Ends with the command or, with `--detach`, at `wda down` |
-| `airswipe signing renew [--allow-account-changes]` | no | Master only: build and sign WDA with Xcode |
 | `airswipe sync` / `airswipe sync serve` | no | Runner: pull now. Master: serve records |
 
 `forward` refuses addresses other than localhost. Other users on the same computer can use the port while it's open; say so in the help text. The daemon refuses requests that come from web pages, because a browser can reach localhost ports too.
@@ -223,8 +215,8 @@ Every command supports `--json` and fixed exit codes. Commands marked TTY need a
 | 10 | `busy` | Another computer holds the lock |
 | 11 | `not_up` | WDA isn't running |
 | 12 | `needs_human` | Phone is reachable but needs a person: locked, passcode prompt, Trust, Developer Mode |
-| 13 | `wda_not_signed` | No signed WDA for this phone. Run `airswipe signing renew` on the master, then `airswipe sync` on runners |
-| 14 | `signature_expired` | Run `airswipe signing renew` on the master, then `airswipe sync` on runners |
+| 13 | `wda_not_signed` | Apple's new profile doesn't fit the app or phone. Run `airswipe login` on the master |
+| 14 | `signature_expired` | The signing certificate expired. Run `airswipe login` on the master, then `airswipe sync` on runners |
 | 15 | `unreachable` | No connection to the pairing port. Could be on mobile data only, restarted, or blocked by access rules; the host can't tell which. Suggest checking that the phone is on Wi-Fi with internet first |
 | 16 | `tunnel_failed` | Connected, but the tunnel failed |
 | 17 | `not_configured` | Run `airswipe` first |
@@ -246,10 +238,12 @@ HTTP/1.1 on one Unix socket per user.
 | `POST /v1/devices/{d}/up` | Run the `wda up` steps; streams progress as NDJSON |
 | `POST /v1/devices/{d}/down` | Stop WDA, release the lock |
 | `POST /v1/devices/{d}/forward?listen=…` | Open a localhost port until the client disconnects or, with `detach=true`, until the phone is released |
+| `POST /v1/devices/{d}/install?new_profile=…` | Run the `airswipe install` steps; streams progress as NDJSON |
+| `POST /v1/devices/{d}/open` | Open the app without controlling the phone. Fails with `needs_human` until the developer is trusted |
 | `GET /v1/devices/{d}/doctor` | Step-by-step checks |
 | `POST /v1/shutdown` | Stop, unless a phone is in use |
 | `POST /v1/sync` | Pull now |
-| `GET /v1/usb`, `POST /v1/usb/{udid}/developer-mode`, `/pair`, `/link` | Onboarding steps |
+| `GET /v1/usb`, `POST /v1/usb/{udid}/developer-mode`, `/save`, `/pair`, `/link` | Onboarding steps |
 | `DELETE /v1/devices/{d}` | Remove a phone |
 | `ANY /d/{d}/…` | Proxy to WDA on port 8100 in the tunnel |
 | `GET /d/{d}/mjpeg` | Proxy to the video stream on port 9100 |
@@ -275,15 +269,28 @@ HTTP/1.1 on one Unix socket per user.
 
 ## Onboarding
 
-On the master (a Mac with Xcode), with the cable: `airswipe device onboard`. Each step first checks whether it's already done, so running the command again continues after a problem. There is nothing to type, so an agent can run it while a person holds the phone.
+On the master (a Mac), with the cable: `airswipe device onboard`. It installs the app. With `--remote` it then also lets this computer control the phone over Tailscale; that can be added later. Each step first checks whether it's already done, so running the command again continues after a problem. After `airswipe login` there is nothing to type, so an agent can run it while a person holds the phone.
 
-1. **Detect** the phone over USB: iOS 18.2 or later, trusted (the person taps Trust) and unlocked.
+1. **Detect** the phone over USB: iOS 26.4 or later, trusted (the person taps Trust) and unlocked.
 2. **Developer Mode:** show the setting, then wait while the person turns it on, the phone restarts and they confirm. Skip if already on.
-3. **Explain** what the pairing key gives access to, and that the phone needs Wi-Fi and Tailscale.
-4. **Pairing record:** create it over the cable through `com.apple.dt.remotepairingdeviced.lockdown`. Skip if the phone accepts an existing one. `--new-key` replaces the key under the same host identifier, which makes the phone refuse copies of the old one. Keys from other tools or other masters keep working.
-5. **Tailscale link:** connect to each online iPhone in Tailscale with the record. Only the right one accepts it. Save its stable ID and IP.
-6. **Signing:** if no signed WDA covers this phone, do what `airswipe signing renew` does. Without `--allow-account-changes` it never changes the Apple account.
-7. **Test without the cable:** wait until it's unplugged, then run `wda up`, take a screenshot and run `wda down`.
+3. **Save** the phone and its alias. Without an IP it has no remote access: `wda up` refuses it, and it isn't synced.
+4. **Install:** do what `airswipe install` does: sign the app with the Apple account, install it, and install Apple's developer disk image if the phone has none. Without a login, onboarding starts with `airswipe login`.
+5. **Trust:** open the app. iOS refuses with `FBSOpenApplicationErrorDomain` 3 until a person trusts the developer in Settings. Say so, and try again every 2 s until it opens. Each try starts the app in the background first, as iOS shows an alert only when an untrusted app is opened on screen. `airswipe install` does the same in a terminal; without one it fails with exit code 12.
+
+Only with `--remote`:
+
+6. **Explain** what the pairing key gives access to, and that the phone needs Wi-Fi and Tailscale.
+7. **Pairing record:** create it over the cable through `com.apple.dt.remotepairingdeviced.lockdown`. Skip if the phone accepts an existing one. `--new-key` replaces the key under the same host identifier, which makes the phone refuse copies of the old one. Keys from other tools or other masters keep working.
+8. **Tailscale link:** connect to each online iPhone in Tailscale with the record. Only the right one accepts it. Save its stable ID and IP.
+9. **Test without the cable:** wait until it's unplugged, then run `wda up`, take a screenshot and run `wda down`.
+
+**Transport for the disk image over the cable**
+
+The image is installed as a cryptex by the phone's `cryptexd`, which is only reachable through a tunnel. iOS allows that from 26.4, so that is the minimum version. The cryptex works on every phone model and stays on the phone after a restart; an iOS update probably removes it. The older personalized image (`mobile_image_mounter`) isn't used: it is gone after every restart, and only fits the models it lists.
+
+Onboarding always uses the `CoreDeviceProxy` tunnel, with the network stack inside the daemon: no root, no network interface, no `remoted`. The minimum version is from pymobiledevice3.
+
+Without `--remote`, remote access that is already on stays on. A phone without it gets app updates by running onboarding again.
 
 The pairing port is assumed to be 49152. No question is asked about blocked apps.
 
@@ -294,8 +301,8 @@ The pairing port is assumed to be 49152. No question is asked about blocked apps
 | `resolve` | Look up the phone's IP by its stable Tailscale ID | 5 s |
 | `tunnel` | Pairing port → pair-verify → tunnel → service list | 15 s |
 | `lock` | Open `/.airswipe.lock` and take the exclusive AFC lock without blocking. On success, write `/.airswipe.owner` with `{host, pid, since, version}` | 45 s |
-| `ddi` | If Apple's disk image isn't mounted, check that Developer Mode is on (exit code 12 if not) and mount the image, then read the service list again. It comes from `image_dir`, never from a third-party download. Needs internet access | 120 s |
-| `install` | Install if WDA is missing or its build number differs, so `signing renew` must give every build a new number. Never signs: exit code 13 if there is no signed file that fits, 14 if it has expired, even when that build is already installed. The build seen on the phone is remembered, so the next start doesn't ask the phone; if WDA then fails to start, the phone is checked and WDA installed if needed | 180 s |
+| `ddi` | If Apple's disk image isn't mounted, check that Developer Mode is on (exit code 12 if not) and install the image, then read the service list again. The daemon downloads image 27.2 once from a public copy on GitHub, pinned by SHA-256, or uses `image_dir`. This computer needs internet access, to have Apple sign the image for the phone | 120 s |
+| `install` | If the phone had this version last time, with a profile that lasts 2 more days: nothing. Otherwise ask the phone, and send a new profile or install the app if needed. If the app then fails to start, ask the phone after all | 180 s |
 | `apps` | Follow which apps are on screen, and record the owner's app. Only with `--return` or blocked apps | 10 s |
 | `ready` | Start XCUITest with `USE_IP` set to the tunnel address, then poll `/status` through the tunnel. Show the passcode hint after 5 s | 75 s |
 
@@ -337,7 +344,7 @@ This also leaves out ports 8100 and 9100, as a second layer of protection for WD
 
 - **Server:** `airswipe sync serve` on the master, until Ctrl-C, on its Tailscale IP and port 7300. The master must run Tailscale with a network interface, or it can't tell callers apart. Followers only need it for changes.
 - **Access:** check each caller with Tailscale's WhoIs. Allow computers of the master's own Tailscale user, and those with a tag in `sync.allow_tags`. Refuse connections from the master itself, which may come from another local user or a VM without its own Tailscale. Refuse other host names, so a website can't read the key through an allowed computer's browser.
-- **Content:** a manifest with hashes, `devices/<udid>.json`, `pairing/<udid>.json`, the signed WDA, and Apple's developer disk image from the master's Xcode (runners without Xcode need it after the phone restarts). Nothing else is served. Signing keys stay in the master's Keychain.
+- **Content:** a manifest with hashes, `devices/<udid>.json`, `pairing/<udid>.json`, the signed WDA, and Apple's developer disk image, if the master has downloaded it (a runner can also download it). Nothing else is served. Signing keys stay in the master's Keychain.
 - **Runner pulls:** on `airswipe sync`, and before `wda up` if the last one is older than `sync.interval`. If the master is off, use the local copy and say so. Never while a phone is in use.
 - **Writes:** accept only known paths, download everything to a temporary folder, check the hashes, then rename.
 - **Removals:** the manifest is the full list, and other synced files are deleted. A runner that is offline keeps its copy of the key, so removing a phone doesn't withdraw access.
@@ -360,7 +367,7 @@ All secrets are mode 0600 in 0700 folders. Logs must never contain keys, pairing
 | --- | --- |
 | `master` | none. On a runner: the master's Tailscale name or IP |
 | `network` | `auto` |
-| `image_dir` | Xcode's `/Library/Developer/DeveloperDiskImages/iOS_DDI/Restore` |
+| `image_dir` | none: the downloaded image. Otherwise the `Restore` folder of another one |
 | `timeouts.wda_idle` | `10m` |
 | `timeouts.tunnel_grace` | `30s` |
 | `timeouts.daemon_grace` | `60s` |
@@ -425,7 +432,7 @@ G1 to G3 must pass before the rest is built.
 **M6 — Packaging**
 
 - [x] A version tag makes GitHub Actions test, build and publish a release to the private repo: Mac arm64, Linux arm64 and x64. The two programs stay separate files.
-- [x] `install.sh`, and `airswipe update`, which runs the same script. Both use `gh`, because the repo is private. Updates are never automatic; `doctor` says when there is a newer release, and whether `gh` has access.
+- [x] `install.sh`, and `airswipe update`, which downloads and runs the same script from the new release (up to 0.1.4: a copy inside the program). The script only replaces `airswipe` and `airswiped`: everything else is inside them, and the service changes older data itself when it starts (the number in `schema` in the data folder). Both use `gh`, because the repo is private. Updates are never automatic; `doctor` says when there is a newer release, and whether `gh` has access.
 - [ ] Only if others will use it: public repo, licences, macOS notarization, npm.
 - [x] Name: `airswipe`. It was free on npm on Dec 15.
 - [ ] Done when: a clean machine runs `doctor` with nothing else installed except Tailscale.

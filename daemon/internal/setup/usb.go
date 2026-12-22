@@ -94,32 +94,53 @@ func Pair(ctx context.Context, reg registry.Registry, udid string) error {
 	if err != nil {
 		return err
 	}
+	rec := phone.Record{HostIdentifier: strings.ToUpper(uuid.New().String()), UDID: udid}
+	if old, err := phone.LoadRecord(reg.PairingPath(registry.Device{UDID: udid})); err == nil {
+		rec.HostIdentifier = old.HostIdentifier
+	}
+	name, _ := os.Hostname()
+	// Saved only once the phone has accepted it, so a failure keeps the old record.
+	if rec.HostPrivateKey, err = pair(ctx, d, rec.HostIdentifier, name); err != nil {
+		return err
+	}
+	return phone.SaveRecord(reg.PairingPath(registry.Device{UDID: udid}), rec)
+}
+
+// pair registers a new key for the identifier on the phone, and returns the key.
+func pair(ctx context.Context, d ios.DeviceEntry, identifier, name string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	conn, err := ios.ConnectToService(d, tunnel.PairService)
 	if err != nil {
-		return fmt.Errorf("open the pairing service: %w", err)
+		return nil, fmt.Errorf("open the pairing service: %w", err)
 	}
 	defer conn.Close()
-	rec := phone.Record{
-		HostIdentifier: strings.ToUpper(uuid.New().String()),
-		HostPrivateKey: make([]byte, 32),
-		UDID:           udid,
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
 	}
-	if old, err := phone.LoadRecord(reg.PairingPath(registry.Device{UDID: udid})); err == nil {
-		rec.HostIdentifier = old.HostIdentifier
-	}
-	if _, err := rand.Read(rec.HostPrivateKey); err != nil {
-		return err
-	}
-	name, _ := os.Hostname()
-	// Saved only once the phone has accepted it, so a failure keeps the old record.
-	err = tunnel.Pair(ctx, conn.Conn(), tunnel.HostIdentity{Identifier: rec.HostIdentifier, PrivateKey: rec.HostPrivateKey}, name, nil)
+	err = tunnel.Pair(ctx, conn.Conn(), tunnel.HostIdentity{Identifier: identifier, PrivateKey: key}, name, nil)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return fault.New(fault.NeedsHuman, "the phone did not answer the pairing request", "unlock the phone and try again")
+		return nil, fault.New(fault.NeedsHuman, "the phone did not answer the pairing request", "unlock the phone and try again")
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return phone.SaveRecord(reg.PairingPath(registry.Device{UDID: udid}), rec)
+	return key, nil
+}
+
+// Save adds the phone to this computer's phones, or renames it. Remote access stays as it is.
+func Save(reg registry.Registry, udid, alias string) (registry.Device, error) {
+	all, err := reg.List()
+	if err != nil {
+		return registry.Device{}, err
+	}
+	d := registry.Device{UDID: udid, Port: registry.PairingPort}
+	for _, known := range all {
+		if known.UDID == udid {
+			d = known
+		}
+	}
+	d.Alias = alias
+	return d, reg.Save(d)
 }

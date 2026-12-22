@@ -23,6 +23,7 @@ import (
 
 // fakePhone is a phone, its lock and its WDA.
 type fakePhone struct {
+	launched   []string
 	mu         sync.Mutex
 	locked     bool
 	front      string
@@ -43,6 +44,8 @@ type fakePhone struct {
 	watches    int
 	checks     int
 	devModeOff bool
+	pin        int // of the installed app
+	installed  []string
 	lost       chan struct{}
 	wdaDone    chan struct{}
 	wda        *httptest.Server
@@ -100,7 +103,7 @@ func (f *fakePhone) PrepareImage(context.Context) (string, bool, error) {
 	}
 	return "", true, nil
 }
-func (f *fakePhone) KnownWDA() (string, bool) { return "1", f.known }
+func (f *fakePhone) KnownWDA() (int, bool) { return 1, f.known }
 func (f *fakePhone) PrepareWDA(context.Context) (string, bool, error) {
 	f.checks++
 	was := f.missing
@@ -131,12 +134,23 @@ func (f *fakePhone) StartWDA(ctx context.Context, _ func()) (driver, error) {
 	return fakeDriver{f, f.wdaDone}, nil
 }
 func (f *fakePhone) Inspect(context.Context) Inspection {
-	return Inspection{ImageMounted: true, DevModeOff: f.devModeOff, Build: "1", LockTaken: f.held}
+	return Inspection{ImageMounted: true, DevModeOff: f.devModeOff, Pin: 1, Ours: 1, LockTaken: f.held}
 }
 func (f *fakePhone) Dial(ctx context.Context, _ int) (net.Conn, error) {
 	return (&net.Dialer{}).DialContext(ctx, "tcp", f.wda.Listener.Addr().String())
 }
 func (f *fakePhone) Close() {}
+func (f *fakePhone) Launch(_ context.Context, id string) error {
+	f.launched = append(f.launched, id)
+	return f.startErr
+}
+func (f *fakePhone) AirswipePins(context.Context) (map[string]int, error) {
+	return map[string]int{"wda": f.pin}, nil
+}
+func (f *fakePhone) Install(_ context.Context, file string) error {
+	f.installed = append(f.installed, file)
+	return nil
+}
 
 type fakeLink struct{ *fakePhone }
 
@@ -186,7 +200,7 @@ func newTest(t *testing.T, blocked ...string) (*fakePhone, *Device) {
 	cfg.Timeouts.WDAIdle.Duration = time.Hour
 	cfg.Timeouts.TunnelGrace.Duration = time.Hour
 	cfg.Apps.Blocked = blocked
-	d := newDevice(registry.Device{UDID: "U", WDABundleID: "wda"}, registry.Registry{Dir: t.TempDir()}, cfg, f.connect, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	d := newDevice(registry.Device{UDID: "U", IP: "100.1.1.1", WDABundleID: "wda"}, registry.Registry{Dir: t.TempDir()}, cfg, f.connect, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	t.Cleanup(func() { d.Close(context.Background()) })
 	return f, d
 }

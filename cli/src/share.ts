@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { CliError, fail } from "./errors.ts";
+import { failure } from "./daemon.ts";
+import { fail } from "./errors.ts";
 import { daemonPath } from "./paths.ts";
 
 /** Shares this computer's phones until Ctrl-C. */
@@ -23,7 +24,7 @@ export async function share(ready: (address: string, phones: number) => void, no
       const what = msg === "sync" ? `${computer} synced` : `${msg} ${from ?? ""} ${reason ?? error ?? ""}`;
       note(`${new Date(time).toLocaleTimeString("sv-SE")} ${what.trim()}`);
     } catch {
-      last = l.replace(/^airswiped: /, "");
+      last = l;
     }
   });
   const code = await new Promise<number | null>((resolve, reject) => {
@@ -31,11 +32,5 @@ export async function share(ready: (address: string, phones: number) => void, no
     p.on("close", resolve);
   });
   if (asked || code === 0) return;
-  let failure;
-  try {
-    failure = JSON.parse(last);
-  } catch {
-    throw fail("error", last || `sharing stopped with code ${code}`);
-  }
-  throw new CliError(failure);
+  throw failure(last) ?? fail("error", last.replace(/^airswiped: /, "") || `sharing stopped with code ${code}`);
 }
