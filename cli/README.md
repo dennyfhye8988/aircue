@@ -10,7 +10,8 @@ dist/airswipe --help
 ```
 
 `./build.sh linux arm64` (or `linux x64`, `darwin arm64`) builds for another computer, into
-`dist/linux-arm64`.
+`dist/linux-arm64`. The phone app and `airswipe-apple` go inside `airswiped`; without Rust or a Mac,
+put them in `parts/` first, as the release workflow does.
 
 ## Release
 
@@ -28,7 +29,8 @@ Needs [gh](https://cli.github.com), logged in to an account with access to this 
 gh api repos/nicorobinreal/airswipe/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
 ```
 
-This puts both programs in `~/.local/bin`. Later, `airswipe update` installs the newest release.
+This puts both programs in `~/.local/bin`. Later, `airswipe update` installs the newest
+release, with the `install.sh` of that release.
 
 On a follower, with `airswipe sync serve` running on the master:
 

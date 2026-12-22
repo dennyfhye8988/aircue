@@ -23,9 +23,6 @@ export const dataDir = () =>
 export const cacheDir = () => process.env.AIRSWIPE_CACHE || join(homedir(), ".cache", "airswipe");
 export const logPath = () => join(cacheDir(), "daemon.log");
 
-/** The program that talks to Apple. The service looks for it in the same places. */
-export const applePath = () => process.env.AIRSWIPE_APPLE || join(dirname(daemonPath()), "airswipe-apple");
-
 /** The service is next to this program, or in dist/ when running from source. */
 export function daemonPath(): string {
   if (process.env.AIRSWIPE_DAEMON) return process.env.AIRSWIPE_DAEMON;

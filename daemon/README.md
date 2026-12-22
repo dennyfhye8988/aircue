@@ -8,6 +8,9 @@ Run `../go-ios/setup.sh` once, then `go test ./...`.
   request to WDA (locked phone, blocked apps)
 - `internal/server`: the HTTP API on a Unix socket
 - `internal/config`, `registry`, `network`, `fault`: settings, known phones, Tailscale, error codes
+- `internal/parts`: the phone app and `airswipe-apple`, which are inside the program and unpacked in
+  the cache folder. `cli/build.sh` puts them there; without them everything else works
+- `internal/registry/upgrade.go`: changes the data folder of older versions, when the service starts
 - `cmd/airswiped`: the background service
 - `cmd/phonecheck`: hardware test. Connects, locks, starts WDA, takes a screenshot (never
   saved), stops and releases

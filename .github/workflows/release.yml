@@ -70,7 +70,7 @@ jobs:
           for p in "darwin arm64" "linux arm64" "linux x64"; do
             ./build.sh $p
             d="${p/ /-}"
-            tar -czf "release/airswipe-$d.tar.gz" -C "dist/$d" airswipe airswiped airswipe.ipa airswipe-apple
+            tar -czf "release/airswipe-$d.tar.gz" -C "dist/$d" airswipe airswiped
           done
           cd release
           sha256sum *.tar.gz > SHA256SUMS

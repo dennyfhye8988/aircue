@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { busy } from "./busy.ts";
+import { failure } from "./daemon.ts";
 import { fail } from "./errors.ts";
-import { applePath, dataDir } from "./paths.ts";
+import { daemonPath, dataDir } from "./paths.ts";
 import * as settings from "./settings.ts";
 
 interface Team {
@@ -28,13 +29,21 @@ const dir = () => join(dataDir(), "apple");
 /** Whether this computer can sign the app. */
 export const loggedIn = () => existsSync(join(dir(), "account.json"));
 
+/** Where airswipe-apple is. The service program has it inside, and first makes sure that the data folder fits this version. */
+function program(): string {
+  const p = spawnSync(daemonPath(), ["helper"], { encoding: "utf8" });
+  if (p.status === 0) return p.stdout.trim();
+  const said = (p.stderr ?? "").trim().split("\n").at(-1) ?? "";
+  throw failure(said) ?? fail("error", said.replace(/^airswiped: /, "") || `can't start the service: ${p.error?.message ?? "no answer"}`, "install airswipe again");
+}
+
 /** Runs airswipe-apple, and shows what it is doing. answer replies to its questions, one JSON object per line. */
-async function helper(doing: string, args: string[], input?: object, answer?: (m: Message) => Promise<object>): Promise<Message> {
+async function helper(path: string, doing: string, args: string[], input?: object, answer?: (m: Message) => Promise<object>): Promise<Message> {
   const url = settings.get("signing.anisette_url").value as string | null;
-  const p = spawn(applePath(), args, { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, AIRSWIPE_ANISETTE_URL: url ?? "" } });
+  const p = spawn(path, args, { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, AIRSWIPE_ANISETTE_URL: url ?? "" } });
   const started = new Promise<void>((resolve, reject) => {
     p.on("spawn", resolve);
-    p.on("error", () => reject(fail("not_configured", "the airswipe-apple program is missing from this installation", "install airswipe again with install.sh")));
+    p.on("error", () => reject(fail("not_configured", "can't start airswipe-apple", "install airswipe again with install.sh")));
   });
   p.stdin.on("error", () => {});
   await started;
@@ -97,13 +106,14 @@ async function ask(question: string, hidden = false): Promise<string> {
 export async function login(note: (s: string) => void): Promise<Team> {
   if (settings.get("master").value) throw fail("usage", "this computer follows a master", "log in on the master");
   if (!process.stdin.isTTY) throw fail("needs_human", "logging in to Apple needs a person", "run `airswipe login` in a terminal");
+  const path = program(); // before asking for anything
   note("airswipe signs its app with an Apple account. A free one works; a spare one is safest.");
   note("The password goes only to Apple and isn't saved. A server run by iloader's makers helps this computer look");
   note("like a Mac to Apple; it doesn't get your password. To use another: airswipe config set signing.anisette_url URL\n");
   const email = (await ask("Apple account email: ")).trim();
   const password = await ask("Password: ", true);
   if (!email || !password) throw fail("usage", "the email and password can't be empty", "run `airswipe login` again");
-  const { teams = [] } = await helper("logging in to Apple", ["login", dir()], { email, password }, async (m) => {
+  const { teams = [] } = await helper(path, "logging in to Apple", ["login", dir()], { email, password }, async (m) => {
     if (m.problem) note(`Apple said: ${m.problem}`);
     note("If you get more than one code, use the last one.");
     const other = m.sms ? "devices" : m.numbers?.length ? "sms" : "";
@@ -119,7 +129,7 @@ export async function login(note: (s: string) => void): Promise<Team> {
     throw fail("not_configured", chosen ? `the account isn't in team ${chosen}; its teams: ${list}` : `the account has these teams: ${list}`, "choose one: airswipe config set signing.team TEAM, then run `airswipe login` again");
   }
   note("  logged in");
-  await helper("checking the signing certificate", ["certificate", dir(), team.id]);
+  await helper(path, "checking the signing certificate", ["certificate", dir(), team.id]);
   note("  the signing certificate is ready");
   const file = join(dir(), "account.json");
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });

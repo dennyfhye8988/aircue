@@ -8,7 +8,6 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -22,6 +21,7 @@ import (
 	"software.sslmate.com/src/go-pkcs12"
 
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/airswipe/daemon/internal/parts"
 	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
 )
 
@@ -37,29 +37,13 @@ const (
 // Signer signs the app. Its folder also has the login and the signing key.
 type Signer struct {
 	Dir         string // apple/ in the data folder
-	App         string // the app as it is distributed: airswipe.ipa
-	Helper      string // the airswipe-apple program
 	AnisetteURL string // "" for the usual server
 	mu          sync.Mutex
 }
 
-// Beside returns a Signer that uses the files next to this program, or those in AIRSWIPE_APP and
-// AIRSWIPE_APPLE.
-func Beside(data, anisetteURL string) *Signer {
-	find := func(env, name string) string {
-		if v := os.Getenv(env); v != "" {
-			return v
-		}
-		exe, err := os.Executable()
-		if err == nil {
-			exe, err = filepath.EvalSymlinks(exe)
-		}
-		if err != nil {
-			return name
-		}
-		return filepath.Join(filepath.Dir(exe), name)
-	}
-	return &Signer{Dir: filepath.Join(data, "apple"), App: find("AIRSWIPE_APP", "airswipe.ipa"), Helper: find("AIRSWIPE_APPLE", "airswipe-apple"), AnisetteURL: anisetteURL}
+// New returns a Signer for the data folder.
+func New(data, anisetteURL string) *Signer {
+	return &Signer{Dir: filepath.Join(data, "apple"), AnisetteURL: anisetteURL}
 }
 
 func (s *Signer) path(name string) string { return filepath.Join(s.Dir, name) }
@@ -76,9 +60,13 @@ type Signed struct {
 
 // Pin returns the version of the app that this airswipe installs.
 func (s *Signer) Pin() (int, error) {
-	pin, err := phone.AppPin(s.App)
+	app, err := parts.App()
 	if err != nil {
-		return 0, fault.Wrap(fault.NotConfigured, err, "the airswipe app is missing from this installation", "install airswipe again with install.sh")
+		return 0, err
+	}
+	pin, err := phone.AppPin(app)
+	if err != nil {
+		return 0, fault.Wrap(fault.NotConfigured, err, "the airswipe app in this installation is unreadable", "install airswipe again with install.sh")
 	}
 	return pin, nil
 }
@@ -140,7 +128,11 @@ func (s *Signer) Sign(ctx context.Context, udid string, force bool) (Signed, err
 	}
 	defer os.RemoveAll(work)
 	made := filepath.Join(work, "airswipe.ipa")
-	if err := signing.ResignApp(s.App, made, p12, p12Password, raw, bundleID); err != nil {
+	app, err := parts.App()
+	if err != nil {
+		return out, err
+	}
+	if err := signing.ResignApp(app, made, p12, p12Password, raw, bundleID); err != nil {
 		return out, fault.Wrap(fault.Internal, err, "can't sign the airswipe app", "")
 	}
 	if out.SignedApp, err = phone.ReadSignedApp(made); err != nil {
@@ -292,7 +284,11 @@ func needsProfile(p phone.Profile, appID, udid string, cert []byte, now time.Tim
 func (s *Signer) run(ctx context.Context, command string, args ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, s.Helper, append([]string{command, s.Dir}, args...)...)
+	helper, err := parts.Helper()
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, helper, append([]string{command, s.Dir}, args...)...)
 	cmd.Env = append(os.Environ(), "AIRSWIPE_ANISETTE_URL="+s.AnisetteURL)
 	out, err := cmd.Output()
 	var last struct{ Event, Code, Message string }
@@ -309,8 +305,6 @@ func (s *Signer) run(ctx context.Context, command string, args ...string) error 
 		return fault.New(fault.NotConfigured, last.Message, loginFix)
 	case last.Event == "error":
 		return fault.New(fault.Internal, "Apple refused: "+last.Message, "try again. If it keeps failing, "+loginFix)
-	case errors.Is(err, os.ErrNotExist):
-		return fault.New(fault.NotConfigured, "the airswipe-apple program is missing from this installation", "install airswipe again with install.sh")
 	}
 	return fmt.Errorf("airswipe-apple stopped: %v", err)
 }

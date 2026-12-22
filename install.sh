@@ -5,7 +5,9 @@
 #   gh api repos/nicorobinreal/airswipe/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
 #
 # For a certain version, end with: | sh -s v0.1.0
-# `airswipe update` runs this same script, which is built into the program.
+# `airswipe update` downloads this script from the release that it installs, and runs it with that
+# version and with AIRSWIPE_BIN. Older versions do that too, so both must keep working. Up to 0.1.4,
+# they run their own copy, which only installs airswipe and airswiped: put new files inside those.
 set -eu
 
 main() {
@@ -42,10 +44,7 @@ main() {
   "$work/airswipe" --version >/dev/null || die "the new version doesn't run on this computer; nothing was changed"
 
   # A running program keeps its old file.
-  # airswipe.ipa and airswipe-apple are for signing; releases before them don't have them.
-  for f in airswipe.ipa airswipe-apple airswiped; do
-    [ ! -e "$work/$f" ] || mv -f "$work/$f" "$bin/$f"
-  done
+  mv -f "$work/airswiped" "$bin/airswiped"
   mv -f "$work/airswipe" "$bin/airswipe"
   echo "  installed $("$bin/airswipe" --version) in $bin" >&2
   case ":$PATH:" in

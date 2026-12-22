@@ -218,7 +218,7 @@ func Serve(ctx context.Context, cfg config.Config, reg registry.Registry, log *s
 	srv := &http.Server{
 		Handler: handler{
 			files:  func() (map[string]string, error) { return sources(reg, reg.ImageDir(cfg.ImageDir)) },
-			pin:    apple.Beside(reg.Dir, "").Pin,
+			pin:    apple.New(reg.Dir, "").Pin,
 			whois:  network.WhoIs,
 			self:   status.Self,
 			tags:   cfg.Sync.AllowTags,

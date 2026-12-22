@@ -1,0 +1,3 @@
+# Filled by cli/build.sh. This file keeps the folder, so that the code also builds without the parts.
+*
+!.gitignore

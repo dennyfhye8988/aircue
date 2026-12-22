@@ -157,6 +157,16 @@ export async function stop(): Promise<boolean> {
   }
 }
 
+/** The error in what the service program wrote before it stopped, if it gave one. */
+export function failure(said: string): CliError | undefined {
+  if (!said.startsWith("airswiped: {")) return undefined;
+  try {
+    return new CliError(JSON.parse(said.slice("airswiped: ".length)));
+  } catch {
+    return undefined;
+  }
+}
+
 /** Makes sure that a service of our version runs, with the current settings if possible. */
 export const ensure = () => during("starting the background service", start);
 
@@ -189,7 +199,7 @@ async function start(): Promise<void> {
     if (missing) throw fail("error", `can't start the service: ${missing.message}`, "install airswipe again");
     if (exited !== undefined && exited !== 3) {
       const said = readFileSync(logPath()).subarray(before).toString().trim().split("\n").at(-1) ?? "";
-      throw fail("not_configured", said.replace(/^airswiped: /, "") || `the service stopped with code ${exited}`, "run `airswipe logs`");
+      throw failure(said) ?? fail("not_configured", said.replace(/^airswiped: /, "") || `the service stopped with code ${exited}`, "run `airswipe logs`");
     }
     if (exited === 3) await Bun.sleep(200); // another one is starting or stopping
   }

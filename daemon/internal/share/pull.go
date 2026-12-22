@@ -85,7 +85,7 @@ type Follower struct {
 }
 
 func NewFollower(cfg config.Config, reg registry.Registry) *Follower {
-	return &Follower{cfg: cfg, reg: reg, pin: apple.Beside(reg.Dir, "").Pin}
+	return &Follower{cfg: cfg, reg: reg, pin: apple.New(reg.Dir, "").Pin}
 }
 
 func (f *Follower) statePath() string { return filepath.Join(f.reg.Dir, "state", "sync.json") }
