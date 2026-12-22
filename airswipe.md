@@ -275,7 +275,7 @@ On the master (a Mac), with the cable: `airswipe device onboard`. It installs th
 2. **Developer Mode:** show the setting, then wait while the person turns it on, the phone restarts and they confirm. Skip if already on.
 3. **Save** the phone and its alias. Without an IP it has no remote access: `wda up` refuses it, and it isn't synced.
 4. **Install:** do what `airswipe install` does: sign the app with the Apple account, install it, and install Apple's developer disk image if the phone has none. Without a login, onboarding starts with `airswipe login`.
-5. **Trust:** open the app. iOS refuses with `FBSOpenApplicationErrorDomain` 3 until a person trusts the developer in Settings. Say so, and try again every 5 s until it opens. `airswipe install` does the same in a terminal; without one it fails with exit code 12.
+5. **Trust:** open the app. iOS refuses with `FBSOpenApplicationErrorDomain` 3 until a person trusts the developer in Settings. Say so, and try again every 2 s until it opens. Each try starts the app in the background first, as iOS shows an alert only when an untrusted app is opened on screen. `airswipe install` does the same in a terminal; without one it fails with exit code 12.
 
 Only with `--remote`:
 

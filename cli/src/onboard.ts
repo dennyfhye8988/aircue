@@ -51,7 +51,7 @@ export async function openApp(udid: string, note: (s: string) => void, again: st
         return { ask };
       }
     },
-    5000,
+    2000,
     again,
   );
 }
