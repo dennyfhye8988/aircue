@@ -35,6 +35,8 @@ type link interface {
 	StartWDA(ctx context.Context, onSlow func()) (driver, error)
 	// AirswipePins returns the versions of the airswipe apps on the phone, by bundle ID.
 	AirswipePins(ctx context.Context) (map[string]int, error)
+	// Launch opens an app without controlling the phone.
+	Launch(ctx context.Context, bundleID string) error
 	Install(ctx context.Context, file string) error
 	Inspect(ctx context.Context) Inspection
 	Dial(ctx context.Context, port int) (net.Conn, error)
@@ -275,7 +277,7 @@ func (l *phoneLink) WatchApps(ctx context.Context) (appWatch, error) {
 func (l *phoneLink) StartWDA(ctx context.Context, onSlow func()) (driver, error) {
 	w, err := wda.Start(ctx, l.Session, wda.Options{BundleID: l.dev.WDABundleID, OnSlow: onSlow})
 	if err != nil {
-		return nil, err
+		return nil, phone.ExplainLaunch(err)
 	}
 	// Only once it runs: iOS starts its app again with one listener, for this test.
 	if err := l.EndOverlay(withTimeout(ctx, 5*time.Second)); err != nil {

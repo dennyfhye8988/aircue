@@ -104,3 +104,42 @@ func (d *Device) Install(ctx context.Context, s signer, connect connector, newPr
 	}
 	return step("ddi", 120*time.Second, l.PrepareImage)
 }
+
+// Open opens the airswipe app on the phone, as a tap on its icon does. That shows whether iOS lets
+// it run: after the first installation, a person has to trust the developer.
+func (d *Device) Open(ctx context.Context, connect connector) error {
+	select {
+	case d.op <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-d.op }()
+	d.finishEnding()
+	d.mu.Lock()
+	up := d.cur != nil
+	d.mu.Unlock()
+	if up {
+		return nil // it is open
+	}
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	l, err := connect(ctx, d.info, func(name string, limit time.Duration, f func(context.Context) (string, bool, error)) error {
+		ctx, cancel := context.WithTimeout(ctx, limit)
+		defer cancel()
+		_, _, err := f(ctx)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	lock, err := l.AcquireLock(ctx, false)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Release() }()
+	if locked, err := l.Locked(ctx); err == nil && locked {
+		return lockedError()
+	}
+	return l.Launch(withTimeout(ctx, 20*time.Second), d.info.WDABundleID)
+}

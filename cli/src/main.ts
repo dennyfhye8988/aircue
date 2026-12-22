@@ -6,7 +6,7 @@ import { call, ensure, events, running, stop, wda, type Check, type Phone } from
 import { CliError, fail, type Failure } from "./errors.ts";
 import * as help from "./help.ts";
 import { logPath, socketPath } from "./paths.ts";
-import { freeName, onboard, type UsbPhone } from "./onboard.ts";
+import { freeName, onboard, openApp, type UsbPhone } from "./onboard.ts";
 import { share } from "./share.ts";
 import * as signing from "./signing.ts";
 import * as settings from "./settings.ts";
@@ -86,6 +86,8 @@ async function up(p: Phone, flags: Flags): Promise<void> {
   await progress(`${phonePath(p.udid)}/up?${query}`);
 }
 
+const install = (p: Phone, newProfile: boolean) => progress(`${phonePath(p.udid)}/install?new_profile=${newProfile}`);
+
 /** Shows the steps of a longer request. */
 async function progress(path: string): Promise<void> {
   for await (const e of events("POST", path)) {
@@ -127,8 +129,11 @@ const commands: Record<string, Command> = {
     flags: ["new-profile"],
     async run([name], flags) {
       const p = await phoneToInstall(name);
-      await progress(`${phonePath(p.udid)}/install?new_profile=${!!flags["new-profile"]}`);
-      print({ udid: p.udid, installed: true }, `airswipe is installed on ${nameOf(p)}. If iOS says the developer isn't trusted, open Settings > General >\nVPN & Device Management on the iPhone, tap the Apple account and trust it. That is needed once.`);
+      await install(p, !!flags["new-profile"]);
+      // Only wait for a person if one is watching.
+      if (process.stderr.isTTY) await openApp(p.udid, note, "airswipe install");
+      else await call("POST", `${phonePath(p.udid)}/open`);
+      print({ udid: p.udid, installed: true }, `airswipe is installed and open on ${nameOf(p)}.`);
     },
   },
 
@@ -173,20 +178,13 @@ const commands: Record<string, Command> = {
 
   "device onboard": {
     maxArgs: 0,
-    flags: ["name", "remote", "new-key", "allow-account-changes"],
+    flags: ["name", "remote", "new-key"],
     async run(_, flags) {
       if (flags["new-key"] && !flags.remote) throw fail("usage", "--new-key replaces the key for remote access", "airswipe device onboard --remote --new-key");
       await ensure();
-      const { phone: p, image } = await onboard({ name: flags.name, remote: !!flags.remote, newKey: !!flags["new-key"], allowAccountChanges: !!flags["allow-account-changes"], up: (p) => up(p, {}), note });
-      const next = flags.remote
-        ? " Try: airswipe wda up"
-        : (image
-            ? `
-Open airswipe on the iPhone. If it doesn't start, such as after an iOS update, open "airswipe setup", tap
-"Install disk image" and allow the VPN if asked.`
-            : `
-On the iPhone, open "airswipe setup", tap "Install disk image" and allow the VPN if asked. Then open airswipe.`) + (p.remote ? "\nRemote access is still on." : "\nTo control this phone from your computer, run `airswipe device onboard --remote`.");
-      print({ udid: p.udid, alias: p.alias, remote: p.remote, disk_image: image, ready: true }, `\n${nameOf(p)} is ready.${next}`);
+      const p = await onboard({ name: flags.name, remote: !!flags.remote, newKey: !!flags["new-key"], up: (p) => up(p, {}), install: (p) => install(p, false), note });
+      const next = flags.remote ? "Try: airswipe wda up" : p.remote ? "Remote access is still on." : "To control this phone from your computer, run `airswipe device onboard --remote`.";
+      print({ udid: p.udid, alias: p.alias, remote: p.remote, ready: true }, `\n${nameOf(p)} is ready. ${next}`);
     },
   },
 

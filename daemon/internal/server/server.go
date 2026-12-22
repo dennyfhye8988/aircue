@@ -157,6 +157,11 @@ func (s *Server) Handler() http.Handler {
 			return "", d.Install(r.Context(), s.signer, device.CableFirst(s.cfg, s.reg, s.version, s.signer), r.URL.Query().Get("new_profile") == "true", emit)
 		})
 	}))
+	mux.HandleFunc("POST /v1/devices/{d}/open", s.withDevice(func(w http.ResponseWriter, r *http.Request, d *device.Device) {
+		answer(w, func() (any, error) {
+			return struct{}{}, d.Open(r.Context(), device.CableFirst(s.cfg, s.reg, s.version, s.signer))
+		})
+	}))
 	mux.HandleFunc("GET /v1/devices/{d}/doctor", s.withDevice(func(w http.ResponseWriter, r *http.Request, d *device.Device) {
 		writeJSON(w, append(s.syncCheck(), d.Doctor(r.Context())...))
 	}))

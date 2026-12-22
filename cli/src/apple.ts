@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fail } from "./errors.ts";
@@ -23,6 +23,9 @@ interface Message {
 }
 
 const dir = () => join(dataDir(), "apple");
+
+/** Whether this computer can sign the app. */
+export const loggedIn = () => existsSync(join(dir(), "account.json"));
 
 /** Shows that something is going on, until the returned function is called. */
 function busy(text: string): () => void {

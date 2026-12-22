@@ -182,13 +182,14 @@ After every WDA version change, repeat the G2 port checks before using it. WDA h
 
 The Mac must be unlocked, and macOS may ask for permission to use the signing key. Over SSH, Keychain may be locked; detect this and say so.
 
-**Being replaced: signing without Xcode.** `airswipe login` and `airswipe install` sign a prebuilt app with any Apple account, also a free one. After a login, `wda up` and sync use that app too. Without one they use the app from Xcode, as does onboarding still; the rest of this section is about Xcode.
+**Being replaced: signing without Xcode.** `airswipe login` and `airswipe install` sign a prebuilt app with any Apple account, also a free one. After a login, `wda up` and sync use that app too. Without one they use the app from Xcode; the rest of this section is about that.
 
 - `app/package.sh` builds `airswipe.ipa`, signed only ad hoc. `app/PIN` is its version; every change to the app must raise it. A phone with a newer version is left alone.
 - `apple/` is `airswipe-apple`, a small Rust program that talks to Apple with the isideload library. The service runs it; the login and the key are in `apple/` in the data folder. The password is never saved.
 - Only `airswipe login` can make a certificate, and only if the account has none. If there is one whose key isn't here, it stops. Nothing ever revokes one.
 - `airswipe install` gets a new profile if the old one is missing, expired, ends within 2 days, or doesn't fit the phone, app or certificate. If only the 2 days are the reason and Apple can't be reached, it uses the old one.
 - `wda up` starts the app right away if a note from last time says that its version fits and its profile lasts 2 more days. Otherwise it asks the phone, and does the least: nothing, only a new profile, or an installation. A phone whose app has another certificate gets an installation.
+- Tested on iOS 26.5.2: with only a new profile sent, and the one the app was installed with removed from the phone, the app still opens. Not tested: that it opens after the date in the old profile has passed.
 - Sync shares the login, the "Mac" it belongs to, the certificate with its key, the profile and the signed app. Followers get new profiles themselves, and keep their own if it lasts longer than the master's. They can't make a certificate. A follower with an older app than the master must be updated first. Whoever may sync can therefore sign as the account.
 - After every start of the app's test, the service ends iOS's AutomationModeUI once. iOS never removes that app's touch listeners from earlier tests, and about 30 of them made scrolling lag.
 
@@ -209,7 +210,7 @@ Every command supports `--json` and fixed exit codes. Commands marked TTY need a
 | `airswipe doctor [device]` | no | Check everything and suggest a fix for each failure |
 | `airswipe status [device]` | no | Daemon and device state, lock holder, expiry dates, last error |
 | `airswipe logs [device]` | no | Daemon or device logs |
-| `airswipe device onboard` | no | Install the apps over the cable; with `--remote`, also set up remote access. `--name`, `--new-key` (with `--remote`), `--allow-account-changes` |
+| `airswipe device onboard` | no | Log in to Apple if needed and install the app over the cable; with `--remote`, also set up remote access. `--name`, `--new-key` (with `--remote`) |
 | `airswipe device remove <device>` | no | Remove it from the registry. Says clearly that old copies of the key still work until the phone is paired again |
 | `airswipe wda up <device>` | no | Connect, lock, prepare and start WDA. Safe to repeat |
 | `airswipe wda down <device>` | no | Stop WDA and release the lock |
@@ -256,6 +257,8 @@ HTTP/1.1 on one Unix socket per user.
 | `POST /v1/devices/{d}/up` | Run the `wda up` steps; streams progress as NDJSON |
 | `POST /v1/devices/{d}/down` | Stop WDA, release the lock |
 | `POST /v1/devices/{d}/forward?listen=…` | Open a localhost port until the client disconnects or, with `detach=true`, until the phone is released |
+| `POST /v1/devices/{d}/install?new_profile=…` | Run the `airswipe install` steps; streams progress as NDJSON |
+| `POST /v1/devices/{d}/open` | Open the app without controlling the phone. Fails with `needs_human` until the developer is trusted |
 | `GET /v1/devices/{d}/doctor` | Step-by-step checks |
 | `POST /v1/shutdown` | Stop, unless a phone is in use |
 | `POST /v1/sync` | Pull now |
@@ -285,21 +288,20 @@ HTTP/1.1 on one Unix socket per user.
 
 ## Onboarding
 
-On the master (a Mac with Xcode), with the cable: `airswipe device onboard`. It installs the apps. With `--remote` it then also lets this computer control the phone over Tailscale; that can be added later. Each step first checks whether it's already done, so running the command again continues after a problem. There is nothing to type, so an agent can run it while a person holds the phone.
+On the master (a Mac), with the cable: `airswipe device onboard`. It installs the app. With `--remote` it then also lets this computer control the phone over Tailscale; that can be added later. Each step first checks whether it's already done, so running the command again continues after a problem. After `airswipe login` there is nothing to type, so an agent can run it while a person holds the phone.
 
 1. **Detect** the phone over USB: iOS 26.4 or later, trusted (the person taps Trust) and unlocked.
 2. **Developer Mode:** show the setting, then wait while the person turns it on, the phone restarts and they confirm. Skip if already on.
 3. **Save** the phone and its alias. Without an IP it has no remote access: `wda up` refuses it, and it isn't synced.
-4. **Signing:** if no signed apps cover this phone, do what `airswipe signing renew` does. Without `--allow-account-changes` it never changes the Apple account.
-5. **Apps:** install the airswipe app and its companion over the cable if missing or older. The companion gets a pairing key of its own, which stays on the phone. An existing one is tested over the cable, and replaced if the phone doesn't confirm it.
-6. **Disk image:** install Apple's developer disk image if the phone has none, through a tunnel over the cable. If it fails, say so and go on: the companion app can do it too.
+4. **Install:** do what `airswipe install` does: sign the app with the Apple account, install it, and install Apple's developer disk image if the phone has none. Without a login, onboarding starts with `airswipe login`.
+5. **Trust:** open the app. iOS refuses with `FBSOpenApplicationErrorDomain` 3 until a person trusts the developer in Settings. Say so, and try again every 5 s until it opens. `airswipe install` does the same in a terminal; without one it fails with exit code 12.
 
 Only with `--remote`:
 
-7. **Explain** what the pairing key gives access to, and that the phone needs Wi-Fi and Tailscale.
-8. **Pairing record:** create it over the cable through `com.apple.dt.remotepairingdeviced.lockdown`. Skip if the phone accepts an existing one. `--new-key` replaces the key under the same host identifier, which makes the phone refuse copies of the old one. Keys from other tools or other masters keep working.
-9. **Tailscale link:** connect to each online iPhone in Tailscale with the record. Only the right one accepts it. Save its stable ID and IP.
-10. **Test without the cable:** wait until it's unplugged, then run `wda up`, take a screenshot and run `wda down`.
+6. **Explain** what the pairing key gives access to, and that the phone needs Wi-Fi and Tailscale.
+7. **Pairing record:** create it over the cable through `com.apple.dt.remotepairingdeviced.lockdown`. Skip if the phone accepts an existing one. `--new-key` replaces the key under the same host identifier, which makes the phone refuse copies of the old one. Keys from other tools or other masters keep working.
+8. **Tailscale link:** connect to each online iPhone in Tailscale with the record. Only the right one accepts it. Save its stable ID and IP.
+9. **Test without the cable:** wait until it's unplugged, then run `wda up`, take a screenshot and run `wda down`.
 
 **Transport for the disk image over the cable**
 

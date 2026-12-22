@@ -67,3 +67,33 @@ func TestInstall(t *testing.T) {
 		})
 	}
 }
+
+func TestOpen(t *testing.T) {
+	f := newFake(t)
+	var cfg config.Config
+	cfg.Timeouts.WDAIdle.Duration = time.Minute
+	d := newDevice(registry.Device{UDID: "00000000-TEST", WDABundleID: "app"}, registry.Registry{Dir: t.TempDir()}, cfg, f.connect, slog.New(slog.DiscardHandler))
+	open := func() error { return d.Open(t.Context(), f.connect) }
+
+	f.locked = true
+	if err := open(); err == nil || fault.From(err).Code != fault.NeedsHuman || len(f.launched) != 0 {
+		t.Fatalf("locked: %v, launched %v", err, f.launched)
+	}
+	f.locked = false
+	f.startErr = fault.New(fault.NeedsHuman, "not trusted", "trust it")
+	if err := open(); err == nil || fault.From(err).Fix != "trust it" || f.held {
+		t.Fatalf("not trusted: %v, kept the lock: %v", err, f.held)
+	}
+	f.startErr = nil
+	if err := open(); err != nil || len(f.launched) != 2 || f.launched[1] != "app" || f.held {
+		t.Fatalf("%v, launched %v, kept the lock: %v", err, f.launched, f.held)
+	}
+	// In use, the app is open already.
+	if err := d.Up(t.Context(), UpOptions{}, func(Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close(t.Context())
+	if err := open(); err != nil || len(f.launched) != 2 {
+		t.Fatalf("in use: %v, launched %v", err, f.launched)
+	}
+}

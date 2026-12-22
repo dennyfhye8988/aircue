@@ -23,6 +23,7 @@ import (
 
 // fakePhone is a phone, its lock and its WDA.
 type fakePhone struct {
+	launched   []string
 	mu         sync.Mutex
 	locked     bool
 	front      string
@@ -139,6 +140,10 @@ func (f *fakePhone) Dial(ctx context.Context, _ int) (net.Conn, error) {
 	return (&net.Dialer{}).DialContext(ctx, "tcp", f.wda.Listener.Addr().String())
 }
 func (f *fakePhone) Close() {}
+func (f *fakePhone) Launch(_ context.Context, id string) error {
+	f.launched = append(f.launched, id)
+	return f.startErr
+}
 func (f *fakePhone) AirswipePins(context.Context) (map[string]int, error) {
 	return map[string]int{"wda": f.pin}, nil
 }

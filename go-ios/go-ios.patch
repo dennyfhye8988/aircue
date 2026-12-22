@@ -105,6 +105,123 @@ index 0000000..79c3435
 +		})
 +	}
 +}
+diff --git a/ios/appservice/appservice.go b/ios/appservice/appservice.go
+index 6147dbb..5a3e85c 100644
+--- a/ios/appservice/appservice.go
++++ b/ios/appservice/appservice.go
+@@ -117,6 +117,9 @@ func (c *Connection) launchApp(bundleId string, args []interface{}, env map[stri
+ 	if err != nil {
+ 		return 0, fmt.Errorf("launchApp: failed to read response: %w", err)
+ 	}
++	if err := getError(m); err != nil {
++		return 0, err
++	}
+ 	pid, err := pidFromResponse(m)
+ 	if err != nil {
+ 		return 0, fmt.Errorf("launchApp: failed to get PID: %w", err)
+@@ -301,7 +304,60 @@ func pidFromResponse(response map[string]interface{}) (int64, error) {
+ 
+ func getError(response map[string]interface{}) error {
+ 	if e, ok := response["CoreDevice.error"].(map[string]interface{}); ok {
+-		return fmt.Errorf("device returned error: %+v", e)
++		return parseError(e)
+ 	}
+ 	return nil
+ }
++
++// Error is an NSError from the device.
++type Error struct {
++	Domain     string
++	Code       int64
++	Reason     string // in English, or ""
++	Underlying *Error // what caused it, or nil
++}
++
++// Error returns the reason closest to the cause.
++func (e *Error) Error() string {
++	reason := ""
++	last := e
++	for x := e; x != nil; x = x.Underlying {
++		if x.Reason != "" {
++			reason = x.Reason
++		}
++		last = x
++	}
++	if reason == "" {
++		reason = "device returned an error"
++	}
++	return fmt.Sprintf("%s (%s %d)", reason, last.Domain, last.Code)
++}
++
++// Has reports whether this error or one of its causes has the domain and code.
++func (e *Error) Has(domain string, code int64) bool {
++	for ; e != nil; e = e.Underlying {
++		if e.Domain == domain && e.Code == code {
++			return true
++		}
++	}
++	return false
++}
++
++func parseError(m map[string]interface{}) *Error {
++	e := &Error{}
++	e.Domain, _ = m["domain"].(string)
++	switch code := m["code"].(type) {
++	case int64:
++		e.Code = code
++	case uint64:
++		e.Code = int64(code)
++	}
++	info, _ := m["userInfo"].(map[string]interface{})
++	if e.Reason, _ = info["NSLocalizedFailureReason"].(string); e.Reason == "" {
++		e.Reason, _ = info["NSLocalizedDescription"].(string)
++	}
++	if u, ok := info["NSUnderlyingError"].(map[string]interface{}); ok {
++		e.Underlying = parseError(u)
++	}
++	return e
++}
+diff --git a/ios/appservice/error_test.go b/ios/appservice/error_test.go
+new file mode 100644
+index 0000000..9b896e7
+--- /dev/null
++++ b/ios/appservice/error_test.go
+@@ -0,0 +1,35 @@
++package appservice
++
++import (
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++)
++
++func TestLaunchError(t *testing.T) {
++	nsError := func(domain string, code int64, info map[string]interface{}) map[string]interface{} {
++		return map[string]interface{}{"domain": domain, "code": code, "userInfo": info}
++	}
++	untrusted := nsError("com.apple.dt.CoreDeviceError", 10002, map[string]interface{}{
++		"NSLocalizedDescription": "The application failed to launch.",
++		"NSUnderlyingError": nsError("FBSOpenApplicationServiceErrorDomain", 1, map[string]interface{}{
++			"NSLocalizedFailureReason": "The request was denied.",
++			"NSUnderlyingError": nsError("FBSOpenApplicationErrorDomain", 3, map[string]interface{}{
++				"NSLocalizedFailureReason": "Not explicitly trusted by the user.",
++			}),
++		}),
++	})
++	err := getError(map[string]interface{}{"CoreDevice.error": untrusted})
++	assert.EqualError(t, err, "Not explicitly trusted by the user. (FBSOpenApplicationErrorDomain 3)")
++	var e *Error
++	assert.ErrorAs(t, err, &e)
++	assert.True(t, e.Has("FBSOpenApplicationErrorDomain", 3))
++	assert.False(t, e.Has("FBSOpenApplicationErrorDomain", 1))
++
++	missing := nsError("com.apple.dt.CoreDeviceError", 10002, map[string]interface{}{
++		"NSLocalizedFailureReason": "Not installed.",
++		"NSUnderlyingError":        nsError("NSOSStatusErrorDomain", -10814, nil),
++	})
++	assert.EqualError(t, getError(map[string]interface{}{"CoreDevice.error": missing}), "Not installed. (NSOSStatusErrorDomain -10814)")
++	assert.NoError(t, getError(map[string]interface{}{}))
++}
 diff --git a/ios/connect.go b/ios/connect.go
 index 7ed1511..ae13829 100755
 --- a/ios/connect.go

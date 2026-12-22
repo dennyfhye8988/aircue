@@ -1,6 +1,6 @@
+import * as apple from "./apple.ts";
 import { call, wda, type Phone } from "./daemon.ts";
 import { CliError, fail } from "./errors.ts";
-import * as signing from "./signing.ts";
 
 export interface UsbPhone {
   udid: string;
@@ -15,31 +15,55 @@ export interface Options {
   name?: string;
   /** Also let this computer control the phone over Tailscale. */
   remote: boolean;
-  allowAccountChanges: boolean;
   /** Replace the pairing key, so that all copies of the old one stop working. */
   newKey: boolean;
   up: (p: Phone) => Promise<void>;
+  install: (p: Phone) => Promise<void>;
   note: (s: string) => void;
 }
 
 /** Waits for a person. Says what to do once, and again when that changes. */
-async function waitFor<T>(note: (s: string) => void, minutes: number, look: () => Promise<{ done: T } | { ask: string }>): Promise<T> {
+async function waitFor<T>(note: (s: string) => void, minutes: number, look: () => Promise<{ done: T } | { ask: string }>, pause = 1000, again = "airswipe device onboard"): Promise<T> {
   let asked = "";
-  for (const end = Date.now() + minutes * 60_000; ; await Bun.sleep(1000)) {
+  for (const end = Date.now() + minutes * 60_000; ; await Bun.sleep(pause)) {
     const r = await look();
     if ("done" in r) return r.done;
     if (r.ask !== asked) note("\n→ " + (asked = r.ask));
-    if (Date.now() > end) throw fail("needs_human", "nobody did this in time: " + asked, "run `airswipe device onboard` again; it continues where it stopped");
+    if (Date.now() > end) throw fail("needs_human", "nobody did this in time: " + asked, `run \`${again}\` again; it continues where it stopped`);
   }
+}
+
+/** What a person has to do, if that is what went wrong. */
+const askFor = (e: unknown) => (e instanceof CliError && e.failure.code === "needs_human" ? `${e.failure.message}: ${e.failure.fix}` : undefined);
+
+/** Opens the airswipe app. The first time, iOS refuses until a person trusts the developer; this waits for that. */
+export async function openApp(udid: string, note: (s: string) => void, again: string): Promise<void> {
+  await waitFor(
+    note,
+    10,
+    async () => {
+      try {
+        await call("POST", `/v1/devices/${udid}/open`);
+        return { done: true };
+      } catch (e) {
+        const ask = askFor(e);
+        if (!ask) throw e;
+        return { ask };
+      }
+    },
+    5000,
+    again,
+  );
 }
 
 /**
  * Sets up the phone on the cable. Every step first looks at whether it is already done, so
- * running it again continues after a failure. Says whether the disk image is installed. Remote access comes last, and only if asked for.
+ * running it again continues after a failure. Remote access comes last, and only if asked for.
  */
-export async function onboard(o: Options): Promise<{ phone: Phone; image: boolean }> {
+export async function onboard(o: Options): Promise<Phone> {
   const { note } = o;
-  if (process.platform !== "darwin") throw fail("usage", "setting up a phone needs a Mac with Xcode", "do this on the master, then run `airswipe sync` here");
+  if (process.platform !== "darwin") throw fail("usage", "setting up a phone needs a Mac", "do this on the master, then run `airswipe sync` here");
+  if (!apple.loggedIn()) await apple.login(note);
   const onCable = () => call<UsbPhone[]>("GET", "/v1/usb");
 
   const usb = await waitFor<UsbPhone>(note, 10, async () => {
@@ -70,29 +94,10 @@ export async function onboard(o: Options): Promise<{ phone: Phone; image: boolea
   const alias = o.name ?? known?.alias ?? (await freeName());
   await call("POST", `${usbPath}/save?${new URLSearchParams({ alias })}`);
 
-  const signed = await signing.current().catch(() => undefined); // an unreadable file is replaced
-  if (!signed?.phones.includes(usb.udid) || Date.parse(signed.expires) < Date.now()) {
-    const all = await call<Phone[]>("GET", "/v1/devices");
-    const s = await signing.renew(all.map((p) => p.udid), o.allowAccountChanges, usb.udid, note);
-    note(`  signed the airswipe app and its companion, build ${s.build}, valid until ${s.expires.slice(0, 10)}`);
-  }
-
-  // The companion starts the airswipe app after a restart, with a pairing key of its own that stays on the phone.
-  const apps = await call<{ key_replaced: boolean }>("POST", `${usbPath}/apps`);
-  if (apps.key_replaced) note("  the phone didn't confirm the companion app's old pairing key, so it got a new one");
-  note("  the airswipe app and its companion (airswipe setup) are installed");
-
-  // The companion app can do this too, so a failure doesn't stop the setup.
-  let image = true;
-  try {
-    await call("POST", `${usbPath}/image`);
-    note("  Apple's developer disk image is installed, so the airswipe app can run");
-  } catch (e) {
-    if (!(e instanceof CliError)) throw e;
-    image = false;
-    note(`  ${e.failure.message}`);
-  }
-  if (!o.remote) return { phone: await call<Phone>("GET", `/v1/devices/${usb.udid}`), image };
+  await o.install(await call<Phone>("GET", `/v1/devices/${usb.udid}`));
+  await openApp(usb.udid, note, "airswipe device onboard");
+  note("  the airswipe app is installed, and it opens");
+  if (!o.remote) return call<Phone>("GET", `/v1/devices/${usb.udid}`);
 
   note("\n→ The iPhone must be on Wi-Fi and connected in the Tailscale app.");
   note("  This computer gets a pairing key that gives full developer access to the phone:");
@@ -115,24 +120,31 @@ export async function onboard(o: Options): Promise<{ phone: Phone; image: boolea
     (await onCable()).some((p) => p.udid === usb.udid) ? { ask: "Unplug the cable and keep the iPhone unlocked, for a test without it." } : { done: true },
   );
   const phone = await call<Phone>("GET", `/v1/devices/${usb.udid}`);
-  // The network can need a moment after the cable is gone.
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await o.up(phone);
-      break;
-    } catch (e) {
-      if (attempt === 4 || !(e instanceof CliError) || !["unreachable", "needs_human"].includes(e.failure.code)) throw e;
-      note(`  ${e.failure.message}; trying again`);
-      await Bun.sleep(5000);
-    }
-  }
+  let lost = 0; // the network can need a moment after the cable is gone
+  await waitFor(
+    note,
+    10,
+    async () => {
+      try {
+        await o.up(phone);
+        return { done: true };
+      } catch (e) {
+        const ask = askFor(e);
+        if (ask) return { ask };
+        if (!(e instanceof CliError) || e.failure.code !== "unreachable" || ++lost === 4) throw e;
+        note(`  ${e.failure.message}; trying again`);
+        return { ask: "Keep the iPhone unlocked, on Wi-Fi and connected to Tailscale." };
+      }
+    },
+    5000,
+  );
   try {
     await wda(usb.udid, "GET", "/screenshot");
     note("  took a test screenshot (not saved)");
   } finally {
     await call("POST", `/v1/devices/${usb.udid}/down`);
   }
-  return { phone, image };
+  return phone;
 }
 
 export async function freeName(): Promise<string> {

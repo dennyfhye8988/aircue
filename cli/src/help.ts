@@ -37,7 +37,7 @@ Check and fix
 Set up
   airswipe login                    Log in to Apple, to sign the app. A free account works
   airswipe install                  Sign the app and install it on the iPhone, over the cable or Tailscale
-  airswipe device onboard           Install the apps on the iPhone on the cable (Mac with Xcode)
+  airswipe device onboard           Set up the iPhone on the cable: log in to Apple, install the app (Mac)
   airswipe device onboard --remote  Also control it from this computer, over Tailscale
   airswipe device remove PHONE      Forget a phone
   airswipe signing renew            Build and sign the phone apps again (Mac with Xcode)
@@ -176,17 +176,16 @@ ${phone}`,
   update: `airswipe update: install the newest release over this one. Refused while a phone is in use.
 Needs GitHub's gh tool, logged in to an account with access.`,
 
-  "device onboard": `airswipe device onboard: install the airswipe app and its companion on the iPhone on the cable.
-Needs a Mac with Xcode, iOS 26.4 or later and a person at the phone. Run it again to continue after a problem, or to
-update the apps on a phone without remote access.
+  "device onboard": `airswipe device onboard: set up the iPhone on the cable. It logs in to Apple if needed, turns on
+Developer Mode, installs the airswipe app and waits until a person trusts its developer on the phone. Needs a Mac,
+iOS 26.4 or later and a person at the phone. Run it again to continue after a problem.
 
   --name NAME   Alias for the phone
   --remote      Also let this computer control the phone over Tailscale, and test that without the
                 cable. Can be added later. Without it, remote access that is already on stays on
   --new-key     With --remote: replace the pairing key; copies of the old one stop working
-  --allow-account-changes
-                Let Xcode change the Apple account if it must: register the phone, renew profiles or
-                create a certificate. It never revokes certificates`,
+
+An agent can run this, but logging in needs a terminal: run \`airswipe login\` there first.`,
 
   "device remove": `airswipe device remove PHONE: forget a phone on this computer. Copies of its pairing key on other
 computers still work; to end those, first run
