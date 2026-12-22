@@ -8,7 +8,6 @@ import * as help from "./help.ts";
 import { logPath, socketPath } from "./paths.ts";
 import { freeName, onboard, openApp, type UsbPhone } from "./onboard.ts";
 import { share } from "./share.ts";
-import * as signing from "./signing.ts";
 import * as settings from "./settings.ts";
 import skill from "../../skills/airswipe/SKILL.md" with { type: "text" };
 import { checkUpdates, update } from "./update.ts";
@@ -25,7 +24,6 @@ const options = {
   name: { type: "string" },
   remote: { type: "boolean" },
   "new-key": { type: "boolean" },
-  "allow-account-changes": { type: "boolean" },
   "new-profile": { type: "boolean" },
   phone: { type: "string" },
   lines: { type: "string", short: "n" },
@@ -70,11 +68,11 @@ const nameOf = (p: Phone) => p.alias ?? p.udid;
 const time = (iso: string) => new Date(iso).toLocaleTimeString("sv-SE");
 
 function describe(p: Phone): string {
-  let s = `${nameOf(p)}  ${p.remote ? p.state : "only the apps, no remote access"}`;
+  let s = `${nameOf(p)}  ${p.remote ? p.state : "only the app, no remote access"}`;
   if (p.since) s += ` since ${time(p.since)}`;
   if (p.ip) s += `\n  address     ${p.ip}`;
   if (p.alias) s += `\n  udid        ${p.udid}`;
-  if (p.signed_wda) s += `\n  signed app  build ${p.signed_wda.build}, valid until ${p.signed_wda.expires.slice(0, 10)}`;
+  if (p.signed_wda) s += `\n  signed app  version ${p.signed_wda.build}, valid until ${p.signed_wda.expires.slice(0, 10)}`;
   if (p.last_error) s += `\n  last error  ${p.last_error.message}`;
   return s;
 }
@@ -196,23 +194,8 @@ const commands: Record<string, Command> = {
       const p = await call<Phone>("DELETE", phonePath(name));
       print(
         { udid: p.udid, removed: true },
-        `${nameOf(p)} is removed from this computer.` + (!p.remote ? " Its apps stay on the phone." : ` Copies of its pairing key on other computers still work. To end those, run \`airswipe device onboard --remote --new-key\` before removing it.`),
+        `${nameOf(p)} is removed from this computer.` + (!p.remote ? " The app stays on the phone." : ` Copies of its pairing key on other computers still work. To end those, run \`airswipe device onboard --remote --new-key\` before removing it.`),
       );
-    },
-  },
-
-  "signing renew": {
-    maxArgs: 0,
-    flags: ["allow-account-changes"],
-    async run(_, flags) {
-      await ensure();
-      const all = await call<Phone[]>("GET", "/v1/devices");
-      const phones = all.map((p) => p.udid);
-      const cable = all.filter((p) => !p.remote).map(nameOf);
-      const usb = process.platform === "darwin" ? await call<{ udid: string }[]>("GET", "/v1/usb").catch(() => []) : [];
-      const s = await signing.renew(phones, !!flags["allow-account-changes"], usb[0]?.udid, note);
-      print(s, `Signed the airswipe app and its companion, build ${s.build}, valid until ${s.expires.slice(0, 10)}. The next \`airswipe wda up\` installs them.` +
-        (cable.length ? `\nWithout remote access, put the phone on the cable and run \`airswipe device onboard\`: ${cable.join(", ")}.` : ""));
     },
   },
 

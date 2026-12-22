@@ -5,9 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net"
-	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/danielpaulus/go-ios/ios"
@@ -29,8 +26,9 @@ type link interface {
 	// The prepare steps report what they did, or skipped=true if nothing was needed.
 	PrepareImage(ctx context.Context) (detail string, skipped bool, err error)
 	PrepareWDA(ctx context.Context) (detail string, skipped bool, err error)
-	// KnownWDA returns the signed build if it was on the phone last time. It doesn't ask the phone.
-	KnownWDA() (build string, ok bool)
+	// KnownWDA returns the version of the app here, and whether the phone had it last time, with a
+	// profile that still lasts. It doesn't ask the phone.
+	KnownWDA() (pin int, ok bool)
 	WatchApps(ctx context.Context) (appWatch, error)
 	StartWDA(ctx context.Context, onSlow func()) (driver, error)
 	// AirswipePins returns the versions of the airswipe apps on the phone, by bundle ID.
@@ -82,7 +80,7 @@ func NewConnector(cfg config.Config, reg registry.Registry, version string, sign
 		)
 		err := step("resolve", 5*time.Second, func(ctx context.Context) (string, bool, error) {
 			if !d.Remote() {
-				return "", false, fault.New(fault.NotConfigured, "this phone only has the apps, without remote access", "to add it, put the phone on the cable and run `airswipe device onboard --remote`")
+				return "", false, fault.New(fault.NotConfigured, "this phone only has the app, without remote access", "to add it, put the phone on the cable and run `airswipe device onboard --remote`")
 			}
 			var err error
 			if rec, err = phone.LoadRecord(reg.PairingPath(d)); err != nil {
@@ -184,87 +182,13 @@ func developerModeError() *fault.Error {
 }
 
 func (l *phoneLink) PrepareWDA(ctx context.Context) (string, bool, error) {
-	if apple.BundleID(l.reg.Dir) != "" {
-		return prepareSigned(ctx, l, l.signer, l.dev, func(state string) { _ = l.reg.SaveInstalled(l.dev, state) })
-	}
-	file := l.reg.WDAPath()
-	app, err := phone.ReadSignedApp(file)
-	if err != nil {
-		return "", false, fault.Wrap(fault.WDANotSigned, err, "there is no usable signed WDA here", renewFix)
-	}
-	installed, err := l.InstalledBuild(ctx, app.BundleID)
-	if err != nil {
-		return "", false, err
-	}
-	install, err := needsInstall(app, l.dev, installed, time.Now())
-	if err != nil {
-		return "", false, err
-	}
-	if install {
-		if err := l.Install(ctx, file); err != nil {
-			return "", false, err
-		}
-	}
-	companion, err := l.prepareCompanion(ctx)
-	if err != nil {
-		return "", false, err
-	}
-	install = install || companion
-	_ = l.reg.SaveInstalled(l.dev, app.Build) // only saves time
-	return "build " + app.Build, !install, nil
+	return prepareSigned(ctx, l, l.signer, l.dev, func(note string) { _ = l.reg.SaveInstalled(l.dev, note) }) // the note only saves time
 }
 
-// prepareCompanion installs the companion app if it is missing or older. Without a signed file
-// here, as on computers that synced from an older master, it does nothing.
-func (l *phoneLink) prepareCompanion(ctx context.Context) (installed bool, err error) {
-	file := l.reg.CompanionPath()
-	app, err := phone.ReadSignedApp(file)
-	if err != nil {
-		return false, nil
-	}
-	build, err := l.InstalledBuild(ctx, app.BundleID)
-	if err != nil || build == app.Build || time.Now().After(app.Expires) ||
-		!slices.ContainsFunc(app.UDIDs, func(u string) bool { return strings.EqualFold(u, l.dev.UDID) }) {
-		return false, err
-	}
-	if err := l.Install(ctx, file); err != nil {
-		return false, fault.Wrap(fault.Internal, err, "can't install the companion app", "try again")
-	}
-	return true, nil
+func (l *phoneLink) KnownWDA() (int, bool) {
+	pin, err := l.signer.Pin()
+	return pin, err == nil && l.dev.WDABundleID != "" && knownSigned(l.reg.Installed(l.dev), l.dev.WDABundleID, pin)
 }
-
-func (l *phoneLink) KnownWDA() (string, bool) {
-	if id := apple.BundleID(l.reg.Dir); id != "" {
-		pin, err := l.signer.Pin()
-		return strconv.Itoa(pin), err == nil && knownSigned(l.reg.Installed(l.dev), id, pin)
-	}
-	app, err := phone.ReadSignedApp(l.reg.WDAPath())
-	if err != nil {
-		return "", false
-	}
-	install, err := needsInstall(app, l.dev, l.reg.Installed(l.dev), time.Now())
-	return app.Build, err == nil && !install
-}
-
-// needsInstall compares the signed file with the installed build. It fails if the phone
-// wouldn't start the app, even if that is already installed.
-func needsInstall(app phone.SignedApp, dev registry.Device, installed string, now time.Time) (bool, error) {
-	switch {
-	case strings.Contains(app.BundleID, "WebDriverAgent"): // signed by an older airswipe
-		return false, fault.New(fault.WDANotSigned, "the signed app here is WebDriverAgent, which the airswipe app replaces", renewFix)
-	case app.BundleID != dev.WDABundleID: // signed again since this phone was looked up
-		return false, fault.New(fault.WDANotSigned, "the signed WDA just changed", "try again")
-	case now.After(app.Expires):
-		return false, fault.New(fault.SignatureExpired, "the signed WDA expired on "+app.Expires.Format(time.DateOnly), renewFix)
-	case installed == app.Build:
-		return false, nil
-	case !slices.ContainsFunc(app.UDIDs, func(u string) bool { return strings.EqualFold(u, dev.UDID) }):
-		return false, fault.New(fault.WDANotSigned, "the signed WDA doesn't cover this phone", renewFix)
-	}
-	return true, nil
-}
-
-const renewFix = "run `airswipe signing renew` on the master, then `airswipe sync` on other computers"
 
 func (l *phoneLink) WatchApps(ctx context.Context) (appWatch, error) {
 	w, err := l.Session.WatchApps(ctx)

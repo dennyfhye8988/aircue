@@ -56,8 +56,6 @@ func sources(reg registry.Registry, imageDir string) (map[string]string, error) 
 		out["devices/"+d.UDID+".json"] = filepath.Join(reg.Dir, "devices", d.UDID+".json")
 		out["pairing/"+d.UDID+".json"] = reg.PairingPath(d)
 	}
-	out[wdaPath] = filepath.Join(reg.Dir, filepath.FromSlash(wdaPath))
-	out[companionPath] = reg.CompanionPath()
 	if apple.BundleID(reg.Dir) != "" {
 		for _, p := range applePaths {
 			out[p] = filepath.Join(reg.Dir, filepath.FromSlash(p))

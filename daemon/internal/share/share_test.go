@@ -63,8 +63,7 @@ func setup(t *testing.T) (master, image string, h *handler, srv *httptest.Server
 	write(t, master+"/pairing/00001111-A.json", "key")
 	write(t, master+"/devices/00003333-C.json", `{"udid":"00003333-C"}`) // only the apps, so not shared
 	write(t, master+"/pairing/00003333-C.json", "key")
-	write(t, master+"/wda/WebDriverAgent.ipa", "wda")
-	write(t, master+"/wda/Companion.ipa", "companion")
+	write(t, master+"/wda/WebDriverAgent.ipa", "left by an older version, so not shared")
 	write(t, image+"/BuildManifest.plist", "image")
 	write(t, image+"/Firmware/a.trustcache", "cache")
 	write(t, image+"/.DS_Store", "junk")
@@ -95,7 +94,7 @@ func TestSync(t *testing.T) {
 	if !f.Due() {
 		t.Error("never synced, so it is due")
 	}
-	if r := pull(); r.Phones != 1 || len(r.Updated) != 6 || len(r.Removed) != 0 {
+	if r := pull(); r.Phones != 1 || len(r.Updated) != 4 || len(r.Removed) != 0 {
 		t.Fatalf("%+v", r)
 	}
 	key := filepath.Join(f.reg.Dir, "pairing", "00001111-A.json")
@@ -165,13 +164,15 @@ func TestServerRefuses(t *testing.T) {
 }
 
 func TestFollowerRefusesBadMaster(t *testing.T) {
+	const imageFile = "image/BuildManifest.plist"
 	for name, file := range map[string]File{
 		"outside":     {Path: "../evil", SHA256: "x"},
+		"old master":  {Path: "wda/WebDriverAgent.ipa"},
 		"config":      {Path: "state/sync.json"},
 		"hidden dir":  {Path: "image/../../evil"},
 		"wrong hash":  {Path: "pairing/00001111-A.json", Size: 4, SHA256: "00"},
-		"too large":   {Path: wdaPath, Size: maxFile + 1},
-		"longer body": {Path: wdaPath, Size: 1, SHA256: "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"},
+		"too large":   {Path: imageFile, Size: maxFile + 1},
+		"longer body": {Path: imageFile, Size: 1, SHA256: "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

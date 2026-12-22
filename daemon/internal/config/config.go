@@ -50,7 +50,7 @@ type Config struct {
 
 type Paths struct {
 	Config string // config.toml
-	Data   string // devices/, pairing/, wda/, state/
+	Data   string // devices/, pairing/, apple/, state/
 }
 
 // DefaultPaths returns the normal locations. AIRSWIPE_CONFIG and AIRSWIPE_DATA override them.

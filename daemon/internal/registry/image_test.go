@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -63,21 +62,5 @@ func TestConfiguredImage(t *testing.T) {
 	}
 	if r.ImageDir("") != filepath.Join(r.Dir, "image") {
 		t.Error("wrong default folder")
-	}
-}
-
-// The companion app is built with its own list of the same files.
-func TestSameImageAsCompanion(t *testing.T) {
-	raw, err := os.ReadFile("../../../companion/build.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(raw), "ddi="+imageURL+"\n") {
-		t.Error("another address")
-	}
-	for name, sum := range imageFiles {
-		if !strings.Contains(string(raw), name+" "+sum+"\n") {
-			t.Errorf("another %s", name)
-		}
 	}
 }

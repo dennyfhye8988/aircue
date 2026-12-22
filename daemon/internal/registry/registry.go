@@ -13,7 +13,6 @@ import (
 	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
 	"github.com/nicorobinreal/airswipe/daemon/internal/files"
-	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
 )
 
 // Device is devices/<udid>.json.
@@ -23,11 +22,11 @@ type Device struct {
 	TailscaleID string `json:"tailscale_id,omitempty"` // stable; the IP can change
 	IP          string `json:"ip,omitempty"`           // last known Tailscale IP; "" without remote access
 	Port        int    `json:"port"`                   // pairing port
-	WDABundleID string `json:"-"`                      // from the signed WDA; "" if there is none
+	WDABundleID string `json:"-"`                      // of the airswipe app; "" before `airswipe login`
 }
 
 // Remote reports whether this computer can control the phone over Tailscale. Otherwise the
-// phone only has the apps.
+// phone only has the app.
 func (d Device) Remote() bool { return d.IP != "" }
 
 // PairingPort is where iPhones listen for paired computers.
@@ -46,50 +45,23 @@ func (r Registry) PairingPath(d Device) string {
 
 func (r Registry) installedPath(d Device) string { return filepath.Join(r.Dir, "installed", d.UDID) }
 
-// Installed returns the WDA build that was last seen on the phone, or "".
+// Installed returns the note about the app on the phone from last time, or "".
 func (r Registry) Installed(d Device) string {
 	raw, _ := os.ReadFile(r.installedPath(d))
 	return strings.TrimSpace(string(raw))
 }
 
-// SaveInstalled remembers the WDA build on the phone.
-func (r Registry) SaveInstalled(d Device, build string) error {
-	return files.Write(r.installedPath(d), []byte(build+"\n"))
+// SaveInstalled remembers which app is on the phone.
+func (r Registry) SaveInstalled(d Device, note string) error {
+	return files.Write(r.installedPath(d), []byte(note+"\n"))
 }
-
-// WDAPath is the signed airswipe app, which stands in for WDA: an .ipa, or an .app folder.
-// The file keeps WDA's name, so that older files and computers still work.
-func (r Registry) WDAPath() string {
-	ipa := filepath.Join(r.Dir, "wda", "WebDriverAgent.ipa")
-	if _, err := os.Stat(ipa); err == nil {
-		return ipa
-	}
-	return filepath.Join(r.Dir, "wda", "WebDriverAgent.app")
-}
-
-// SignedPath is the signed app that wda up uses.
-func (r Registry) SignedPath() string {
-	if apple.BundleID(r.Dir) != "" {
-		return apple.SignedPath(r.Dir)
-	}
-	return r.WDAPath()
-}
-
-// CompanionPath is the signed companion app ("airswipe setup"), signed with the airswipe app.
-func (r Registry) CompanionPath() string { return filepath.Join(r.Dir, "wda", "Companion.ipa") }
 
 func (r Registry) List() ([]Device, error) {
 	files, err := filepath.Glob(filepath.Join(r.Dir, "devices", "*.json"))
 	if err != nil {
 		return nil, err
 	}
-	bundleID := ""
-	if app, err := phone.ReadSignedApp(r.WDAPath()); err == nil {
-		bundleID = app.BundleID
-	}
-	if id := apple.BundleID(r.Dir); id != "" {
-		bundleID = id
-	}
+	bundleID := apple.BundleID(r.Dir)
 	devices := []Device{}
 	for _, f := range files {
 		raw, err := os.ReadFile(f)

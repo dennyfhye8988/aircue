@@ -164,7 +164,7 @@ func team(dir string) string {
 }
 
 // BundleID returns the ID of the app that is signed with the Apple account in the data folder, or
-// "" if there is none. Then the app from Xcode is used, until that goes away.
+// "" if there is none.
 func BundleID(data string) string {
 	if t := team(filepath.Join(data, "apple")); t != "" {
 		return appID + "." + t

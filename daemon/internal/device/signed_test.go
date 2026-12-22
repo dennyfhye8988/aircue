@@ -97,7 +97,7 @@ func TestKnownSigned(t *testing.T) {
 		"other version": knownSigned(note, "id", 6),
 		"other account": knownSigned(note, "id2", 5),
 		"ends soon":     knownSigned(signedNote("id", 5, time.Now().Add(time.Hour)), "id", 5),
-		"from Xcode":    knownSigned("20261222150832", "id", 5),
+		"from before":   knownSigned("20261222150832", "id", 5),
 		"nothing":       knownSigned("", "id", 5),
 	} {
 		if got {

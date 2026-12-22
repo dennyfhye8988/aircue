@@ -12,7 +12,6 @@ final class Main: XCTestCase {
 
     @MainActor func testAirswipe() {
         Agent.record("test started")
-        if ProcessInfo.processInfo.environment["AIRSWIPE_KEYTEST"] != nil { Agent.record("key from the companion: \(Key.load() == "airswipe-shared-test"), any key: \(Key.load() != nil)") }
         for n in Phone.startupDone() { Agent.record("startup: \(n)") }
         Phone.shortenWaits()
         Hand.size = UIScreen.main.bounds.size
@@ -23,9 +22,6 @@ final class Main: XCTestCase {
             NotificationCenter.default.addObserver(forName: n, object: nil, queue: nil) { _ in
                 Hand.selfInFront = front
                 Agent.record(front ? "in front" : "in the background")
-                // The key may have been entered in the companion app meanwhile, if there is one.
-                if front { Task { @MainActor in Agent.shared.hasKey = Key.load() != nil } }
-
             }
         }
         Voice.shared.serve()

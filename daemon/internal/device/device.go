@@ -4,12 +4,14 @@ package device
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
 	"github.com/nicorobinreal/airswipe/daemon/internal/config"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
 	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
@@ -226,9 +228,9 @@ func (d *Device) Up(ctx context.Context, opts UpOptions, emit func(Event)) (err 
 	}
 	assumed := false // that the right WDA is installed, because it was last time
 	if err := step("install", 180*time.Second, func(ctx context.Context) (string, bool, error) {
-		if build, ok := a.link.KnownWDA(); ok {
+		if pin, ok := a.link.KnownWDA(); ok {
 			assumed = true
-			return "build " + build + ", as last time", true, nil
+			return fmt.Sprintf("version %d, as last time", pin), true, nil
 		}
 		return a.link.PrepareWDA(ctx)
 	}); err != nil {
@@ -545,7 +547,7 @@ type Info struct {
 	UDID   string `json:"udid"`
 	Alias  string `json:"alias,omitempty"`
 	IP     string `json:"ip,omitempty"`
-	Remote bool   `json:"remote"` // false: the phone only has the apps
+	Remote bool   `json:"remote"` // false: the phone only has the app
 	State
 	SignedWDA *SignedWDA `json:"signed_wda,omitempty"` // the signed file on this computer
 }
@@ -557,7 +559,7 @@ type SignedWDA struct {
 
 func (d *Device) Info() Info {
 	i := Info{UDID: d.info.UDID, Alias: d.info.Alias, IP: d.info.IP, Remote: d.info.Remote(), State: d.State()}
-	if app, err := phone.ReadSignedApp(d.reg.SignedPath()); err == nil {
+	if app, err := phone.ReadSignedApp(apple.SignedPath(d.reg.Dir)); err == nil {
 		i.SignedWDA = &SignedWDA{Build: app.Build, Expires: app.Expires}
 	}
 	return i

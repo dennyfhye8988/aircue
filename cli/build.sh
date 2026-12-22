@@ -14,9 +14,6 @@ if [ $# -eq 2 ]; then
   target="--target=bun-$1-$2"
 fi
 mkdir -p "$out"
-# The source of the phone apps, which the CLI builds and signs on a Mac. Without downloads and builds.
-COPYFILE_DISABLE=1 tar -czf dist/apps.tar.gz -C .. --exclude build --exclude DDI --exclude libidevice_ffi.a \
-  --exclude xcuserdata --exclude .DS_Store app companion
 # The app as it is distributed, and the program that talks to Apple. Releases build them on other computers and put
 # them in parts/, as the app needs a Mac and Rust doesn't build for other systems here.
 if [ -e "parts/airswipe.ipa" ]; then cp parts/airswipe.ipa "$out/"

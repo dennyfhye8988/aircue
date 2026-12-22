@@ -103,7 +103,7 @@ func (f *fakePhone) PrepareImage(context.Context) (string, bool, error) {
 	}
 	return "", true, nil
 }
-func (f *fakePhone) KnownWDA() (string, bool) { return "1", f.known }
+func (f *fakePhone) KnownWDA() (int, bool) { return 1, f.known }
 func (f *fakePhone) PrepareWDA(context.Context) (string, bool, error) {
 	f.checks++
 	was := f.missing
@@ -134,7 +134,7 @@ func (f *fakePhone) StartWDA(ctx context.Context, _ func()) (driver, error) {
 	return fakeDriver{f, f.wdaDone}, nil
 }
 func (f *fakePhone) Inspect(context.Context) Inspection {
-	return Inspection{ImageMounted: true, DevModeOff: f.devModeOff, Build: "1", LockTaken: f.held}
+	return Inspection{ImageMounted: true, DevModeOff: f.devModeOff, Pin: 1, Ours: 1, LockTaken: f.held}
 }
 func (f *fakePhone) Dial(ctx context.Context, _ int) (net.Conn, error) {
 	return (&net.Dialer{}).DialContext(ctx, "tcp", f.wda.Listener.Addr().String())

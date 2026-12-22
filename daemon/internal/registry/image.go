@@ -14,8 +14,7 @@ import (
 )
 
 // imageURL is a public copy of Apple's developer disk image 27.2 (27B52), as a cryptex. The
-// checksums below pin its content, and Apple signs it for each phone. The companion app
-// carries the same files; see companion/build.sh.
+// checksums below pin its content, and Apple signs it for each phone.
 const imageURL = "https://raw.githubusercontent.com/doronz88/DeveloperDiskImage/a9ae4c1c47105d195d860badf04c0e2a835b99d8/PersonalizedImages/Xcode_iOS_DDI_Cryptex"
 
 var imageFiles = map[string]string{

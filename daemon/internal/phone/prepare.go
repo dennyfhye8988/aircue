@@ -140,21 +140,7 @@ func (s *Session) userApps(ctx context.Context) ([]installationproxy.AppInfo, er
 	})
 }
 
-// InstalledBuild returns the build number of an installed app, or "" if it isn't installed.
-func (s *Session) InstalledBuild(ctx context.Context, bundleID string) (string, error) {
-	apps, err := s.userApps(ctx)
-	if err != nil {
-		return "", err
-	}
-	for _, a := range apps {
-		if a.CFBundleIdentifier() == bundleID {
-			return fmt.Sprint(a[installationproxy.CFBundleVersion]), nil
-		}
-	}
-	return "", nil
-}
-
-// Install installs a signed .ipa or .app.
+// Install installs a signed .ipa.
 func (s *Session) Install(ctx context.Context, file string) error {
 	_, err := within(ctx, func() (struct{}, error) {
 		c, err := zipconduit.New(s.Device)
@@ -167,13 +153,12 @@ func (s *Session) Install(ctx context.Context, file string) error {
 	return err
 }
 
-// SignedApp describes a signed .ipa or .app on this computer.
+// SignedApp describes a signed .ipa on this computer.
 type SignedApp struct {
 	BundleID string
 	Build    string
 	Expires  time.Time
-	UDIDs    []string
-	Pin      int    // the version of the airswipe app; 0 in builds from Xcode
+	Pin      int    // the version of the airswipe app
 	Profile  string // its UUID
 }
 
@@ -241,14 +226,11 @@ func ReadSignedApp(file string) (SignedApp, error) {
 		return app, err
 	}
 	pin, _ := strconv.Atoi(infoPlist.Pin)
-	return SignedApp{infoPlist.ID, infoPlist.Build, profile.ExpirationDate, profile.ProvisionedDevices, pin, profile.UUID}, nil
+	return SignedApp{infoPlist.ID, infoPlist.Build, profile.ExpirationDate, pin, profile.UUID}, nil
 }
 
-// readFromApp reads a file at the top of an .ipa or .app.
+// readFromApp reads a file at the top of the app in an .ipa.
 func readFromApp(file, name string) ([]byte, error) {
-	if !strings.HasSuffix(file, ".ipa") {
-		return os.ReadFile(filepath.Join(file, name))
-	}
 	z, err := zip.OpenReader(file)
 	if err != nil {
 		return nil, err
@@ -268,7 +250,7 @@ func readFromApp(file, name string) ([]byte, error) {
 }
 
 // AirswipePins returns the version of every airswipe app on the phone, by bundle ID: other Apple
-// accounts give it other IDs. Builds from Xcode have no version and are left out.
+// accounts give it other IDs. Older apps, from Xcode, have no version and are left out.
 func (s *Session) AirswipePins(ctx context.Context) (map[string]int, error) {
 	apps, err := s.userApps(ctx)
 	if err != nil {

@@ -54,12 +54,12 @@ test("a phone with only the apps", async () => {
   addPhone("00001111-AAAA", "one");
   writeFileSync(join(dir, "data", "devices", "00003333-CCCC.json"), JSON.stringify({ udid: "00003333-CCCC", alias: "apps" }));
   expect((await run("status", "apps", "--json")).json()).toMatchObject({ remote: false, state: "down" });
-  expect((await run("status", "apps")).out).toContain("only the apps");
+  expect((await run("status", "apps")).out).toContain("only the app");
   expect((await run("wda", "up", "--json")).json().message).toContain("pairing record"); // chose the other phone
   const up = await run("wda", "up", "apps", "--json");
   expect([up.code, up.json().fix]).toEqual([17, expect.stringContaining("onboard --remote")]);
   expect((await run("doctor", "apps", "--json")).json().checks[0]).toMatchObject({ name: "remote", status: "ok" });
-  expect((await run("device", "remove", "apps")).out).toContain("apps stay on the phone");
+  expect((await run("device", "remove", "apps")).out).toContain("app stays on the phone");
 });
 
 test("removes a phone", async () => {

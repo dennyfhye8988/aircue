@@ -1,4 +1,5 @@
-import { source as wda } from "./signing.ts";
+// The airswipe app answers WebDriverAgent's HTTP API, which is documented there.
+const wda = "https://github.com/appium/WebDriverAgent";
 import { version } from "./version.ts";
 
 const release = version.includes("dev") ? "" : ` -- --branch v${version}`;
@@ -40,7 +41,6 @@ Set up
   airswipe device onboard           Set up the iPhone on the cable: log in to Apple, install the app (Mac)
   airswipe device onboard --remote  Also control it from this computer, over Tailscale
   airswipe device remove PHONE      Forget a phone
-  airswipe signing renew            Build and sign the phone apps again (Mac with Xcode)
   airswipe sync serve               Share this Mac's phones with your other computers
   airswipe sync                     Get the phones from the master Mac
   airswipe config                   Show the settings; also config get, set and unset
@@ -191,19 +191,12 @@ An agent can run this, but logging in needs a terminal: run \`airswipe login\` t
 computers still work; to end those, first run
 airswipe device onboard --remote --new-key.`,
 
-  "signing renew": `airswipe signing renew: build and sign the airswipe app and its companion with Xcode, for all
-phones. The next airswipe wda up installs them; phones without remote access get them on the cable,
-with airswipe device onboard. Other computers get it with airswipe sync.
-
-  --allow-account-changes
-                Let Xcode change the Apple account if it must: register phones, renew profiles or
-                create a certificate. It never revokes certificates`,
-
   "sync serve": `airswipe sync serve: on the master, share its phones over Tailscale until Ctrl-C. Your own
-Tailscale user's computers, and those with a tag in sync.allow_tags, can get the pairing keys.`,
+Tailscale user's computers, and those with a tag in sync.allow_tags, can get the pairing keys,
+and the Apple login and signing key.`,
 
-  sync: `airswipe sync: on a follower, get the phones, pairing keys and signed apps from the master, where
-airswipe sync serve must be running. First: airswipe config set master NAME`,
+  sync: `airswipe sync: on a follower, get the phones, pairing keys, Apple login and signing key from the
+master, where airswipe sync serve must be running. First: airswipe config set master NAME`,
 
   skill: `airswipe skill: print the skill that tells agents how to use airswipe.
 

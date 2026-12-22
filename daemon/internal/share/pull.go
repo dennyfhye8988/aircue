@@ -31,17 +31,16 @@ import (
 )
 
 const (
-	wdaPath       = "wda/WebDriverAgent.ipa"
-	companionPath = "wda/Companion.ipa"
-	identityPath  = "apple/identity.p12"
-	profilePath   = "apple/app.mobileprovision"
-	signedPath    = "apple/airswipe.ipa"
-	maxFile       = 200 << 20
-	maxFiles      = 1000
-	maxManifest   = 1 << 20
+	identityPath = "apple/identity.p12"
+	profilePath  = "apple/app.mobileprovision"
+	signedPath   = "apple/airswipe.ipa"
+	maxFile      = 200 << 20
+	maxFiles     = 1000
+	maxManifest  = 1 << 20
 )
 
 // synced are the folders that the master decides about.
+// wda had the apps signed with Xcode, by older versions. No master has it now, so it is emptied.
 var synced = []string{"devices", "pairing", "wda", "image", "apple"}
 
 // applePaths are what followers need to sign the app and get profiles themselves: the login, the
@@ -58,7 +57,7 @@ var ErrOlder = errors.New("its airswipe app is older than the master's")
 
 // validPath says which files a master may write here.
 func validPath(p string) bool {
-	return p == wdaPath || p == companionPath || slices.Contains(applePaths, p) || devicePath.MatchString(p) || imagePath.MatchString(p)
+	return slices.Contains(applePaths, p) || devicePath.MatchString(p) || imagePath.MatchString(p)
 }
 
 func trimFiles(p string) string { return strings.TrimPrefix(p, "/v1/files/") }
