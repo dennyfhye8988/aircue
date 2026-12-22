@@ -17,6 +17,20 @@ mkdir -p "$out"
 # The source of the phone apps, which the CLI builds and signs on a Mac. Without downloads and builds.
 COPYFILE_DISABLE=1 tar -czf dist/apps.tar.gz -C .. --exclude build --exclude DDI --exclude libidevice_ffi.a \
   --exclude xcuserdata --exclude .DS_Store app companion
+# The app as it is distributed, and the program that talks to Apple. Releases build them on other computers and put
+# them in parts/, as the app needs a Mac and Rust doesn't build for other systems here.
+if [ -e "parts/airswipe.ipa" ]; then cp parts/airswipe.ipa "$out/"
+elif [ "$(uname -s)" = Darwin ]; then
+  [ -z "$(find ../app -newer ../app/build/airswipe.ipa -type f -not -path '*/build/*' 2>/dev/null | head -1)" ] && [ -e ../app/build/airswipe.ipa ] || ../app/package.sh >/dev/null
+  cp ../app/build/airswipe.ipa "$out/"
+fi
+if [ $# -eq 2 ]; then
+  if [ -e "parts/airswipe-apple-$1-$2" ]; then install -m 755 "parts/airswipe-apple-$1-$2" "$out/airswipe-apple"; fi
+elif command -v cargo >/dev/null; then
+  (cd ../apple && cargo build --release --locked --quiet)
+  cp ../apple/target/release/airswipe-apple "$out/"
+fi
+[ -e "$out/airswipe.ipa" ] && [ -e "$out/airswipe-apple" ] || echo "without the app or airswipe-apple, \`airswipe login\` and \`install\` won't work" >&2
 (cd ../daemon && CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$version" -o "../cli/$out/airswiped" ./cmd/airswiped)
 node_modules/.bin/bun build --compile ${target:-} --define "VERSION=\"$version\"" src/main.ts --outfile "$out/airswipe" >/dev/null
 echo "built $version in $(pwd)/$out"

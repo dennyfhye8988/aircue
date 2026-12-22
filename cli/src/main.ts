@@ -1,11 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import * as apple from "./apple.ts";
 import { call, ensure, events, running, stop, wda, type Check, type Phone } from "./daemon.ts";
 import { CliError, fail, type Failure } from "./errors.ts";
 import * as help from "./help.ts";
 import { logPath, socketPath } from "./paths.ts";
-import { onboard } from "./onboard.ts";
+import { freeName, onboard, type UsbPhone } from "./onboard.ts";
 import { share } from "./share.ts";
 import * as signing from "./signing.ts";
 import * as settings from "./settings.ts";
@@ -25,6 +26,7 @@ const options = {
   remote: { type: "boolean" },
   "new-key": { type: "boolean" },
   "allow-account-changes": { type: "boolean" },
+  "new-profile": { type: "boolean" },
   phone: { type: "string" },
   lines: { type: "string", short: "n" },
 } as const;
@@ -81,7 +83,12 @@ async function up(p: Phone, flags: Flags): Promise<void> {
   const query = new URLSearchParams();
   if (flags.wait) query.set("wait", "true");
   if (flags.return) query.set("return", "true");
-  for await (const e of events("POST", `${phonePath(p.udid)}/up?${query}`)) {
+  await progress(`${phonePath(p.udid)}/up?${query}`);
+}
+
+/** Shows the steps of a longer request. */
+async function progress(path: string): Promise<void> {
+  for await (const e of events("POST", path)) {
     if (e.status === "done") return;
     if (e.status === "fail" && !e.step) throw new CliError(e.error!);
     if (e.status === "info") note(`  ${e.detail}`);
@@ -91,7 +98,40 @@ async function up(p: Phone, flags: Flags): Promise<void> {
   throw fail("lost", "the background service stopped", "run `airswipe logs`, then try again");
 }
 
+/** The phone to install on: the one called name, the one on the cable, which is added if it is new, or the only one. */
+async function phoneToInstall(name?: string): Promise<Phone> {
+  if (name) return findPhone(name);
+  await ensure();
+  const usb = settings.get("master").value ? [] : await call<UsbPhone[]>("GET", "/v1/usb").catch(() => []);
+  if (usb.length !== 1) return findPhone();
+  const [{ udid, trusted }] = usb as [UsbPhone];
+  const known = (await call<Phone[]>("GET", "/v1/devices")).find((p) => p.udid === udid);
+  if (known) return known;
+  if (!trusted) throw fail("needs_human", "the iPhone on the cable doesn't trust this computer", "unlock it, tap Trust and enter the passcode, then try again");
+  await call("POST", `/v1/usb/${udid}/save?${new URLSearchParams({ alias: await freeName() })}`);
+  return call<Phone>("GET", phonePath(udid));
+}
+
 const commands: Record<string, Command> = {
+  login: {
+    maxArgs: 0,
+    async run() {
+      const t = await apple.login(note);
+      print({ team: t.id, name: t.name }, `Logged in, and ready to sign for ${t.name ?? t.id}. Next: airswipe install, with the iPhone on the cable.`);
+    },
+  },
+
+  install: {
+    maxArgs: 1,
+    phone: "argument",
+    flags: ["new-profile"],
+    async run([name], flags) {
+      const p = await phoneToInstall(name);
+      await progress(`${phonePath(p.udid)}/install?new_profile=${!!flags["new-profile"]}`);
+      print({ udid: p.udid, installed: true }, `airswipe is installed on ${nameOf(p)}. If iOS says the developer isn't trusted, open Settings > General >\nVPN & Device Management on the iPhone, tap the Apple account and trust it. That is needed once.`);
+    },
+  },
+
   status: {
     maxArgs: 1,
     phone: "argument",

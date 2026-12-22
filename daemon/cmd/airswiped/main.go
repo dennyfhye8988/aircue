@@ -19,6 +19,7 @@ import (
 
 	"github.com/danielpaulus/go-ios/ios/golog"
 
+	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
 	"github.com/nicorobinreal/airswipe/daemon/internal/config"
 	"github.com/nicorobinreal/airswipe/daemon/internal/device"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
@@ -51,6 +52,7 @@ func run() error {
 		return err
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil)) // the CLI sends this to a file
+	slog.SetDefault(log)
 	// go-ios logs whole messages at lower levels, and those can hold what is on screen.
 	golog.SetLogger(slog.New(slog.NewTextHandler(io.Discard, nil)))
 
@@ -73,7 +75,7 @@ func run() error {
 	defer closeSocket()
 
 	devices := device.NewManager(reg, cfg, device.NewConnector(cfg, reg, version), log)
-	s := server.New(devices, reg, cfg, log, version, func() bool {
+	s := server.New(devices, apple.Beside(paths.Data, cfg.Signing.AnisetteURL), reg, cfg, log, version, func() bool {
 		now, err := config.Load(paths.Config)
 		return err != nil || !reflect.DeepEqual(now, cfg)
 	})

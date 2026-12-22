@@ -1,0 +1,117 @@
+import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
+import { fail } from "./errors.ts";
+import { applePath, dataDir } from "./paths.ts";
+import * as settings from "./settings.ts";
+
+interface Team {
+  id: string;
+  name?: string;
+  type?: string;
+}
+
+interface Message {
+  event: "code" | "done" | "error";
+  sms?: boolean;
+  numbers?: { id: number; ends: string }[];
+  problem?: string;
+  code?: string;
+  message?: string;
+  teams?: Team[];
+}
+
+const dir = () => join(dataDir(), "apple");
+
+/** Runs airswipe-apple. answer replies to its questions, one JSON object per line. */
+async function helper(args: string[], input?: object, answer?: (m: Message) => Promise<object>): Promise<Message> {
+  const url = settings.get("signing.anisette_url").value as string | null;
+  const p = spawn(applePath(), args, { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, AIRSWIPE_ANISETTE_URL: url ?? "" } });
+  const started = new Promise<void>((resolve, reject) => {
+    p.on("spawn", resolve);
+    p.on("error", () => reject(fail("not_configured", "the airswipe-apple program is missing from this installation", "install airswipe again with install.sh")));
+  });
+  p.stdin.on("error", () => {});
+  await started;
+  if (input) p.stdin.write(JSON.stringify(input) + "\n");
+  let last: Message | undefined;
+  try {
+    for await (const line of createInterface({ input: p.stdout })) {
+      last = JSON.parse(line) as Message;
+      if (last.event === "code" && answer) p.stdin.write(JSON.stringify(await answer(last)) + "\n");
+    }
+  } finally {
+    p.kill();
+  }
+  if (last?.event === "done") return last;
+  const fixes: Record<string, string> = {
+    login: "check the email and password, and that this computer is online, then run `airswipe login` again",
+    session: "run `airswipe login` again",
+    certificate: "airswipe never ends other certificates. Use the computer or tool that made it, use another Apple account, or revoke it yourself if nothing needs it",
+  };
+  throw fail("error", last?.message ? `Apple login: ${last.message}` : "airswipe-apple stopped without an answer", fixes[last?.code ?? ""] ?? "try again");
+}
+
+async function ask(question: string, hidden = false): Promise<string> {
+  // The terminal itself hides what is typed. It is restored also after Ctrl-C.
+  const echo = (on: boolean) => void spawnSync("stty", [on ? "echo" : "-echo"], { stdio: ["inherit", "ignore", "ignore"] });
+  const restore = () => {
+    echo(true);
+    process.stderr.write("\n");
+    process.exit(130);
+  };
+  const rl = createInterface({ input: process.stdin });
+  process.stderr.write(question);
+  if (hidden) {
+    echo(false);
+    process.once("SIGINT", restore);
+  }
+  try {
+    return await new Promise((resolve, reject) => {
+      rl.once("line", resolve);
+      rl.once("close", () => reject(fail("needs_human", "nothing was entered", "run `airswipe login` again")));
+    });
+  } finally {
+    if (hidden) {
+      echo(true);
+      process.off("SIGINT", restore);
+      process.stderr.write("\n");
+    }
+    rl.removeAllListeners("close");
+    rl.close();
+  }
+}
+
+/** Logs in to Apple, and makes the signing certificate if the account has none. */
+export async function login(note: (s: string) => void): Promise<Team> {
+  if (settings.get("master").value) throw fail("usage", "this computer follows a master", "log in on the master");
+  if (!process.stdin.isTTY) throw fail("needs_human", "logging in to Apple needs a person", "run `airswipe login` in a terminal");
+  note("airswipe signs its app with an Apple account. A free one works; a spare one is safest.");
+  note("The password goes only to Apple and isn't saved. A server run by iloader's makers helps this computer look");
+  note("like a Mac to Apple; it doesn't get your password. To use another: airswipe config set signing.anisette_url URL\n");
+  const email = (await ask("Apple account email: ")).trim();
+  const password = await ask("Password: ", true);
+  if (!email || !password) throw fail("usage", "the email and password can't be empty", "run `airswipe login` again");
+  const { teams = [] } = await helper(["login", dir()], { email, password }, async (m) => {
+    if (m.problem) note(`Apple said: ${m.problem}`);
+    const other = m.sms ? "devices" : m.numbers?.length ? "sms" : "";
+    const code = (await ask(`Code from ${m.sms ? "the text message" : "your Apple device"}${other ? ` (or "${other}" to get it ${m.sms ? "on your Apple devices" : "as a text message"})` : ""}: `)).trim();
+    if (code === "sms" && m.numbers?.length) return { sms: m.numbers[0]!.id };
+    if (code === "devices") return { devices: true };
+    return { code: code.replace(/\s/g, "") };
+  });
+  const chosen = settings.get("signing.team").value;
+  const team = teams.length === 1 && !chosen ? teams[0]! : teams.find((t) => t.id === chosen);
+  if (!team) {
+    const list = teams.map((t) => `${t.id} (${t.name ?? t.type ?? "no name"})`).join(", ") || "none";
+    throw fail("not_configured", chosen ? `the account isn't in team ${chosen}; its teams: ${list}` : `the account has these teams: ${list}`, "choose one: airswipe config set signing.team TEAM, then run `airswipe login` again");
+  }
+  note("  logged in; checking the signing certificate");
+  await helper(["certificate", dir(), team.id]);
+  const file = join(dir(), "account.json");
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  writeFileSync(file + ".new", JSON.stringify({ team: team.id }) + "\n", { mode: 0o600 });
+  renameSync(file + ".new", file);
+  return team;
+}

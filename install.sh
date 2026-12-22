@@ -42,7 +42,10 @@ main() {
   "$work/airswipe" --version >/dev/null || die "the new version doesn't run on this computer; nothing was changed"
 
   # A running program keeps its old file.
-  mv -f "$work/airswiped" "$bin/airswiped"
+  # airswipe.ipa and airswipe-apple are for signing; releases before them don't have them.
+  for f in airswipe.ipa airswipe-apple airswiped; do
+    [ ! -e "$work/$f" ] || mv -f "$work/$f" "$bin/$f"
+  done
   mv -f "$work/airswipe" "$bin/airswipe"
   echo "  installed $("$bin/airswipe" --version) in $bin" >&2
   case ":$PATH:" in

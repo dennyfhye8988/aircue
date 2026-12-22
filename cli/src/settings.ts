@@ -26,6 +26,7 @@ export const settings: Record<string, Setting> = {
   "apps.blocked": { default: [] },
   "sync.interval": { default: "10m", check: duration },
   "sync.allow_tags": { default: ["tag:ios-runner"] },
+  "signing.anisette_url": { default: null, check: (v) => (/^https:\/\/[^\s/]+(\/\S*)?$/.test(v) ? undefined : "use an https:// address") },
   "signing.team": { default: null, check: (v) => (/^[A-Z0-9]{10}$/.test(v) ? undefined : "use the 10-character team ID") },
 };
 

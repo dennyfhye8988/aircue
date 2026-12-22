@@ -1,0 +1,112 @@
+package device
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
+	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+)
+
+// signer signs the app for a phone. Tests replace it.
+type signer interface {
+	Pin() (int, error)
+	Sign(ctx context.Context, udid string, newProfile bool) (apple.Signed, error)
+}
+
+// Install signs the airswipe app with the Apple account of this computer and installs it, and the
+// developer disk image if that is missing. It uses the cable if the phone is on it.
+func (d *Device) Install(ctx context.Context, s signer, connect connector, newProfile bool, emit func(Event)) error {
+	select {
+	case d.op <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-d.op }()
+	d.finishEnding()
+	d.mu.Lock()
+	up := d.cur != nil
+	d.mu.Unlock()
+	if up { // installing would end the app
+		return fault.New(fault.Busy, "the phone is in use", "run `airswipe wda down`, then try again")
+	}
+	step := func(name string, limit time.Duration, f func(context.Context) (string, bool, error)) error {
+		emit(Event{Step: name, Status: "start"})
+		start := time.Now()
+		ctx, cancel := context.WithTimeout(ctx, limit)
+		defer cancel()
+		detail, skipped, err := f(ctx)
+		e := Event{Step: name, Status: "ok", MS: time.Since(start).Milliseconds(), Detail: detail}
+		if skipped {
+			e.Status = "skip"
+		}
+		if err != nil {
+			e.Status, e.Error = "fail", fault.At(name, err)
+			err = e.Error
+		}
+		emit(e)
+		d.log.Info("install step", "step", name, "status", e.Status, "ms", e.MS)
+		return err
+	}
+
+	pin, err := s.Pin()
+	if err != nil {
+		return err
+	}
+	l, err := connect(ctx, d.info, step)
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	// Another computer may be using the app.
+	var lock lease
+	if err := step("lock", 60*time.Second, func(ctx context.Context) (_ string, _ bool, err error) {
+		lock, err = l.AcquireLock(ctx, false)
+		return "", false, err
+	}); err != nil {
+		return err
+	}
+	defer func() { _ = lock.Release() }()
+	if err := step("check", 20*time.Second, func(ctx context.Context) (string, bool, error) {
+		if locked, err := l.Locked(ctx); err == nil && locked {
+			return "", false, lockedError()
+		}
+		installed, err := l.InstalledPin(ctx)
+		if err != nil {
+			return "", false, err
+		}
+		if installed > pin {
+			return "", false, fault.New(fault.VersionMismatch, fmt.Sprintf("the phone has a newer airswipe app (version %d) than this computer (version %d)", installed, pin), "run `airswipe update`, then try again")
+		}
+		if installed == 0 {
+			return "not installed yet", false, nil
+		}
+		return fmt.Sprintf("the phone has version %d", installed), false, nil
+	}); err != nil {
+		return err
+	}
+	var app apple.Signed
+	if err := step("sign", 120*time.Second, func(ctx context.Context) (string, bool, error) {
+		var err error
+		if app, err = s.Sign(ctx, d.info.UDID, newProfile); err != nil {
+			return "", false, err
+		}
+		detail := fmt.Sprintf("version %d, valid until %s", app.Pin, app.Expires.Local().Format("2006-01-02 15:04"))
+		if app.NewProfile != "" {
+			detail += "; new profile, as " + app.NewProfile
+		}
+		return detail, app.Reused, nil
+	}); err != nil {
+		return err
+	}
+	if app.Warning != "" {
+		emit(Event{Step: "sign", Status: "info", Detail: app.Warning})
+	}
+	if err := step("install", 180*time.Second, func(ctx context.Context) (string, bool, error) {
+		return "", false, l.Install(ctx, app.File)
+	}); err != nil {
+		return err
+	}
+	return step("ddi", 120*time.Second, l.PrepareImage)
+}

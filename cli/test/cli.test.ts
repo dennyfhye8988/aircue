@@ -146,14 +146,20 @@ test("updates itself from a release", async () => {
     expect(r.exitCode).toBe(0);
     return join(import.meta.dir, "..", "dist", platform.join("-"));
   };
+  // Stand-ins: building the real ones needs Xcode and Rust.
+  const withParts = (folder: string) => {
+    for (const f of ["airswipe.ipa", "airswipe-apple"]) writeFileSync(join(folder, f), f);
+    return folder;
+  };
   const releases = join(dir, "releases");
   const tools = join(dir, "tools");
   const home = join(dir, "bin");
   for (const d of [releases, tools, home]) mkdirSync(d);
   const sh = (cmd: string) => expect(Bun.spawnSync(["sh", "-c", cmd], { cwd: releases }).exitCode).toBe(0);
   const archive = `airswipe-${platform.join("-")}.tar.gz`;
-  sh(`tar -czf ${archive} -C ${build("0.0.2")} airswipe airswiped && (shasum -a 256 ${archive} || sha256sum ${archive}) > SHA256SUMS`);
-  sh(`cp ${build("0.0.1")}/airswipe* ${home}/`);
+  sh(`tar -czf ${archive} -C ${withParts(build("0.0.2"))} airswipe airswiped airswipe.ipa airswipe-apple && (shasum -a 256 ${archive} || sha256sum ${archive}) > SHA256SUMS`);
+  const old = build("0.0.1");
+  sh(`cp ${old}/airswipe ${old}/airswiped ${home}/`); // from before those files
 
   const gh = (script: string) => {
     writeFileSync(join(tools, "gh"), `#!/bin/sh\n${script}\n`);
@@ -185,7 +191,7 @@ test("updates itself from a release", async () => {
   expect((await airswipe("--version")).version).toBe("0.0.2");
   expect(await airswipe("update")).toMatchObject({ version: "0.0.2", updated: false });
   expect((await airswipe("status")).code).toBe(0); // the new service starts
-  expect(readdirSync(home).sort()).toEqual(["airswipe", "airswiped"]);
+  expect(readdirSync(home).sort()).toEqual(["airswipe", "airswipe-apple", "airswipe.ipa", "airswiped"]);
 }, 60_000);
 
 test("help for every command", async () => {

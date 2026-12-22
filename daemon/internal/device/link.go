@@ -3,11 +3,13 @@ package device
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/danielpaulus/go-ios/ios"
 	"github.com/danielpaulus/go-ios/ios/tunnel"
 
 	"github.com/nicorobinreal/airswipe/daemon/internal/config"
@@ -29,6 +31,9 @@ type link interface {
 	KnownWDA() (build string, ok bool)
 	WatchApps(ctx context.Context) (appWatch, error)
 	StartWDA(ctx context.Context, onSlow func()) (driver, error)
+	// InstalledPin returns the version of the airswipe app on the phone, or 0.
+	InstalledPin(ctx context.Context) (int, error)
+	Install(ctx context.Context, file string) error
 	Inspect(ctx context.Context) Inspection
 	Dial(ctx context.Context, port int) (net.Conn, error)
 	Close() error
@@ -108,6 +113,35 @@ func NewConnector(cfg config.Config, reg registry.Registry, version string) conn
 			return nil, err
 		}
 		return &phoneLink{Session: s, dev: d, reg: reg, cfg: cfg, version: version}, nil
+	}
+}
+
+// CableFirst returns a connector that uses the cable if the phone is on it, and otherwise Tailscale.
+func CableFirst(cfg config.Config, reg registry.Registry, version string) connector {
+	remote := NewConnector(cfg, reg, version)
+	return func(ctx context.Context, d registry.Device, step stepFunc) (link, error) {
+		all, _ := ios.ListDevices() // without the cable's service there is no cable
+		for _, entry := range all.DeviceList {
+			if entry.Properties.ConnectionType != "USB" || entry.Properties.SerialNumber != d.UDID {
+				continue
+			}
+			var s *phone.Session
+			err := step("tunnel", 15*time.Second, func(ctx context.Context) (string, bool, error) {
+				var err error
+				if s, err = phone.ConnectUSB(ctx, entry); err != nil {
+					err = fault.Wrap(fault.TunnelFailed, err, "can't connect over the cable", "unlock the phone, and tap Trust if it asks")
+				}
+				return "cable", false, err
+			})
+			if err != nil {
+				return nil, err
+			}
+			return &phoneLink{Session: s, dev: d, reg: reg, cfg: cfg, version: version}, nil
+		}
+		if !d.Remote() {
+			return nil, fault.New(fault.Unreachable, "the phone isn't on the cable, and this computer has no remote access to it", "connect the phone with a cable")
+		}
+		return remote(ctx, d, step)
 	}
 }
 
@@ -232,6 +266,10 @@ func (l *phoneLink) StartWDA(ctx context.Context, onSlow func()) (driver, error)
 	w, err := wda.Start(ctx, l.Session, wda.Options{BundleID: l.dev.WDABundleID, OnSlow: onSlow})
 	if err != nil {
 		return nil, err
+	}
+	// Only once it runs: iOS starts its app again with one listener, for this test.
+	if err := l.EndOverlay(withTimeout(ctx, 5*time.Second)); err != nil {
+		slog.Warn("can't clear old touch listeners", "device", l.dev.UDID, "error", err.Error())
 	}
 	return w, nil
 }

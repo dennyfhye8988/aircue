@@ -35,6 +35,8 @@ Check and fix
   airswipe update                   Install the newest release
 
 Set up
+  airswipe login                    Log in to Apple, to sign the app. A free account works
+  airswipe install                  Sign the app and install it on the iPhone, over the cable or Tailscale
   airswipe device onboard           Install the apps on the iPhone on the cable (Mac with Xcode)
   airswipe device onboard --remote  Also control it from this computer, over Tailscale
   airswipe device remove PHONE      Forget a phone
@@ -62,6 +64,29 @@ const upCodes = `Exit codes
 const phone = "  --phone NAME  An alias, a UDID or the start of one. Not needed if there is only one";
 
 export const commands: Record<string, string> = {
+  login: `airswipe login: log in to an Apple account, which signs the airswipe app. A free account works.
+
+Asks for the email, the password and the code that Apple sends. The password isn't saved; the login lasts about a
+year. Makes a signing certificate if the account has none, and never revokes one. Needs a person at a terminal.
+Run it again when the login or the certificate has expired.
+
+Settings: signing.team, for an account with several teams; signing.anisette_url, for another anisette server
+
+--json returns {"team", "name"}`,
+
+  install: `airswipe install [PHONE]: sign the airswipe app and install it, over the cable if the phone is on it, or else over
+Tailscale. A new phone on the cable is added. Needs \`airswipe login\` once.
+
+  --new-profile  Get a new profile from Apple even if the old one is fine
+${phone}
+
+Free accounts have profiles of 7 days: run this again before they end. It gets a new one when 2 days are left.
+
+Exit codes
+  12 needs_human       Ask the person to do what "fix" says; don't keep retrying
+  17 not_configured    Run airswipe login
+  19 version_mismatch  The phone has a newer app: run airswipe update`,
+
   "wda up": `airswipe wda up: connect to the phone and start WDA. Does nothing if it is already up.
 
 ${up}

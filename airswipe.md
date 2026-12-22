@@ -182,6 +182,14 @@ After every WDA version change, repeat the G2 port checks before using it. WDA h
 
 The Mac must be unlocked, and macOS may ask for permission to use the signing key. Over SSH, Keychain may be locked; detect this and say so.
 
+**Being replaced: signing without Xcode.** `airswipe login` and `airswipe install` sign a prebuilt app with any Apple account, also a free one. Until `wda up`, sync and onboarding use them too, both ways exist side by side, and the rest of this section is about Xcode.
+
+- `app/package.sh` builds `airswipe.ipa`, signed only ad hoc. `app/PIN` is its version; every change to the app must raise it. A phone with a newer version is left alone.
+- `apple/` is `airswipe-apple`, a small Rust program that talks to Apple with the isideload library. The service runs it; the login and the key are in `apple/` in the data folder. The password is never saved.
+- Only `airswipe login` can make a certificate, and only if the account has none. If there is one whose key isn't here, it stops. Nothing ever revokes one.
+- `airswipe install` gets a new profile if the old one is missing, expired, ends within 2 days, or doesn't fit the phone, app or certificate. If only the 2 days are the reason and Apple can't be reached, it uses the old one.
+- After every start of the app's test, the service ends iOS's AutomationModeUI once. iOS never removes that app's touch listeners from earlier tests, and about 30 of them made scrolling lag.
+
 **Nothing signs automatically.** `wda up` and `wda forward` only install a file that is already signed. If it's missing, doesn't cover the phone, or has expired, they stop with exit code 13 or 14. On the master, the error says to run `airswipe signing renew`. On a runner, it says to do that on the master, then run `airswipe sync`. `status` and `doctor` warn 30 days before expiry.
 
 **Tested:** building, signing and installing with an existing certificate and profile. **Not tested:** `--allow-account-changes`, meaning renewing an expired profile or adding a phone.

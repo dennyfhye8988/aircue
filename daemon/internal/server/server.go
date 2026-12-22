@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
 	"github.com/nicorobinreal/airswipe/daemon/internal/config"
 	"github.com/nicorobinreal/airswipe/daemon/internal/device"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
@@ -82,6 +83,7 @@ func Listen(path string) (net.Listener, func(), error) {
 
 type Server struct {
 	devices *device.Manager
+	signer  *apple.Signer
 	reg     registry.Registry
 	cfg     config.Config
 	master  *share.Follower
@@ -95,8 +97,8 @@ type Server struct {
 	once    sync.Once
 }
 
-func New(devices *device.Manager, reg registry.Registry, cfg config.Config, log *slog.Logger, version string, stale func() bool) *Server {
-	s := &Server{devices: devices, reg: reg, cfg: cfg, master: share.NewFollower(cfg, reg), log: log, version: version, stale: stale, started: time.Now(), stop: make(chan struct{})}
+func New(devices *device.Manager, signer *apple.Signer, reg registry.Registry, cfg config.Config, log *slog.Logger, version string, stale func() bool) *Server {
+	s := &Server{devices: devices, signer: signer, reg: reg, cfg: cfg, master: share.NewFollower(cfg, reg), log: log, version: version, stale: stale, started: time.Now(), stop: make(chan struct{})}
 	s.last.Store(time.Now().UnixNano())
 	return s
 }
@@ -145,6 +147,14 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		writeJSON(w, d.Info())
+	}))
+	mux.HandleFunc("POST /v1/devices/{d}/install", s.withDevice(func(w http.ResponseWriter, r *http.Request, d *device.Device) {
+		stream(w, func(emit func(device.Event)) (string, error) {
+			if s.cfg.Master != "" {
+				return "", s.masterOnly()
+			}
+			return "", d.Install(r.Context(), s.signer, device.CableFirst(s.cfg, s.reg, s.version), r.URL.Query().Get("new_profile") == "true", emit)
+		})
 	}))
 	mux.HandleFunc("GET /v1/devices/{d}/doctor", s.withDevice(func(w http.ResponseWriter, r *http.Request, d *device.Device) {
 		writeJSON(w, append(s.syncCheck(), d.Doctor(r.Context())...))
@@ -205,8 +215,19 @@ func (s *Server) withDevice(f func(http.ResponseWriter, *http.Request, *device.D
 	}
 }
 
-// up streams progress, one JSON object per line. The last one has status done or fail.
 func (s *Server) up(w http.ResponseWriter, r *http.Request, d *device.Device) {
+	stream(w, func(emit func(device.Event)) (string, error) {
+		q := r.URL.Query()
+		d, err := s.syncFirst(r.Context(), d, emit)
+		if err != nil {
+			return "", err
+		}
+		return "/d/" + d.Info().UDID, d.Up(r.Context(), device.UpOptions{Wait: q.Get("wait") == "true", Return: q.Get("return") == "true"}, emit)
+	})
+}
+
+// stream sends progress, one JSON object per line. The last one has status done or fail.
+func stream(w http.ResponseWriter, f func(emit func(device.Event)) (string, error)) {
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.WriteHeader(http.StatusOK)
 	out := make(chan device.Event, 64)
@@ -219,15 +240,11 @@ func (s *Server) up(w http.ResponseWriter, r *http.Request, d *device.Device) {
 			_ = http.NewResponseController(w).Flush()
 		}
 	}()
-	q := r.URL.Query()
-	d, err := s.syncFirst(r.Context(), d, func(e device.Event) { out <- e })
-	if err == nil {
-		err = d.Up(r.Context(), device.UpOptions{Wait: q.Get("wait") == "true", Return: q.Get("return") == "true"}, func(e device.Event) { out <- e })
-	}
+	detail, err := f(func(e device.Event) { out <- e })
 	if err != nil {
 		out <- device.Event{Status: "fail", Error: fault.From(err)}
 	} else {
-		out <- device.Event{Status: "done", Detail: "/d/" + d.Info().UDID}
+		out <- device.Event{Status: "done", Detail: detail}
 	}
 	close(out)
 	<-done

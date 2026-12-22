@@ -43,6 +43,8 @@ type fakePhone struct {
 	watches    int
 	checks     int
 	devModeOff bool
+	pin        int // of the installed app
+	installed  []string
 	lost       chan struct{}
 	wdaDone    chan struct{}
 	wda        *httptest.Server
@@ -136,7 +138,12 @@ func (f *fakePhone) Inspect(context.Context) Inspection {
 func (f *fakePhone) Dial(ctx context.Context, _ int) (net.Conn, error) {
 	return (&net.Dialer{}).DialContext(ctx, "tcp", f.wda.Listener.Addr().String())
 }
-func (f *fakePhone) Close() {}
+func (f *fakePhone) Close()                                    {}
+func (f *fakePhone) InstalledPin(context.Context) (int, error) { return f.pin, nil }
+func (f *fakePhone) Install(_ context.Context, file string) error {
+	f.installed = append(f.installed, file)
+	return nil
+}
 
 type fakeLink struct{ *fakePhone }
 

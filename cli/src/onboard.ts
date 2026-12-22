@@ -2,7 +2,7 @@ import { call, wda, type Phone } from "./daemon.ts";
 import { CliError, fail } from "./errors.ts";
 import * as signing from "./signing.ts";
 
-interface UsbPhone {
+export interface UsbPhone {
   udid: string;
   name?: string;
   ios?: string;
@@ -135,7 +135,7 @@ export async function onboard(o: Options): Promise<{ phone: Phone; image: boolea
   return { phone, image };
 }
 
-async function freeName(): Promise<string> {
+export async function freeName(): Promise<string> {
   const used = new Set((await call<Phone[]>("GET", "/v1/devices")).map((p) => p.alias));
   for (let i = 1; ; i++) {
     const name = i === 1 ? "iphone" : `iphone${i}`;
