@@ -557,7 +557,7 @@ type SignedWDA struct {
 
 func (d *Device) Info() Info {
 	i := Info{UDID: d.info.UDID, Alias: d.info.Alias, IP: d.info.IP, Remote: d.info.Remote(), State: d.State()}
-	if app, err := phone.ReadSignedApp(d.reg.WDAPath()); err == nil {
+	if app, err := phone.ReadSignedApp(d.reg.SignedPath()); err == nil {
 		i.SignedWDA = &SignedWDA{Build: app.Build, Expires: app.Expires}
 	}
 	return i

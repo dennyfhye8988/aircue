@@ -74,8 +74,9 @@ func run() error {
 	}
 	defer closeSocket()
 
-	devices := device.NewManager(reg, cfg, device.NewConnector(cfg, reg, version), log)
-	s := server.New(devices, apple.Beside(paths.Data, cfg.Signing.AnisetteURL), reg, cfg, log, version, func() bool {
+	signer := apple.Beside(paths.Data, cfg.Signing.AnisetteURL)
+	devices := device.NewManager(reg, cfg, device.NewConnector(cfg, reg, version, signer), log)
+	s := server.New(devices, signer, reg, cfg, log, version, func() bool {
 		now, err := config.Load(paths.Config)
 		return err != nil || !reflect.DeepEqual(now, cfg)
 	})

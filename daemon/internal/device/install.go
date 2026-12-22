@@ -9,12 +9,6 @@ import (
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
 )
 
-// signer signs the app for a phone. Tests replace it.
-type signer interface {
-	Pin() (int, error)
-	Sign(ctx context.Context, udid string, newProfile bool) (apple.Signed, error)
-}
-
 // Install signs the airswipe app with the Apple account of this computer and installs it, and the
 // developer disk image if that is missing. It uses the cable if the phone is on it.
 func (d *Device) Install(ctx context.Context, s signer, connect connector, newProfile bool, emit func(Event)) error {
@@ -72,17 +66,17 @@ func (d *Device) Install(ctx context.Context, s signer, connect connector, newPr
 		if locked, err := l.Locked(ctx); err == nil && locked {
 			return "", false, lockedError()
 		}
-		installed, err := l.InstalledPin(ctx)
+		pins, err := l.AirswipePins(ctx)
 		if err != nil {
 			return "", false, err
 		}
-		if installed > pin {
-			return "", false, fault.New(fault.VersionMismatch, fmt.Sprintf("the phone has a newer airswipe app (version %d) than this computer (version %d)", installed, pin), "run `airswipe update`, then try again")
+		if err := refuseNewer(pins, pin); err != nil {
+			return "", false, err
 		}
-		if installed == 0 {
-			return "not installed yet", false, nil
+		if installed, ok := pins[d.info.WDABundleID]; ok {
+			return fmt.Sprintf("the phone has version %d", installed), false, nil
 		}
-		return fmt.Sprintf("the phone has version %d", installed), false, nil
+		return "not installed yet", false, nil
 	}); err != nil {
 		return err
 	}

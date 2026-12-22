@@ -234,7 +234,7 @@ On the iPhone, open "airswipe setup", tap "Install disk image" and allow the VPN
       await share((address, phones) => {
         print({ address, phones }, `Sharing ${phones} ${phones === 1 ? "phone" : "phones"} at ${address}.`);
         const tags = (settings.get("sync.allow_tags").value as string[]).join(", ");
-        note(`Computers of your own Tailscale user${tags ? `, and those tagged ${tags},` : ""} can get the pairing keys.`);
+        note(`Computers of your own Tailscale user${tags ? `, and those tagged ${tags},` : ""} can get the pairing keys, and the Apple login and signing key if there are any.`);
         note(`On the other computer: airswipe config set master ${address.split(":")[0]}, then airswipe sync. Ctrl-C stops sharing.`);
       }, note);
     },

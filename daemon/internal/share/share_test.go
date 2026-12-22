@@ -176,7 +176,7 @@ func TestFollowerRefusesBadMaster(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/v1/manifest" {
-					_ = json.NewEncoder(w).Encode(Manifest{1, []File{file}})
+					_ = json.NewEncoder(w).Encode(Manifest{Version: 1, Files: []File{file}})
 					return
 				}
 				_, _ = io.WriteString(w, "aaaa")

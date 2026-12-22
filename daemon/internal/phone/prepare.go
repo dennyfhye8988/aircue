@@ -267,22 +267,75 @@ func readFromApp(file, name string) ([]byte, error) {
 	return nil, fmt.Errorf("%s: %w", name, os.ErrNotExist)
 }
 
-// InstalledPin returns the newest version of the airswipe app on the phone, whoever signed it, or
-// 0. Builds from Xcode have no version and don't count.
-func (s *Session) InstalledPin(ctx context.Context) (int, error) {
+// AirswipePins returns the version of every airswipe app on the phone, by bundle ID: other Apple
+// accounts give it other IDs. Builds from Xcode have no version and are left out.
+func (s *Session) AirswipePins(ctx context.Context) (map[string]int, error) {
 	apps, err := s.userApps(ctx)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	newest := 0
+	pins := map[string]int{}
 	for _, a := range apps {
 		if v, ok := a["AirswipePin"].(string); ok {
 			if pin, err := strconv.Atoi(v); err == nil {
-				newest = max(newest, pin)
+				pins[a.CFBundleIdentifier()] = pin
 			}
 		}
 	}
-	return newest, nil
+	return pins, nil
+}
+
+// Profiles returns the provisioning profiles on the phone. An app runs if any of them fits.
+func (s *Session) Profiles(ctx context.Context) ([]Profile, error) {
+	answer, err := s.askProfiles(ctx, map[string]any{"MessageType": "CopyAll", "ProfileType": "Provisioning"})
+	if err != nil {
+		return nil, err
+	}
+	list, _ := answer["Payload"].([]any)
+	var out []Profile
+	for _, x := range list {
+		if raw, ok := x.([]byte); ok {
+			if p, err := ReadProfile(raw); err == nil {
+				out = append(out, p)
+			}
+		}
+	}
+	return out, nil
+}
+
+// InstallProfile adds a provisioning profile, which renews an app without installing it again.
+func (s *Session) InstallProfile(ctx context.Context, raw []byte) error {
+	_, err := s.askProfiles(ctx, map[string]any{"MessageType": "Install", "ProfileType": "Provisioning", "Profile": raw})
+	return err
+}
+
+func (s *Session) askProfiles(ctx context.Context, request map[string]any) (map[string]any, error) {
+	return within(ctx, func() (map[string]any, error) {
+		c, err := ios.ConnectToService(s.Device, "com.apple.misagent")
+		if err != nil {
+			return nil, err
+		}
+		defer c.Close()
+		codec := ios.NewPlistCodec()
+		raw, err := codec.Encode(request)
+		if err != nil {
+			return nil, err
+		}
+		if err := c.Send(raw); err != nil {
+			return nil, err
+		}
+		if raw, err = codec.Decode(c.Reader()); err != nil {
+			return nil, err
+		}
+		answer, err := ios.ParsePlist(raw)
+		if err != nil {
+			return nil, err
+		}
+		if status, ok := answer["Status"].(uint64); !ok || status != 0 {
+			return nil, fmt.Errorf("the phone refused the profile request: status %v", answer["Status"])
+		}
+		return answer, nil
+	})
 }
 
 // EndOverlay ends iOS's "Automation Running" app, which iOS starts again at once. It keeps a

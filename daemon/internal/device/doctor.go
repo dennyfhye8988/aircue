@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
 	"github.com/nicorobinreal/airswipe/daemon/internal/network"
 	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
@@ -151,6 +152,9 @@ func tailscaleChecks(ctx context.Context, info registry.Device) []Check {
 // fileCheck compares the signed WDA on this computer with the installed build. installed is nil
 // if the phone couldn't be asked.
 func fileCheck(reg registry.Registry, installed *string) Check {
+	if apple.BundleID(reg.Dir) != "" {
+		return signedCheck(reg)
+	}
 	c := Check{Name: "WDA", Status: "ok"}
 	app, err := phone.ReadSignedApp(reg.WDAPath())
 	have := installed != nil && *installed != ""
@@ -171,6 +175,28 @@ func fileCheck(reg registry.Registry, installed *string) Check {
 		if installed != nil && *installed != app.Build {
 			c.Detail += "; the next start installs it"
 		}
+	}
+	return c
+}
+
+// signedCheck is about signing with an Apple account. The next start renews the app itself, so only
+// what a person has to renew counts.
+func signedCheck(reg registry.Registry) Check {
+	const month = 30 * 24 * time.Hour
+	login, cert, err := apple.Expiry(reg.Dir)
+	if err != nil {
+		return failed("signing", err)
+	}
+	first, what := login, "the Apple login"
+	if cert.Before(first) {
+		first, what = cert, "the signing certificate"
+	}
+	c := Check{Name: "signing", Status: "ok", Detail: what + " is valid until " + first.Format(time.DateOnly)}
+	if time.Until(first) < month {
+		c.Status, c.Fix = "warn", "run `airswipe login` on the master"
+	}
+	if time.Now().After(first) {
+		c.Status, c.Detail, c.Code = "fail", what+" expired on "+first.Format(time.DateOnly), fault.SignatureExpired
 	}
 	return c
 }

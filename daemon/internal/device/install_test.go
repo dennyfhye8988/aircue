@@ -9,6 +9,7 @@ import (
 	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
 	"github.com/nicorobinreal/airswipe/daemon/internal/config"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
 	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
 )
 
@@ -22,6 +23,8 @@ func (s *fakeSigner) Sign(_ context.Context, _ string, force bool) (apple.Signed
 	}
 	return apple.Signed{File: "app.ipa"}, nil
 }
+
+func (s *fakeSigner) Fit([]phone.Profile, string) (apple.Fit, error) { return apple.Fit{}, nil }
 
 func TestInstall(t *testing.T) {
 	for name, c := range map[string]struct {

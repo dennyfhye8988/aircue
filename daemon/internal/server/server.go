@@ -150,10 +150,11 @@ func (s *Server) Handler() http.Handler {
 	}))
 	mux.HandleFunc("POST /v1/devices/{d}/install", s.withDevice(func(w http.ResponseWriter, r *http.Request, d *device.Device) {
 		stream(w, func(emit func(device.Event)) (string, error) {
-			if s.cfg.Master != "" {
-				return "", s.masterOnly()
+			d, err := s.syncFirst(r.Context(), d, true, emit)
+			if err != nil {
+				return "", err
 			}
-			return "", d.Install(r.Context(), s.signer, device.CableFirst(s.cfg, s.reg, s.version), r.URL.Query().Get("new_profile") == "true", emit)
+			return "", d.Install(r.Context(), s.signer, device.CableFirst(s.cfg, s.reg, s.version, s.signer), r.URL.Query().Get("new_profile") == "true", emit)
 		})
 	}))
 	mux.HandleFunc("GET /v1/devices/{d}/doctor", s.withDevice(func(w http.ResponseWriter, r *http.Request, d *device.Device) {
@@ -218,7 +219,7 @@ func (s *Server) withDevice(f func(http.ResponseWriter, *http.Request, *device.D
 func (s *Server) up(w http.ResponseWriter, r *http.Request, d *device.Device) {
 	stream(w, func(emit func(device.Event)) (string, error) {
 		q := r.URL.Query()
-		d, err := s.syncFirst(r.Context(), d, emit)
+		d, err := s.syncFirst(r.Context(), d, false, emit)
 		if err != nil {
 			return "", err
 		}
@@ -251,14 +252,18 @@ func stream(w http.ResponseWriter, f func(emit func(device.Event)) (string, erro
 }
 
 // syncFirst gets changes from the master, such as a new key, if the last sync is a while ago. If
-// the master is off, the copy here still works. It returns the phone as it is afterwards.
-func (s *Server) syncFirst(ctx context.Context, d *device.Device, emit func(device.Event)) (*device.Device, error) {
-	if s.devices.Busy() || !s.master.Due() {
+// the master is off, the copy here still works. It returns the phone as it is afterwards. With
+// now, it doesn't matter how long ago the last sync was.
+func (s *Server) syncFirst(ctx context.Context, d *device.Device, now bool, emit func(device.Event)) (*device.Device, error) {
+	if s.cfg.Master == "" || s.devices.Busy() || !now && !s.master.Due() {
 		return d, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	if _, err := s.master.Pull(ctx); err != nil {
+		if errors.Is(err, share.ErrOlder) {
+			return nil, err
+		}
 		emit(device.Event{Status: "info", Detail: "couldn't sync, so using the copy here: " + fault.From(err).Message})
 		return d, nil
 	}

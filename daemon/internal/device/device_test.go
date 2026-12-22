@@ -138,8 +138,10 @@ func (f *fakePhone) Inspect(context.Context) Inspection {
 func (f *fakePhone) Dial(ctx context.Context, _ int) (net.Conn, error) {
 	return (&net.Dialer{}).DialContext(ctx, "tcp", f.wda.Listener.Addr().String())
 }
-func (f *fakePhone) Close()                                    {}
-func (f *fakePhone) InstalledPin(context.Context) (int, error) { return f.pin, nil }
+func (f *fakePhone) Close() {}
+func (f *fakePhone) AirswipePins(context.Context) (map[string]int, error) {
+	return map[string]int{"wda": f.pin}, nil
+}
 func (f *fakePhone) Install(_ context.Context, file string) error {
 	f.installed = append(f.installed, file)
 	return nil

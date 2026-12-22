@@ -6,12 +6,14 @@ import (
 	"log/slog"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/danielpaulus/go-ios/ios"
 	"github.com/danielpaulus/go-ios/ios/tunnel"
 
+	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
 	"github.com/nicorobinreal/airswipe/daemon/internal/config"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
 	"github.com/nicorobinreal/airswipe/daemon/internal/network"
@@ -31,8 +33,8 @@ type link interface {
 	KnownWDA() (build string, ok bool)
 	WatchApps(ctx context.Context) (appWatch, error)
 	StartWDA(ctx context.Context, onSlow func()) (driver, error)
-	// InstalledPin returns the version of the airswipe app on the phone, or 0.
-	InstalledPin(ctx context.Context) (int, error)
+	// AirswipePins returns the versions of the airswipe apps on the phone, by bundle ID.
+	AirswipePins(ctx context.Context) (map[string]int, error)
 	Install(ctx context.Context, file string) error
 	Inspect(ctx context.Context) Inspection
 	Dial(ctx context.Context, port int) (net.Conn, error)
@@ -65,10 +67,11 @@ type phoneLink struct {
 	reg     registry.Registry
 	cfg     config.Config
 	version string
+	signer  signer
 }
 
 // NewConnector returns the connector for real phones.
-func NewConnector(cfg config.Config, reg registry.Registry, version string) connector {
+func NewConnector(cfg config.Config, reg registry.Registry, version string, sign *apple.Signer) connector {
 	return func(ctx context.Context, d registry.Device, step stepFunc) (link, error) {
 		var (
 			dial tunnel.DialFunc
@@ -112,13 +115,13 @@ func NewConnector(cfg config.Config, reg registry.Registry, version string) conn
 		if err != nil {
 			return nil, err
 		}
-		return &phoneLink{Session: s, dev: d, reg: reg, cfg: cfg, version: version}, nil
+		return &phoneLink{Session: s, dev: d, reg: reg, cfg: cfg, version: version, signer: sign}, nil
 	}
 }
 
 // CableFirst returns a connector that uses the cable if the phone is on it, and otherwise Tailscale.
-func CableFirst(cfg config.Config, reg registry.Registry, version string) connector {
-	remote := NewConnector(cfg, reg, version)
+func CableFirst(cfg config.Config, reg registry.Registry, version string, sign *apple.Signer) connector {
+	remote := NewConnector(cfg, reg, version, sign)
 	return func(ctx context.Context, d registry.Device, step stepFunc) (link, error) {
 		all, _ := ios.ListDevices() // without the cable's service there is no cable
 		for _, entry := range all.DeviceList {
@@ -136,7 +139,7 @@ func CableFirst(cfg config.Config, reg registry.Registry, version string) connec
 			if err != nil {
 				return nil, err
 			}
-			return &phoneLink{Session: s, dev: d, reg: reg, cfg: cfg, version: version}, nil
+			return &phoneLink{Session: s, dev: d, reg: reg, cfg: cfg, version: version, signer: sign}, nil
 		}
 		if !d.Remote() {
 			return nil, fault.New(fault.Unreachable, "the phone isn't on the cable, and this computer has no remote access to it", "connect the phone with a cable")
@@ -179,6 +182,9 @@ func developerModeError() *fault.Error {
 }
 
 func (l *phoneLink) PrepareWDA(ctx context.Context) (string, bool, error) {
+	if apple.BundleID(l.reg.Dir) != "" {
+		return prepareSigned(ctx, l, l.signer, l.dev, func(state string) { _ = l.reg.SaveInstalled(l.dev, state) })
+	}
 	file := l.reg.WDAPath()
 	app, err := phone.ReadSignedApp(file)
 	if err != nil {
@@ -226,6 +232,10 @@ func (l *phoneLink) prepareCompanion(ctx context.Context) (installed bool, err e
 }
 
 func (l *phoneLink) KnownWDA() (string, bool) {
+	if id := apple.BundleID(l.reg.Dir); id != "" {
+		pin, err := l.signer.Pin()
+		return strconv.Itoa(pin), err == nil && knownSigned(l.reg.Installed(l.dev), id, pin)
+	}
 	app, err := phone.ReadSignedApp(l.reg.WDAPath())
 	if err != nil {
 		return "", false

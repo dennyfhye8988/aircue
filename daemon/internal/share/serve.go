@@ -18,6 +18,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
 	"github.com/nicorobinreal/airswipe/daemon/internal/config"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
 	"github.com/nicorobinreal/airswipe/daemon/internal/network"
@@ -37,6 +38,7 @@ type File struct {
 // Manifest is the full list. Followers delete what isn't in it.
 type Manifest struct {
 	Version int    `json:"version"`
+	AppPin  int    `json:"app_pin,omitempty"` // the version of the airswipe app that the master signs
 	Files   []File `json:"files"`
 }
 
@@ -56,6 +58,11 @@ func sources(reg registry.Registry, imageDir string) (map[string]string, error) 
 	}
 	out[wdaPath] = filepath.Join(reg.Dir, filepath.FromSlash(wdaPath))
 	out[companionPath] = reg.CompanionPath()
+	if apple.BundleID(reg.Dir) != "" {
+		for _, p := range applePaths {
+			out[p] = filepath.Join(reg.Dir, filepath.FromSlash(p))
+		}
+	}
 	for p, local := range out {
 		if _, err := os.Stat(local); errors.Is(err, fs.ErrNotExist) {
 			delete(out, p)
@@ -77,8 +84,8 @@ func sources(reg registry.Registry, imageDir string) (map[string]string, error) 
 	return out, err
 }
 
-func manifest(files map[string]string) (Manifest, error) {
-	m := Manifest{Version: 1, Files: []File{}}
+func manifest(files map[string]string, pin int) (Manifest, error) {
+	m := Manifest{Version: 1, AppPin: pin, Files: []File{}}
 	for name, local := range files {
 		sum, size, err := hash(local)
 		if err != nil {
@@ -117,6 +124,7 @@ func allowed(c network.Caller, self network.Peer, tags []string) bool {
 
 type handler struct {
 	files  func() (map[string]string, error)
+	pin    func() (int, error)
 	whois  func(ctx context.Context, remote string) (network.Caller, error)
 	self   network.Peer
 	tags   []string
@@ -153,7 +161,15 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/v1/manifest" {
-		m, err := manifest(files)
+		pin := 0
+		if _, ok := files[identityPath]; ok {
+			if pin, err = h.pin(); err != nil {
+				h.log.Error("app version", "error", err)
+				http.Error(w, "airswipe isn't installed completely on the master", http.StatusInternalServerError)
+				return
+			}
+		}
+		m, err := manifest(files, pin)
 		if err != nil {
 			h.log.Error("manifest", "error", err)
 			http.Error(w, "the master can't read its files", http.StatusInternalServerError)
@@ -204,6 +220,7 @@ func Serve(ctx context.Context, cfg config.Config, reg registry.Registry, log *s
 	srv := &http.Server{
 		Handler: handler{
 			files:  func() (map[string]string, error) { return sources(reg, reg.ImageDir(cfg.ImageDir)) },
+			pin:    apple.Beside(reg.Dir, "").Pin,
 			whois:  network.WhoIs,
 			self:   status.Self,
 			tags:   cfg.Sync.AllowTags,

@@ -68,6 +68,7 @@ func (s *Signer) path(name string) string { return filepath.Join(s.Dir, name) }
 type Signed struct {
 	phone.SignedApp
 	File       string
+	RawProfile []byte // the profile in it
 	NewProfile string // why there is a new profile, or ""
 	Reused     bool   // the file was signed before
 	Warning    string
@@ -92,38 +93,32 @@ func (s *Signer) Sign(ctx context.Context, udid string, force bool) (Signed, err
 	if err != nil {
 		return out, err
 	}
-	var account struct {
-		Team string `json:"team"`
-	}
-	raw, err := os.ReadFile(s.path("account.json"))
-	if err == nil {
-		err = json.Unmarshal(raw, &account)
-	}
-	if err != nil || account.Team == "" {
+	account := team(s.Dir)
+	if account == "" {
 		return out, fault.New(fault.NotConfigured, "no Apple account is set up to sign the app", loginFix)
 	}
 	p12, cert, err := s.identity()
 	if err != nil {
 		return out, err
 	}
-	bundleID := appID + "." + account.Team
+	bundleID := appID + "." + account
 
-	raw, _ = os.ReadFile(s.path("app.mobileprovision"))
+	raw, _ := os.ReadFile(s.path("app.mobileprovision"))
 	profile, _ := phone.ReadProfile(raw) // an unreadable one is replaced
-	why, usable := needsProfile(profile, account.Team+"."+bundleID, udid, cert.Raw, time.Now())
+	why, usable := needsProfile(profile, account+"."+bundleID, udid, cert.Raw, time.Now())
 	if force {
 		why = "asked for"
 	}
 	if why != "" {
 		// Apple's profile covers all phones of the account, but only those that it knows.
-		if err = s.run(ctx, "profile", account.Team, bundleID, udid); err == nil {
+		if err = s.run(ctx, "profile", account, bundleID, udid); err == nil {
 			if raw, err = os.ReadFile(s.path("app.mobileprovision")); err == nil {
 				profile, err = phone.ReadProfile(raw)
 			}
 			if err != nil {
 				return out, err
 			}
-			if problem, ok := needsProfile(profile, account.Team+"."+bundleID, udid, cert.Raw, time.Now()); !ok {
+			if problem, ok := needsProfile(profile, account+"."+bundleID, udid, cert.Raw, time.Now()); !ok {
 				return out, fault.New(fault.WDANotSigned, "Apple's new profile can't be used: "+problem, "run `airswipe login`, then try again")
 			}
 			out.NewProfile = why
@@ -134,7 +129,7 @@ func (s *Signer) Sign(ctx context.Context, udid string, force bool) (Signed, err
 		}
 	}
 
-	out.File = s.path("airswipe.ipa")
+	out.File, out.RawProfile = s.path("airswipe.ipa"), raw
 	if app, err := phone.ReadSignedApp(out.File); err == nil && app.Pin == pin && app.Profile == profile.UUID && app.BundleID == bundleID {
 		out.SignedApp, out.Reused = app, true
 		return out, nil
@@ -157,12 +152,114 @@ func (s *Signer) Sign(ctx context.Context, udid string, force bool) (Signed, err
 	return out, os.Rename(made, out.File)
 }
 
+func team(dir string) string {
+	var account struct {
+		Team string `json:"team"`
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "account.json"))
+	if err != nil || json.Unmarshal(raw, &account) != nil {
+		return ""
+	}
+	return account.Team
+}
+
+// BundleID returns the ID of the app that is signed with the Apple account in the data folder, or
+// "" if there is none. Then the app from Xcode is used, until that goes away.
+func BundleID(data string) string {
+	if t := team(filepath.Join(data, "apple")); t != "" {
+		return appID + "." + t
+	}
+	return ""
+}
+
+// SignedPath is where Sign leaves the app.
+func SignedPath(data string) string { return filepath.Join(data, "apple", "airswipe.ipa") }
+
+// Fit says how the profiles on a phone fit the app.
+type Fit struct {
+	Until time.Time // when the app stops working; zero if no profile works now
+	Good  bool      // that is far enough away
+	// Same is set if there was a profile for our certificate, also an expired one. Otherwise the
+	// app on the phone may be signed with another certificate, and a new profile won't help it.
+	Same bool
+}
+
+// Fit checks the profiles from a phone.
+func (s *Signer) Fit(profiles []phone.Profile, udid string) (Fit, error) {
+	var f Fit
+	_, cert, err := s.identity()
+	if err != nil {
+		return f, err
+	}
+	t := team(s.Dir)
+	id := t + "." + appID + "." + t
+	for _, p := range profiles {
+		f.Same = f.Same || p.Entitlements.AppID == id && covers(p, cert.Raw)
+		why, usable := needsProfile(p, id, udid, cert.Raw, time.Now())
+		if usable && p.ExpirationDate.After(f.Until) {
+			f.Until, f.Good = p.ExpirationDate, why == ""
+		}
+	}
+	return f, nil
+}
+
+// StillGood reports whether an app with a profile that ends then needs nothing yet.
+func StillGood(until time.Time) bool { return time.Until(until) >= renewBefore }
+
+// Expiry returns when the login and the signing certificate end.
+func Expiry(data string) (login, certificate time.Time, err error) {
+	s := &Signer{Dir: filepath.Join(data, "apple")}
+	var session struct {
+		Expiry int64 `json:"expiry"`
+	}
+	raw, err := os.ReadFile(s.path("session.json"))
+	if err == nil {
+		err = json.Unmarshal(raw, &session)
+	}
+	if err != nil {
+		return login, certificate, fault.New(fault.NotConfigured, "there is no Apple login here", loginFix)
+	}
+	if login = time.Unix(session.Expiry, 0); session.Expiry > 100_000_000_000 {
+		login = time.UnixMilli(session.Expiry)
+	}
+	_, cert, err := s.identity()
+	if err != nil {
+		return login, certificate, err
+	}
+	return login, cert.NotAfter, nil
+}
+
+// TakeProfile reports whether a synced profile should replace the one here: it works with the
+// identity, and lasts longer than ours unless ours doesn't work.
+func TakeProfile(ours, theirs, p12 []byte, now time.Time) bool {
+	cert, err := certificate(p12)
+	if err != nil {
+		return false
+	}
+	good := func(raw []byte) (phone.Profile, bool) {
+		p, err := phone.ReadProfile(raw)
+		return p, err == nil && now.Before(p.ExpirationDate) && covers(p, cert.Raw)
+	}
+	new, ok := good(theirs)
+	old, have := good(ours)
+	return ok && (!have || new.Entitlements.AppID != old.Entitlements.AppID || new.ExpirationDate.After(old.ExpirationDate))
+}
+
+func covers(p phone.Profile, cert []byte) bool {
+	return slices.ContainsFunc(p.DeveloperCertificates, func(c []byte) bool { return bytes.Equal(c, cert) })
+}
+
+func certificate(p12 []byte) (*x509.Certificate, error) {
+	_, cert, _, err := pkcs12.DecodeChain(p12, p12Password)
+	return cert, err
+}
+
 func (s *Signer) identity() ([]byte, *x509.Certificate, error) {
 	raw, err := os.ReadFile(s.path("identity.p12"))
 	if err != nil {
 		return nil, nil, fault.New(fault.NotConfigured, "there is no signing certificate here", loginFix)
 	}
-	_, cert, _, err := pkcs12.DecodeChain(raw, p12Password)
+	cert, err := certificate(raw)
 	if err != nil {
 		return nil, nil, fault.Wrap(fault.NotConfigured, err, "the signing certificate is unreadable", loginFix)
 	}
@@ -183,7 +280,7 @@ func needsProfile(p phone.Profile, appID, udid string, cert []byte, now time.Tim
 		return "the old one was for another app", false
 	case !slices.ContainsFunc(p.ProvisionedDevices, func(u string) bool { return strings.EqualFold(u, udid) }):
 		return "the old one didn't cover this phone", false
-	case !slices.ContainsFunc(p.DeveloperCertificates, func(c []byte) bool { return bytes.Equal(c, cert) }):
+	case !covers(p, cert):
 		return "the old one was for another certificate", false
 	case p.ExpirationDate.Sub(now) < renewBefore:
 		return "the old one was about to expire", true

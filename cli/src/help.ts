@@ -80,7 +80,8 @@ Tailscale. A new phone on the cable is added. Needs \`airswipe login\` once.
   --new-profile  Get a new profile from Apple even if the old one is fine
 ${phone}
 
-Free accounts have profiles of 7 days: run this again before they end. It gets a new one when 2 days are left.
+Free accounts have profiles of 7 days. This and \`airswipe wda up\` get a new one when 2 days are left. Without either
+of them the app stops opening after 7 days, until you run one again.
 
 Exit codes
   12 needs_human       Ask the person to do what "fix" says; don't keep retrying

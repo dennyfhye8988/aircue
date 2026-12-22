@@ -16,36 +16,49 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
 	"github.com/nicorobinreal/airswipe/daemon/internal/config"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
 	"github.com/nicorobinreal/airswipe/daemon/internal/files"
 	"github.com/nicorobinreal/airswipe/daemon/internal/network"
+	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
 	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
 )
 
 const (
 	wdaPath       = "wda/WebDriverAgent.ipa"
 	companionPath = "wda/Companion.ipa"
+	identityPath  = "apple/identity.p12"
+	profilePath   = "apple/app.mobileprovision"
+	signedPath    = "apple/airswipe.ipa"
 	maxFile       = 200 << 20
 	maxFiles      = 1000
 	maxManifest   = 1 << 20
 )
 
 // synced are the folders that the master decides about.
-var synced = []string{"devices", "pairing", "wda", "image"}
+var synced = []string{"devices", "pairing", "wda", "image", "apple"}
+
+// applePaths are what followers need to sign the app and get profiles themselves: the login, the
+// "Mac" it belongs to, and the certificate with its key. Only the master can make a certificate.
+var applePaths = []string{"apple/account.json", "apple/session.json", "apple/ani_state", identityPath, profilePath, signedPath}
 
 var (
 	devicePath = regexp.MustCompile(`^(devices|pairing)/[0-9A-Za-z-]{8,64}\.json$`)
 	imagePath  = regexp.MustCompile(`^image(/[0-9A-Za-z_][0-9A-Za-z._-]*)+$`) // no part starts with a dot
 )
 
+// ErrOlder means that this computer must be updated before it can sync.
+var ErrOlder = errors.New("its airswipe app is older than the master's")
+
 // validPath says which files a master may write here.
 func validPath(p string) bool {
-	return p == wdaPath || p == companionPath || devicePath.MatchString(p) || imagePath.MatchString(p)
+	return p == wdaPath || p == companionPath || slices.Contains(applePaths, p) || devicePath.MatchString(p) || imagePath.MatchString(p)
 }
 
 func trimFiles(p string) string { return strings.TrimPrefix(p, "/v1/files/") }
@@ -68,11 +81,12 @@ type Result struct {
 type Follower struct {
 	cfg config.Config
 	reg registry.Registry
+	pin func() (int, error) // version of the app here
 	mu  sync.Mutex
 }
 
 func NewFollower(cfg config.Config, reg registry.Registry) *Follower {
-	return &Follower{cfg: cfg, reg: reg}
+	return &Follower{cfg: cfg, reg: reg, pin: apple.Beside(reg.Dir, "").Pin}
 }
 
 func (f *Follower) statePath() string { return filepath.Join(f.reg.Dir, "state", "sync.json") }
@@ -161,6 +175,16 @@ func (f *Follower) pull(ctx context.Context, client *http.Client, base string) (
 		}
 	}
 
+	pin := 0
+	if m.AppPin > 0 {
+		if pin, err = f.pin(); err != nil {
+			return r, err
+		}
+		if pin < m.AppPin {
+			return r, fault.Wrap(fault.VersionMismatch, ErrOlder, fmt.Sprintf("this computer needs an update (it has version %d, the master %d)", pin, m.AppPin), "run `airswipe update`, then `airswipe sync`")
+		}
+	}
+
 	// Download everything before changing anything.
 	if err := os.MkdirAll(f.reg.Dir, 0o700); err != nil {
 		return r, err
@@ -180,10 +204,31 @@ func (f *Follower) pull(ctx context.Context, client *http.Client, base string) (
 		if sum, _, err := hash(f.local(file.Path)); err == nil && sum == file.SHA256 {
 			continue
 		}
+		if file.Path == signedPath && signedHere(f.local(signedPath), pin) {
+			continue // the master signed the same app again
+		}
 		if err := download(ctx, client, base+"/v1/files/"+file.Path, filepath.Join(temp, filepath.FromSlash(file.Path)), file); err != nil {
 			return r, err
 		}
 		changed = append(changed, file.Path)
+	}
+	// This computer can renew the profile too, so the master's may be the older one.
+	if keep[identityPath] {
+		here := func(p string) string { // as it will be after this sync
+			if slices.Contains(changed, p) {
+				return filepath.Join(temp, filepath.FromSlash(p))
+			}
+			return f.local(p)
+		}
+		ours, _ := os.ReadFile(f.local(profilePath))
+		theirs, _ := os.ReadFile(filepath.Join(temp, filepath.FromSlash(profilePath)))
+		p12, _ := os.ReadFile(here(identityPath))
+		drop := map[string]bool{
+			profilePath: !apple.TakeProfile(ours, theirs, p12, time.Now()),
+			signedPath:  !signedHere(here(signedPath), pin),
+		}
+		changed = slices.DeleteFunc(changed, func(p string) bool { return drop[p] })
+		keep[profilePath], keep[signedPath] = true, true
 	}
 	for _, p := range changed {
 		if err := os.MkdirAll(filepath.Dir(f.local(p)), 0o700); err != nil {
@@ -218,6 +263,12 @@ func (f *Follower) pull(ctx context.Context, client *http.Client, base string) (
 		return r, err
 	}
 	return r, files.Write(f.statePath(), raw)
+}
+
+// signedHere reports whether the file is this version of the app and still works.
+func signedHere(file string, pin int) bool {
+	app, err := phone.ReadSignedApp(file)
+	return err == nil && app.Pin == pin && time.Now().Before(app.Expires)
 }
 
 func (f *Follower) local(p string) string { return filepath.Join(f.reg.Dir, filepath.FromSlash(p)) }

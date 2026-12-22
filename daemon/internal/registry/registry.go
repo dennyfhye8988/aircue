@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
 	"github.com/nicorobinreal/airswipe/daemon/internal/files"
 	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
@@ -66,6 +67,14 @@ func (r Registry) WDAPath() string {
 	return filepath.Join(r.Dir, "wda", "WebDriverAgent.app")
 }
 
+// SignedPath is the signed app that wda up uses.
+func (r Registry) SignedPath() string {
+	if apple.BundleID(r.Dir) != "" {
+		return apple.SignedPath(r.Dir)
+	}
+	return r.WDAPath()
+}
+
 // CompanionPath is the signed companion app ("airswipe setup"), signed with the airswipe app.
 func (r Registry) CompanionPath() string { return filepath.Join(r.Dir, "wda", "Companion.ipa") }
 
@@ -77,6 +86,9 @@ func (r Registry) List() ([]Device, error) {
 	bundleID := ""
 	if app, err := phone.ReadSignedApp(r.WDAPath()); err == nil {
 		bundleID = app.BundleID
+	}
+	if id := apple.BundleID(r.Dir); id != "" {
+		bundleID = id
 	}
 	devices := []Device{}
 	for _, f := range files {
