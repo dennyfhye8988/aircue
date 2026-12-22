@@ -24,8 +24,26 @@ interface Message {
 
 const dir = () => join(dataDir(), "apple");
 
-/** Runs airswipe-apple. answer replies to its questions, one JSON object per line. */
-async function helper(args: string[], input?: object, answer?: (m: Message) => Promise<object>): Promise<Message> {
+/** Shows that something is going on, until the returned function is called. */
+function busy(text: string): () => void {
+  const err = process.stderr;
+  if (!err.isTTY) {
+    err.write(`  ${text}\n`);
+    return () => {};
+  }
+  const frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
+  let i = 0;
+  const draw = () => err.write(`\r\x1b[2K${frames[i++ % frames.length]} ${text}`);
+  draw();
+  const timer = setInterval(draw, 100);
+  return () => {
+    clearInterval(timer);
+    err.write("\r\x1b[2K");
+  };
+}
+
+/** Runs airswipe-apple, and shows what it is doing. answer replies to its questions, one JSON object per line. */
+async function helper(doing: string, args: string[], input?: object, answer?: (m: Message) => Promise<object>): Promise<Message> {
   const url = settings.get("signing.anisette_url").value as string | null;
   const p = spawn(applePath(), args, { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, AIRSWIPE_ANISETTE_URL: url ?? "" } });
   const started = new Promise<void>((resolve, reject) => {
@@ -36,12 +54,18 @@ async function helper(args: string[], input?: object, answer?: (m: Message) => P
   await started;
   if (input) p.stdin.write(JSON.stringify(input) + "\n");
   let last: Message | undefined;
+  let idle = busy(doing);
   try {
     for await (const line of createInterface({ input: p.stdout })) {
       last = JSON.parse(line) as Message;
-      if (last.event === "code" && answer) p.stdin.write(JSON.stringify(await answer(last)) + "\n");
+      if (last.event !== "code" || !answer) continue;
+      idle();
+      const reply = await answer(last);
+      idle = busy("code" in reply ? "checking the code with Apple" : "asking Apple for a new code");
+      p.stdin.write(JSON.stringify(reply) + "\n");
     }
   } finally {
+    idle();
     p.kill();
   }
   if (last?.event === "done") return last;
@@ -93,8 +117,9 @@ export async function login(note: (s: string) => void): Promise<Team> {
   const email = (await ask("Apple account email: ")).trim();
   const password = await ask("Password: ", true);
   if (!email || !password) throw fail("usage", "the email and password can't be empty", "run `airswipe login` again");
-  const { teams = [] } = await helper(["login", dir()], { email, password }, async (m) => {
+  const { teams = [] } = await helper("logging in to Apple", ["login", dir()], { email, password }, async (m) => {
     if (m.problem) note(`Apple said: ${m.problem}`);
+    note("If you get more than one code, use the last one.");
     const other = m.sms ? "devices" : m.numbers?.length ? "sms" : "";
     const code = (await ask(`Code from ${m.sms ? "the text message" : "your Apple device"}${other ? ` (or "${other}" to get it ${m.sms ? "on your Apple devices" : "as a text message"})` : ""}: `)).trim();
     if (code === "sms" && m.numbers?.length) return { sms: m.numbers[0]!.id };
@@ -107,8 +132,9 @@ export async function login(note: (s: string) => void): Promise<Team> {
     const list = teams.map((t) => `${t.id} (${t.name ?? t.type ?? "no name"})`).join(", ") || "none";
     throw fail("not_configured", chosen ? `the account isn't in team ${chosen}; its teams: ${list}` : `the account has these teams: ${list}`, "choose one: airswipe config set signing.team TEAM, then run `airswipe login` again");
   }
-  note("  logged in; checking the signing certificate");
-  await helper(["certificate", dir(), team.id]);
+  note("  logged in");
+  await helper("checking the signing certificate", ["certificate", dir(), team.id]);
+  note("  the signing certificate is ready");
   const file = join(dir(), "account.json");
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(file + ".new", JSON.stringify({ team: team.id }) + "\n", { mode: 0o600 });
