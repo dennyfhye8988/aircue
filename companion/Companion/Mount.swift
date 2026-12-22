@@ -11,29 +11,31 @@ enum Mount {
 
     enum State { case mounted, notMounted }
 
+    /// Looks for the image's test service, as the computer does: after an iOS update an image could
+    /// still be listed but not work.
     static func state() async throws -> State {
-        try await session { adapter, handshake in
-            var installed: UnsafeMutablePointer<InstalledCryptexC>?
-            try check(cryptexd_installed_ddi(adapter, handshake, &installed))
-            defer { if installed != nil { cryptexd_free_installed_cryptex(installed) } }
-            if installed != nil { return .mounted }
-            // A computer may have installed it the older way, through the image mounter.
-            var mounter: OpaquePointer?
-            try check(image_mounter_connect_rsd(adapter, handshake, &mounter))
-            defer { image_mounter_free(mounter) }
-            var devices: UnsafeMutablePointer<plist_t?>?
-            var count = 0
-            try check(image_mounter_copy_devices(mounter, &devices, &count))
-            if devices != nil { idevice_plist_array_free(devices, UInt(count)) }
-            return count > 0 ? .mounted : .notMounted
+        try await session { _, handshake in
+            var available = false
+            try check(rsd_service_available(handshake, "com.apple.dt.testmanagerd.remote", &available))
+            return available ? .mounted : .notMounted
         }
     }
 
+    /// Installs the image. Call it only if its service is missing: it first removes an image that is
+    /// listed, as that one doesn't work.
     static func mount() async throws {
         try await session { adapter, handshake in
             var assets: OpaquePointer?
             try check(cryptex1_assets_load(images.path, &assets))
             defer { cryptex1_assets_free(assets) }
+            var old: UnsafeMutablePointer<InstalledCryptexC>?
+            try check(cryptexd_installed_ddi(adapter, handshake, &old))
+            if let old {
+                defer { cryptexd_free_installed_cryptex(old) }
+                var cryptexd: OpaquePointer?
+                try check(cryptexd_connect_rsd(adapter, handshake, &cryptexd))
+                try check(cryptexd_uninstall(cryptexd, old.pointee.identifier, old.pointee.version)) // frees cryptexd
+            }
             try check(cryptexd_install_ddi(adapter, handshake, assets, nil))
         }
     }

@@ -68,9 +68,15 @@ func note(_ s: String) {
     /// The install sometimes hangs, so it gets 15 seconds, then one more try on a new connection.
     private func install() async throws {
         for attempt in 1...2 {
-            do { return try await within(seconds: 15) { try await Mount.mount() } }
+            do { try await within(seconds: 15) { try await Mount.mount() }; break }
             catch is TimedOut where attempt == 1 { note("install hung, trying again") }
         }
+        // Its services can take a moment to appear.
+        for _ in 1...10 {
+            if try await Mount.state() == .mounted { return }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        throw Failure("The disk image was installed, but it doesn't work. Restart the iPhone and try again.")
     }
 
     /// Installs the disk image if it isn't there. This is all the app's button does.
