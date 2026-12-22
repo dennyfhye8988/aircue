@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { dirname } from "node:path";
 import installer from "../../install.sh" with { type: "text" };
+import { during } from "./busy.ts";
 import { running, stop, type Check } from "./daemon.ts";
 import { fail } from "./errors.ts";
 import { version } from "./version.ts";
@@ -51,7 +52,7 @@ export async function checkUpdates(): Promise<Check> {
 /** Installs the newest release over this one. Returns undefined if this is the newest. */
 export async function update(): Promise<string | undefined> {
   if (fromSource) throw fail("usage", "this airswipe is built from source", "update it with git and `npm run build`, or install a release with install.sh");
-  const release = await latest();
+  const release = await during("looking for a newer version", latest);
   if (!newer(release)) return undefined;
   if ((await running())?.busy) throw fail("busy", "a phone is in use", "run `airswipe wda down`, then try again");
   const p = spawn("sh", ["-s", `v${release}`], { stdio: ["pipe", 2, 2], env: { ...process.env, AIRSWIPE_BIN: dirname(process.execPath) } });

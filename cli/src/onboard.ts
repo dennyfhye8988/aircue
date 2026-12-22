@@ -1,4 +1,5 @@
 import * as apple from "./apple.ts";
+import { busy, during } from "./busy.ts";
 import { call, wda, type Phone } from "./daemon.ts";
 import { CliError, fail } from "./errors.ts";
 
@@ -22,14 +23,23 @@ export interface Options {
   note: (s: string) => void;
 }
 
-/** Waits for a person. Says what to do once, and again when that changes. */
-async function waitFor<T>(note: (s: string) => void, minutes: number, look: () => Promise<{ done: T } | { ask: string }>, pause = 1000, again = "airswipe device onboard"): Promise<T> {
+/** Waits for a person. Says what to do once, and again when that changes. doing is shown until there is something to do. */
+async function waitFor<T>(note: (s: string) => void, doing: string, minutes: number, look: () => Promise<{ done: T } | { ask: string }>, pause = 1000, again = "airswipe device onboard"): Promise<T> {
   let asked = "";
-  for (const end = Date.now() + minutes * 60_000; ; await Bun.sleep(pause)) {
-    const r = await look();
-    if ("done" in r) return r.done;
-    if (r.ask !== asked) note("\n→ " + (asked = r.ask));
-    if (Date.now() > end) throw fail("needs_human", "nobody did this in time: " + asked, `run \`${again}\` again; it continues where it stopped`);
+  let stop = busy(doing);
+  try {
+    for (const end = Date.now() + minutes * 60_000; ; await Bun.sleep(pause)) {
+      const r = await look();
+      if ("done" in r) return r.done;
+      if (r.ask !== asked) {
+        stop();
+        note("\n→ " + (asked = r.ask));
+        stop = busy("waiting for you; this continues by itself");
+      }
+      if (Date.now() > end) throw fail("needs_human", "nobody did this in time: " + asked, `run \`${again}\` again; it continues where it stopped`);
+    }
+  } finally {
+    stop();
   }
 }
 
@@ -40,6 +50,7 @@ const askFor = (e: unknown) => (e instanceof CliError && e.failure.code === "nee
 export async function openApp(udid: string, note: (s: string) => void, again: string): Promise<void> {
   await waitFor(
     note,
+    "opening the airswipe app",
     10,
     async () => {
       try {
@@ -66,7 +77,7 @@ export async function onboard(o: Options): Promise<Phone> {
   if (!apple.loggedIn()) await apple.login(note);
   const onCable = () => call<UsbPhone[]>("GET", "/v1/usb");
 
-  const usb = await waitFor<UsbPhone>(note, 10, async () => {
+  const usb = await waitFor<UsbPhone>(note, "looking for the iPhone", 10, async () => {
     const all = await onCable();
     if (all.length > 1) throw fail("usage", "several phones are on the cable", "leave only the one to set up");
     const p = all[0];
@@ -82,7 +93,7 @@ export async function onboard(o: Options): Promise<Phone> {
 
   if (!usb.developer_mode) {
     await call("POST", `${usbPath}/developer-mode`);
-    await waitFor(note, 15, async () => {
+    await waitFor(note, "checking Developer Mode", 15, async () => {
       const p = (await onCable()).find((p) => p.udid === usb.udid);
       if (p?.trusted && p.developer_mode && !p.locked) return { done: true };
       return { ask: "On the iPhone, open Settings > Privacy & Security > Developer Mode and turn it on. It restarts; then unlock it and confirm." };
@@ -103,26 +114,27 @@ export async function onboard(o: Options): Promise<Phone> {
   note("  This computer gets a pairing key that gives full developer access to the phone:");
   note("  anyone with that key and access to your Tailscale network can control it.");
 
-  const link = () => call<{ ip: string }>("POST", `${usbPath}/link?${new URLSearchParams({ alias })}`);
+  const link = () => during("connecting over Tailscale", () => call<{ ip: string }>("POST", `${usbPath}/link?${new URLSearchParams({ alias })}`));
   try {
     if (o.newKey) throw fail("not_configured", "");
     await link(); // works if an earlier run paired it
   } catch (e) {
     // Pair again only if the record is missing or refused, not if the phone can't be reached.
     if (!(e instanceof CliError) || !["not_configured", "pairing_rejected"].includes(e.failure.code)) throw e;
-    await call("POST", `${usbPath}/pair`);
+    await during("pairing; unlock the iPhone if it is locked", () => call("POST", `${usbPath}/pair`));
     note("  paired over the cable");
     await link();
   }
   note(`  connected over Tailscale; saved as ${alias}`);
 
-  await waitFor(note, 10, async () =>
+  await waitFor(note, "checking the cable", 10, async () =>
     (await onCable()).some((p) => p.udid === usb.udid) ? { ask: "Unplug the cable and keep the iPhone unlocked, for a test without it." } : { done: true },
   );
   const phone = await call<Phone>("GET", `/v1/devices/${usb.udid}`);
   let lost = 0; // the network can need a moment after the cable is gone
   await waitFor(
     note,
+    "connecting without the cable",
     10,
     async () => {
       try {
@@ -139,10 +151,10 @@ export async function onboard(o: Options): Promise<Phone> {
     5000,
   );
   try {
-    await wda(usb.udid, "GET", "/screenshot");
+    await during("taking a test screenshot", () => wda(usb.udid, "GET", "/screenshot"));
     note("  took a test screenshot (not saved)");
   } finally {
-    await call("POST", `/v1/devices/${usb.udid}/down`);
+    await during("releasing the phone", () => call("POST", `/v1/devices/${usb.udid}/down`));
   }
   return phone;
 }

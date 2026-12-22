@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
+import { busy } from "./busy.ts";
 import { fail } from "./errors.ts";
 import { applePath, dataDir } from "./paths.ts";
 import * as settings from "./settings.ts";
@@ -26,24 +27,6 @@ const dir = () => join(dataDir(), "apple");
 
 /** Whether this computer can sign the app. */
 export const loggedIn = () => existsSync(join(dir(), "account.json"));
-
-/** Shows that something is going on, until the returned function is called. */
-function busy(text: string): () => void {
-  const err = process.stderr;
-  if (!err.isTTY) {
-    err.write(`  ${text}\n`);
-    return () => {};
-  }
-  const frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
-  let i = 0;
-  const draw = () => err.write(`\r\x1b[2K${frames[i++ % frames.length]} ${text}`);
-  draw();
-  const timer = setInterval(draw, 100);
-  return () => {
-    clearInterval(timer);
-    err.write("\r\x1b[2K");
-  };
-}
 
 /** Runs airswipe-apple, and shows what it is doing. answer replies to its questions, one JSON object per line. */
 async function helper(doing: string, args: string[], input?: object, answer?: (m: Message) => Promise<object>): Promise<Message> {

@@ -45,6 +45,7 @@ test("finds the phone", async () => {
   expect((await run("status", "0000", "--json")).json().alias).toBe("one");
   const up = await run("wda", "up", "--json"); // without a pairing record
   expect([up.code, up.json().code, up.json().step]).toEqual([17, "not_configured", "resolve"]);
+  expect(up.err).not.toContain("\x1b"); // shows what is going on only in a terminal
   addPhone("00002222-BBBB", "two");
   expect([(await run("wda", "up")).code, (await run("status", "0000")).code, (await run("status", "two")).code]).toEqual([2, 2, 0]);
   expect((await run("wda", "forward", "one", "--listen", "0.0.0.0:80")).code).toBe(17);

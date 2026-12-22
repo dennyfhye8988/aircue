@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as apple from "./apple.ts";
+import { busy, during, note } from "./busy.ts";
 import { call, ensure, events, running, stop, wda, type Check, type Phone } from "./daemon.ts";
 import { CliError, fail, type Failure } from "./errors.ts";
 import * as help from "./help.ts";
@@ -45,7 +46,6 @@ const json = process.argv.includes("--json"); // also for errors in the argument
 function print(value: unknown, text: string): void {
   process.stdout.write((json ? JSON.stringify(value) : text) + "\n");
 }
-const note = (text: string) => void process.stderr.write(text + "\n");
 const phonePath = (name: string) => `/v1/devices/${encodeURIComponent(name)}`;
 
 const noPhone = () =>
@@ -86,14 +86,37 @@ async function up(p: Phone, flags: Flags): Promise<void> {
 
 const install = (p: Phone, newProfile: boolean) => progress(`${phonePath(p.udid)}/install?new_profile=${newProfile}`);
 
+/** What the steps of the service do. */
+const steps: Record<string, string> = {
+  resolve: "looking up the phone",
+  tunnel: "connecting to the phone",
+  lock: "checking that no other computer uses the phone",
+  check: "checking which version the phone has",
+  sign: "signing the app, with a new profile from Apple if needed",
+  install: "installing or renewing the app if needed",
+  ddi: "installing Apple's developer disk image if needed",
+  apps: "checking which app is open",
+  ready: "starting airswipe on the phone",
+};
+
 /** Shows the steps of a longer request. */
 async function progress(path: string): Promise<void> {
-  for await (const e of events("POST", path)) {
-    if (e.status === "done") return;
-    if (e.status === "fail" && !e.step) throw new CliError(e.error!);
-    if (e.status === "info") note(`  ${e.detail}`);
-    else if (e.status !== "start" && e.status !== "fail")
-      note(`  ${e.step!.padEnd(8)} ${e.status}${e.ms ? ` ${e.ms} ms` : ""}${e.detail ? `  ${e.detail}` : ""}`);
+  let stop = busy("preparing");
+  try {
+    for await (const e of events("POST", path)) {
+      if (e.status === "done") return;
+      if (e.status === "fail" && !e.step) throw new CliError(e.error!);
+      if (e.status === "info") {
+        note(`  ${e.detail}`);
+        continue;
+      }
+      stop();
+      stop = busy(e.status === "start" ? (steps[e.step!] ?? e.step!) : "preparing the next step");
+      if (e.status !== "start" && e.status !== "fail")
+        note(`  ${e.step!.padEnd(8)} ${e.status}${e.ms ? ` ${e.ms} ms` : ""}${e.detail ? `  ${e.detail}` : ""}`);
+    }
+  } finally {
+    stop();
   }
   throw fail("lost", "the background service stopped", "run `airswipe logs`, then try again");
 }
@@ -163,7 +186,7 @@ const commands: Record<string, Command> = {
         const { message, fix, code } = noPhone().failure;
         return [{ name: "phone", status: "fail", detail: message, fix, code }];
       };
-      const [checks, updates] = await Promise.all([phone(), checkUpdates()]);
+      const [checks, updates] = await during("checking the phone and for updates", () => Promise.all([phone(), checkUpdates()]));
       checks.push(updates);
       const mark = { ok: "ok  ", warn: "warn", fail: "FAIL" };
       print(
@@ -191,7 +214,7 @@ const commands: Record<string, Command> = {
     async run([name]) {
       if (!name) throw fail("usage", "say which phone", "airswipe device remove PHONE");
       await ensure();
-      const p = await call<Phone>("DELETE", phonePath(name));
+      const p = await during("removing the phone", () => call<Phone>("DELETE", phonePath(name)));
       print(
         { udid: p.udid, removed: true },
         `${nameOf(p)} is removed from this computer.` + (!p.remote ? " The app stays on the phone." : ` Copies of its pairing key on other computers still work. To end those, run \`airswipe device onboard --remote --new-key\` before removing it.`),
@@ -203,7 +226,7 @@ const commands: Record<string, Command> = {
     maxArgs: 0,
     async run() {
       await ensure();
-      const r = await call<{ master: string; updated: string[]; removed: string[]; phones: number }>("POST", "/v1/sync");
+      const r = await during("syncing with the master", () => call<{ master: string; updated: string[]; removed: string[]; phones: number }>("POST", "/v1/sync"));
       const changes = r.updated.length + r.removed.length;
       print(r, `Synced with ${r.master}: ${r.phones} ${r.phones === 1 ? "phone" : "phones"}, ${changes ? `${r.updated.length} files updated, ${r.removed.length} removed` : "nothing changed"}.`);
     },
@@ -242,7 +265,7 @@ const commands: Record<string, Command> = {
     async run([file], flags) {
       if (!file) throw fail("usage", "say where to save it", "airswipe wda screenshot FILE");
       const p = await findPhone(flags.phone);
-      const image = Buffer.from(String(await wda(p.udid, "GET", "/screenshot")), "base64");
+      const image = Buffer.from(String(await during("taking a screenshot", () => wda(p.udid, "GET", "/screenshot"))), "base64");
       writeFileSync(file, image, { mode: 0o600 });
       print({ file: resolve(file), bytes: image.length }, `Saved ${file}.`);
     },
@@ -266,7 +289,7 @@ const commands: Record<string, Command> = {
         }
       }
       const p = await findPhone(flags.phone);
-      const value = await wda(p.udid, method, path, body ?? (method === "POST" ? "{}" : undefined));
+      const value = await during("waiting for the phone's answer", () => wda(p.udid, method!, path!, body ?? (method === "POST" ? "{}" : undefined)));
       print(value ?? null, typeof value === "string" ? value : JSON.stringify(value ?? null));
     },
   },
@@ -281,7 +304,7 @@ const commands: Record<string, Command> = {
       if (!name && all.length > 1) throw fail("usage", "there are several phones; say which one", all.map(nameOf).join(", "));
       const target = name ?? all[0]?.udid;
       if (!target) return print({ state: "down" }, "Nothing is running.");
-      const p = await call<Phone>("POST", `${phonePath(target)}/down`);
+      const p = await during("releasing the phone", () => call<Phone>("POST", `${phonePath(target)}/down`));
       print({ udid: p.udid, state: p.state }, `${nameOf(p)} is released.`);
     },
   },
