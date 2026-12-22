@@ -23,7 +23,7 @@ final class Main: XCTestCase {
             NotificationCenter.default.addObserver(forName: n, object: nil, queue: nil) { _ in
                 Hand.selfInFront = front
                 Agent.record(front ? "in front" : "in the background")
-                // The key may have been entered in the companion app meanwhile.
+                // The key may have been entered in the companion app meanwhile, if there is one.
                 if front { Task { @MainActor in Agent.shared.hasKey = Key.load() != nil } }
 
             }
@@ -31,8 +31,6 @@ final class Main: XCTestCase {
         Voice.shared.serve()
         // For a computer, in place of WebDriverAgent.
         Server.shared.start()
-        // Ask for the microphone now, while the app is in front.
-        AVAudioApplication.requestRecordPermission { ok in Agent.record("microphone allowed: \(ok)") }
         let task = ProcessInfo.processInfo.environment["AIRSWIPE_TASK"]
         var started = false, shot = false // for testing from a computer
         // XCTest starts the app in the background.
@@ -100,11 +98,12 @@ final class Main: XCTestCase {
 
     @MainActor private func show() {
         guard window == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
-        let w = UIWindow(windowScene: scene)
+        let w = ChatWindow(windowScene: scene)
         w.rootViewController = UIHostingController(rootView: Chat())
         w.windowLevel = .normal + 1
         w.makeKeyAndVisible()
         window = w
+        Bright.shared.start(scene)
         Agent.record("chat shown")
     }
 

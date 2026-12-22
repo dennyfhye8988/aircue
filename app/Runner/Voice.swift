@@ -12,6 +12,9 @@ import Speech
     @Published var attentive = false
     /// What is being heard right now, before it is sent.
     @Published var hearing = ""
+    /// The person didn't allow the microphone. iOS never asks again, so only Settings can change it.
+    @Published var refused = false
+    private var asking = false
 
     private var engine: AVAudioEngine?
     private var analyzer: SpeechAnalyzer?
@@ -66,9 +69,24 @@ import Speech
     /// A task asked by voice ended.
     func taskEnded() { heardAt = Date() }
 
+    /// Asks for the microphone the first time voice is used, so that someone who never uses it isn't asked.
+    private func microphoneAllowed() async -> Bool {
+        if AVAudioApplication.shared.recordPermission == .undetermined {
+            // iOS only shows its question over the app in front.
+            guard Hand.selfInFront else { Self.record("can't ask for the microphone in the background"); return false }
+            asking = true
+            let ok = await AVAudioApplication.requestRecordPermission()
+            asking = false
+            Self.record("microphone allowed: \(ok)")
+        }
+        refused = AVAudioApplication.shared.recordPermission == .denied
+        return AVAudioApplication.shared.recordPermission == .granted
+    }
+
     /// source: an audio file to play in as if spoken, for tests. Without it, the microphone.
     func start(file: URL? = nil) async {
-        guard !on else { return }
+        guard !on, !asking else { return }
+        if file == nil { guard await microphoneAllowed() else { return } }
         on = true
         attentive = true
         do {

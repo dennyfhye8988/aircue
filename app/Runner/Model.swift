@@ -25,6 +25,8 @@ enum Key {
         let q = query.merging([kSecValueData: Data(key.utf8), kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]) { $1 }
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }
+    /// Also removes one from the companion app, as saving does.
+    static func delete() { SecItemDelete(query as CFDictionary) }
 }
 
 struct Call {

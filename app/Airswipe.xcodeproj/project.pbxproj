@@ -8,12 +8,14 @@
 
 /* Begin PBXBuildFile section */
 		23A18270E58175A5A8BEDCA1 /* Server.swift in Sources */ = {isa = PBXBuildFile; fileRef = 562F86516821BC1993EEDE66 /* Server.swift */; };
+		2577011D9FA4FCC69BDC35C5 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA3721F6C0AE8B91F03CA4B4 /* SettingsView.swift */; };
 		37CB35CCABD2AB0B14956A7E /* Bench.swift in Sources */ = {isa = PBXBuildFile; fileRef = A09A7AE99251142C147999BC /* Bench.swift */; };
 		579E52B3C594FBFACC1FD899 /* Main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58B27A20AAEF7AAD211792BA /* Main.swift */; };
 		65FDCDFA85BA9D5F5C22A12A /* Phone.m in Sources */ = {isa = PBXBuildFile; fileRef = 623EA44626BCE03D68A7B2EA /* Phone.m */; };
 		720F92E501AE185E34731565 /* Voice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3044CD092DBFED46B66C0CF2 /* Voice.swift */; };
 		770F65808AB84DCD3FFEB3BD /* Agent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09ACAA6A04A5AC8E6C54EF42 /* Agent.swift */; };
 		7FB2A0D0666254A002DCEB1A /* Screen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9330B4291BB5677EA3305918 /* Screen.swift */; };
+		8CD86019A312F84B99D95F55 /* Bright.swift in Sources */ = {isa = PBXBuildFile; fileRef = B972A8697A2FAA7C1761089F /* Bright.swift */; };
 		ABF214C95CAD0C5799B53C9C /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1063101D27A24E3D83468D78 /* Model.swift */; };
 		BAAB1513373793C826BFD69F /* Pixel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 084641DCBE3614F9518B3AFF /* Pixel.swift */; };
 		C4FF4711F1A34F4539B079DD /* Chat.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5993C65258376C0E1EDC4E8 /* Chat.swift */; };
@@ -30,7 +32,9 @@
 		623EA44626BCE03D68A7B2EA /* Phone.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Phone.m; sourceTree = "<group>"; };
 		9330B4291BB5677EA3305918 /* Screen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Screen.swift; sourceTree = "<group>"; };
 		A09A7AE99251142C147999BC /* Bench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bench.swift; sourceTree = "<group>"; };
+		AA3721F6C0AE8B91F03CA4B4 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		AA7E114F4E1BE80199187B5E /* Airswipe.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = Airswipe.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B972A8697A2FAA7C1761089F /* Bright.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bright.swift; sourceTree = "<group>"; };
 		E5993C65258376C0E1EDC4E8 /* Chat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chat.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -40,6 +44,7 @@
 			children = (
 				09ACAA6A04A5AC8E6C54EF42 /* Agent.swift */,
 				A09A7AE99251142C147999BC /* Bench.swift */,
+				B972A8697A2FAA7C1761089F /* Bright.swift */,
 				E5993C65258376C0E1EDC4E8 /* Chat.swift */,
 				58B27A20AAEF7AAD211792BA /* Main.swift */,
 				1063101D27A24E3D83468D78 /* Model.swift */,
@@ -48,6 +53,7 @@
 				084641DCBE3614F9518B3AFF /* Pixel.swift */,
 				9330B4291BB5677EA3305918 /* Screen.swift */,
 				562F86516821BC1993EEDE66 /* Server.swift */,
+				AA3721F6C0AE8B91F03CA4B4 /* SettingsView.swift */,
 				3044CD092DBFED46B66C0CF2 /* Voice.swift */,
 			);
 			path = Runner;
@@ -129,6 +135,7 @@
 			files = (
 				770F65808AB84DCD3FFEB3BD /* Agent.swift in Sources */,
 				37CB35CCABD2AB0B14956A7E /* Bench.swift in Sources */,
+				8CD86019A312F84B99D95F55 /* Bright.swift in Sources */,
 				C4FF4711F1A34F4539B079DD /* Chat.swift in Sources */,
 				579E52B3C594FBFACC1FD899 /* Main.swift in Sources */,
 				ABF214C95CAD0C5799B53C9C /* Model.swift in Sources */,
@@ -136,6 +143,7 @@
 				BAAB1513373793C826BFD69F /* Pixel.swift in Sources */,
 				7FB2A0D0666254A002DCEB1A /* Screen.swift in Sources */,
 				23A18270E58175A5A8BEDCA1 /* Server.swift in Sources */,
+				2577011D9FA4FCC69BDC35C5 /* SettingsView.swift in Sources */,
 				720F92E501AE185E34731565 /* Voice.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

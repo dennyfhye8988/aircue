@@ -5,6 +5,7 @@ struct Chat: View {
     @ObservedObject var voice = Voice.shared
     @State private var text = ""
     @State private var reply = ""
+    @State private var setup = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,6 +16,7 @@ struct Chat: View {
                 Button { voice.toggle() } label: { Image(systemName: voice.on ? "mic.fill" : "mic").font(.title2) }
                     .tint(voice.on ? .red : .accentColor)
                     .accessibilityLabel(voice.on ? "Stop listening" : "Listen")
+                Button { setup = true } label: { Image(systemName: "gearshape").font(.title2) }.accessibilityLabel("Settings")
             }.padding()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -26,6 +28,10 @@ struct Chat: View {
                 .onChange(of: agent.lines.count) { if let l = agent.lines.last { proxy.scrollTo(l.id, anchor: .bottom) } }
             }
             if voice.on { Text(!voice.attentive ? "Microphone ready. Press the Action button to talk." : voice.hearing.isEmpty ? "Listening…" : voice.hearing).foregroundStyle(.secondary).padding(.horizontal) }
+            if voice.refused {
+                Text("airswipe may not use the microphone.").foregroundStyle(.secondary).padding(.horizontal)
+                Button("Allow it in Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
+            }
             if agent.hasKey {
                 HStack {
                     TextField("Task", text: $text, axis: .vertical).textFieldStyle(.roundedBorder).lineLimit(1...4)
@@ -34,10 +40,11 @@ struct Chat: View {
                         .disabled(agent.running || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }.padding()
             } else {
-                Text("No OpenAI key on this phone yet.").foregroundStyle(.secondary).padding()
+                Button("Add your OpenAI key") { setup = true }.buttonStyle(.borderedProminent).padding()
             }
         }
         .background(Color(.systemBackground))
+        .sheet(isPresented: $setup) { SettingsView() }
         .alert("airswipe asks", isPresented: Binding(get: { agent.question != nil }, set: { _ in }), presenting: agent.question) { q in
             if q.yesNo {
                 Button("Allow") { answer(q, "yes") }
