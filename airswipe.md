@@ -177,7 +177,7 @@ The daemon passes `USE_IP=<serverAddress>` at launch; the main server (port 8100
 - `wda up` starts the app right away if a note from last time says that its version fits and its profile lasts 2 more days. Otherwise it asks the phone, and does the least: nothing, only a new profile, or an installation. A phone whose app has another certificate gets an installation.
 - Tested on iOS 26.5.2: with only a new profile sent, and the one the app was installed with removed from the phone, the app still opens. Not tested: that it opens after the date in the old profile has passed.
 - Sync shares the login, the "Mac" it belongs to, the certificate with its key, the profile and the signed app. Followers get new profiles themselves, and keep their own if it lasts longer than the master's. They can't make a certificate. A follower with an older app than the master must be updated first. Whoever may sync can therefore sign as the account.
-- After every start of the app's test, the service ends iOS's AutomationModeUI once. iOS never removes that app's touch listeners from earlier tests, and about 30 of them made scrolling lag.
+- After every start of the app's test, the service ends iOS's AutomationModeUI once. iOS never removes that app's touch listeners from earlier tests, and about 30 of them made scrolling lag. `airswipe device fix-lag` does the same at any time.
 
 **Tested:** getting a profile, signing, installing, and renewing with only a new profile, with a free account. **Not tested:** a paid account, a new certificate after the old one expired, and a real second computer.
 

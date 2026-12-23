@@ -321,24 +321,24 @@ func (s *Session) askProfiles(ctx context.Context, request map[string]any) (map[
 }
 
 // EndOverlay ends iOS's "Automation Running" app, which iOS starts again at once. It keeps a
-// touch listener for every earlier test, and many of those make the phone slow.
-func (s *Session) EndOverlay(ctx context.Context) error {
-	_, err := within(ctx, func() (struct{}, error) {
+// touch listener for every earlier test, and many of those make the phone slow. It reports whether
+// the app was running.
+func (s *Session) EndOverlay(ctx context.Context) (bool, error) {
+	return within(ctx, func() (bool, error) {
 		c, err := appservice.New(s.Device)
 		if err != nil {
-			return struct{}{}, err
+			return false, err
 		}
 		defer c.Close()
 		all, err := c.ListProcesses()
 		if err != nil {
-			return struct{}{}, err
+			return false, err
 		}
 		for _, p := range all {
 			if strings.HasSuffix(p.Path, "/AutomationModeUI") {
-				return struct{}{}, c.KillProcess(p.Pid)
+				return true, c.KillProcess(p.Pid)
 			}
 		}
-		return struct{}{}, errors.New("it isn't running")
+		return false, nil
 	})
-	return err
 }

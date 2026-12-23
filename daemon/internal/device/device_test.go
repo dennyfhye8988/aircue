@@ -23,6 +23,7 @@ import (
 
 // fakePhone is a phone, its lock and its WDA.
 type fakePhone struct {
+	overlay    bool // iOS keeps old touch listeners
 	launched   []string
 	mu         sync.Mutex
 	locked     bool
@@ -140,6 +141,11 @@ func (f *fakePhone) Dial(ctx context.Context, _ int) (net.Conn, error) {
 	return (&net.Dialer{}).DialContext(ctx, "tcp", f.wda.Listener.Addr().String())
 }
 func (f *fakePhone) Close() {}
+func (f *fakePhone) EndOverlay(context.Context) (bool, error) {
+	had := f.overlay
+	f.overlay = false
+	return had, nil
+}
 func (f *fakePhone) Launch(_ context.Context, id string) error {
 	f.launched = append(f.launched, id)
 	return f.startErr

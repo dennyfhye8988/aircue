@@ -108,6 +108,33 @@ func (d *Device) Install(ctx context.Context, s signer, connect connector, newPr
 // Open opens the airswipe app on the phone, as a tap on its icon does. That shows whether iOS lets
 // it run: after the first installation, a person has to trust the developer.
 func (d *Device) Open(ctx context.Context, connect connector) error {
+	return d.briefly(ctx, connect, func(context.Context, link) error { return nil }, func(ctx context.Context, l link) error {
+		if locked, err := l.Locked(ctx); err == nil && locked {
+			return lockedError()
+		}
+		return l.Launch(withTimeout(ctx, 20*time.Second), d.info.WDABundleID)
+	})
+}
+
+// FixLag clears the touch listeners that iOS keeps from earlier tests, which make the phone slow. It
+// reports whether there was something to clear.
+func (d *Device) FixLag(ctx context.Context, connect connector) (cleared bool, err error) {
+	end := func(ctx context.Context, l link) (err error) {
+		cleared, err = l.EndOverlay(withTimeout(ctx, 10*time.Second))
+		return err
+	}
+	err = d.briefly(ctx, connect, end, func(ctx context.Context, l link) error {
+		if _, _, err := l.PrepareImage(ctx); err != nil { // it has the service that ends apps
+			return err
+		}
+		return end(ctx, l)
+	})
+	return cleared, err
+}
+
+// briefly calls up with the phone if this computer controls it now. Otherwise it takes the phone,
+// calls down and releases it.
+func (d *Device) briefly(ctx context.Context, connect connector, up, down func(context.Context, link) error) error {
 	select {
 	case d.op <- struct{}{}:
 	case <-ctx.Done():
@@ -116,13 +143,13 @@ func (d *Device) Open(ctx context.Context, connect connector) error {
 	defer func() { <-d.op }()
 	d.finishEnding()
 	d.mu.Lock()
-	up := d.cur != nil
+	a := d.cur
 	d.mu.Unlock()
-	if up {
-		return nil // it is open
-	}
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
+	if a != nil {
+		return up(ctx, a.link)
+	}
 	l, err := connect(ctx, d.info, func(name string, limit time.Duration, f func(context.Context) (string, bool, error)) error {
 		ctx, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()
@@ -138,8 +165,5 @@ func (d *Device) Open(ctx context.Context, connect connector) error {
 		return err
 	}
 	defer func() { _ = lock.Release() }()
-	if locked, err := l.Locked(ctx); err == nil && locked {
-		return lockedError()
-	}
-	return l.Launch(withTimeout(ctx, 20*time.Second), d.info.WDABundleID)
+	return down(ctx, l)
 }

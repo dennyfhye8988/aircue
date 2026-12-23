@@ -41,6 +41,7 @@ Set up
   airswipe device onboard           Set up the iPhone on the cable: log in to Apple, install the app
   airswipe device onboard --remote  Also control it from this computer, over Tailscale
   airswipe device remove PHONE      Forget a phone
+  airswipe device fix-lag           If the iPhone feels slow after much use of airswipe
   airswipe sync serve               Share this computer's phones with your other computers
   airswipe sync                     Get the phones from the master
   airswipe config                   Show the settings; also config get, set and unset
@@ -190,6 +191,20 @@ An agent can run this, but logging in needs a terminal: run \`airswipe login\` t
   "device remove": `airswipe device remove PHONE: forget a phone on this computer. Copies of its pairing key on other
 computers still work; to end those, first run
 airswipe device onboard --remote --new-key.`,
+
+  "device fix-lag": `airswipe device fix-lag [PHONE]: make scrolling smooth again without restarting the iPhone.
+
+Each start of the airswipe app leaves something in iOS that watches touches, and many of those make the phone slow.
+This ends iOS's own app that holds them (AutomationModeUI). \`airswipe wda up\` does that too. It uses the cable if the
+phone is on it, or else Tailscale, and also works while this computer uses the phone.
+
+${phone}
+
+--json returns {"udid", "cleared"}; cleared is false if there was nothing to clear.
+
+Exit codes
+  10 busy           Another computer uses the phone; try again when it is done
+  15 unreachable    Check the phone's Wi-Fi and Tailscale, for example with airswipe doctor`,
 
   "sync serve": `airswipe sync serve: on the master, share its phones over Tailscale until Ctrl-C. Your own
 Tailscale user's computers, and those with a tag in sync.allow_tags, can get the pairing keys,

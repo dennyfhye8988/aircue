@@ -97,3 +97,28 @@ func TestOpen(t *testing.T) {
 		t.Fatalf("in use: %v, launched %v", err, f.launched)
 	}
 }
+
+func TestFixLag(t *testing.T) {
+	f := newFake(t)
+	var cfg config.Config
+	cfg.Timeouts.WDAIdle.Duration = time.Minute
+	d := newDevice(registry.Device{UDID: "00000000-TEST"}, registry.Registry{Dir: t.TempDir()}, cfg, f.connect, slog.New(slog.DiscardHandler))
+	defer d.Close(t.Context())
+	check := func(want bool) {
+		t.Helper()
+		if cleared, err := d.FixLag(t.Context(), f.connect); err != nil || cleared != want {
+			t.Errorf("cleared %v, %v", cleared, err)
+		}
+	}
+	f.overlay = true
+	check(true)
+	check(false)
+	if err := d.Up(t.Context(), UpOptions{}, func(Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	f.overlay = true
+	check(true)
+	if d.Info(); d.cur == nil {
+		t.Error("it ended control of the phone")
+	}
+}

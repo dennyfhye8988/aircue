@@ -162,6 +162,12 @@ func (s *Server) Handler() http.Handler {
 			return struct{}{}, d.Open(r.Context(), device.CableFirst(s.cfg, s.reg, s.version, s.signer))
 		})
 	}))
+	mux.HandleFunc("POST /v1/devices/{d}/fix-lag", s.withDevice(func(w http.ResponseWriter, r *http.Request, d *device.Device) {
+		answer(w, func() (any, error) {
+			cleared, err := d.FixLag(r.Context(), device.CableFirst(s.cfg, s.reg, s.version, s.signer))
+			return map[string]bool{"cleared": cleared}, err
+		})
+	}))
 	mux.HandleFunc("GET /v1/devices/{d}/doctor", s.withDevice(func(w http.ResponseWriter, r *http.Request, d *device.Device) {
 		writeJSON(w, append(s.syncCheck(), d.Doctor(r.Context())...))
 	}))

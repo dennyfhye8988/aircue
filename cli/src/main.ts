@@ -228,6 +228,21 @@ const commands: Record<string, Command> = {
     },
   },
 
+  "device fix-lag": {
+    maxArgs: 1,
+    phone: "argument",
+    async run([name]) {
+      const p = await findPhone(name);
+      const { cleared } = await during("clearing what earlier runs left on the phone", () => call<{ cleared: boolean }>("POST", `${phonePath(p.udid)}/fix-lag`));
+      print(
+        { udid: p.udid, cleared },
+        cleared
+          ? `Cleared what earlier runs left on ${nameOf(p)}. If it still lags, restart it.`
+          : `There was nothing to clear on ${nameOf(p)}, so airswipe isn't what makes it lag.`,
+      );
+    },
+  },
+
   sync: {
     maxArgs: 0,
     async run() {
