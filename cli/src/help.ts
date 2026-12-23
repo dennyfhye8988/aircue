@@ -38,11 +38,11 @@ Check and fix
 Set up
   airswipe login                    Log in to Apple, to sign the app. A free account works
   airswipe install                  Sign the app and install it on the iPhone, over the cable or Tailscale
-  airswipe device onboard           Set up the iPhone on the cable: log in to Apple, install the app (Mac)
+  airswipe device onboard           Set up the iPhone on the cable: log in to Apple, install the app
   airswipe device onboard --remote  Also control it from this computer, over Tailscale
   airswipe device remove PHONE      Forget a phone
-  airswipe sync serve               Share this Mac's phones with your other computers
-  airswipe sync                     Get the phones from the master Mac
+  airswipe sync serve               Share this computer's phones with your other computers
+  airswipe sync                     Get the phones from the master
   airswipe config                   Show the settings; also config get, set and unset
   airswipe skill                    Print the skill that tells agents how to use airswipe
 
@@ -177,8 +177,8 @@ ${phone}`,
 Needs GitHub's gh tool, logged in to an account with access.`,
 
   "device onboard": `airswipe device onboard: set up the iPhone on the cable. It logs in to Apple if needed, turns on
-Developer Mode, installs the airswipe app and waits until a person trusts its developer on the phone. Needs a Mac,
-iOS 26.4 or later and a person at the phone. Run it again to continue after a problem.
+Developer Mode, installs the airswipe app and waits until a person trusts its developer on the phone. Needs iOS
+26.4 or later and a person at the phone; on Linux also usbmuxd (sudo apt install usbmuxd). Run it again to continue after a problem.
 
   --name NAME   Alias for the phone
   --remote      Also let this computer control the phone over Tailscale, and test that without the

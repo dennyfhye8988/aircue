@@ -73,15 +73,15 @@ export async function openApp(udid: string, note: (s: string) => void, again: st
  */
 export async function onboard(o: Options): Promise<Phone> {
   const { note } = o;
-  if (process.platform !== "darwin") throw fail("usage", "setting up a phone needs a Mac", "do this on the master, then run `airswipe sync` here");
-  if (!apple.loggedIn()) await apple.login(note);
   const onCable = () => call<UsbPhone[]>("GET", "/v1/usb");
+  await onCable(); // on a follower, or without usbmuxd, this fails before anything is asked
+  if (!apple.loggedIn()) await apple.login(note);
 
   const usb = await waitFor<UsbPhone>(note, "looking for the iPhone", 10, async () => {
     const all = await onCable();
     if (all.length > 1) throw fail("usage", "several phones are on the cable", "leave only the one to set up");
     const p = all[0];
-    if (!p) return { ask: "Connect the iPhone to this Mac with a cable, and unlock it." };
+    if (!p) return { ask: "Connect the iPhone to this computer with a cable, and unlock it." };
     if (!p.trusted) return { ask: "On the iPhone, tap Trust and enter the passcode. If it doesn't ask, unplug the cable and plug it in again." };
     if (p.locked) return { ask: "Unlock the iPhone." };
     return { done: p };

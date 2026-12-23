@@ -53,7 +53,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 | Topic | Decision |
 | --- | --- |
 | Apple account | Any account, also a free one, with `airswipe login` on the master. A spare one is safest. No API key |
-| Master | Must be a Mac, for onboarding over the cable. Runners can be macOS or Linux |
+| Master | macOS or Linux, for onboarding over the cable. On Linux it needs usbmuxd. Runners can be either too |
 | Signing | airswipe signs a prebuilt app itself, without Xcode. `airswipe install` and `wda up` get a new profile from Apple when needed, on runners too. Only `airswipe login` can make a certificate |
 | WDA | Our own app, `app/`, answers WDA's HTTP API |
 | Locking | The AFC lock on the phone, between computers. No central lock and no lease file |
@@ -72,7 +72,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 - Tunnels over Tailscale without admin rights, on demand, with idle shutdown.
 - Syncing pairing records, the Apple login and the signing key from the master to runners.
 - A Bun CLI with `--json` output for agents, and a Go daemon built on a fork of go-ios.
-- macOS and Linux, arm64 and x64, for runners. The master is a Mac.
+- macOS and Linux, arm64 and x64, for runners and the master.
 
 **Not in scope**
 
@@ -86,7 +86,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 - **CLI `airswipe` (TypeScript, Bun):** commands, prompts and JSON output. Starts the daemon when needed.
 - **Daemon `airswiped` (Go):** one per user. Serves HTTP on a Unix socket. One actor (goroutine) per phone owns its tunnel, lock, WDA session and timers.
 - **Phone:** reached on two TCP ports at its Tailscale IP: the pairing port (usually 49152) and a tunnel port chosen per connection. Everything else runs inside the tunnel.
-- **Master:** a Mac. Does onboarding and the Apple login, and serves records with `airswipe sync serve`.
+- **Master:** a Mac or a Linux computer. Does onboarding and the Apple login, and serves records with `airswipe sync serve`.
 
 **Network listeners:** by default, the master's sync port is the only TCP port `airswipe` opens. `airswipe wda forward` opens a localhost port when the user asks for one. go-ios's userspace tunnel also opens a localhost port, with no authentication; the fork must replace that with in-process dialing (see M1).
 
@@ -269,7 +269,7 @@ HTTP/1.1 on one Unix socket per user.
 
 ## Onboarding
 
-On the master (a Mac), with the cable: `airswipe device onboard`. It installs the app. With `--remote` it then also lets this computer control the phone over Tailscale; that can be added later. Each step first checks whether it's already done, so running the command again continues after a problem. After `airswipe login` there is nothing to type, so an agent can run it while a person holds the phone.
+On the master, with the cable: `airswipe device onboard`. It installs the app. With `--remote` it then also lets this computer control the phone over Tailscale; that can be added later. Each step first checks whether it's already done, so running the command again continues after a problem. After `airswipe login` there is nothing to type, so an agent can run it while a person holds the phone.
 
 1. **Detect** the phone over USB: iOS 26.4 or later, trusted (the person taps Trust) and unlocked.
 2. **Developer Mode:** show the setting, then wait while the person turns it on, the phone restarts and they confirm. Skip if already on.

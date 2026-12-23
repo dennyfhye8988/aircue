@@ -125,10 +125,16 @@ async function progress(path: string): Promise<void> {
 async function phoneToInstall(name?: string): Promise<Phone> {
   if (name) return findPhone(name);
   await ensure();
-  const usb = settings.get("master").value ? [] : await call<UsbPhone[]>("GET", "/v1/usb").catch(() => []);
+  const phones = await call<Phone[]>("GET", "/v1/devices");
+  const usb = settings.get("master").value
+    ? []
+    : await call<UsbPhone[]>("GET", "/v1/usb").catch((e) => {
+        if (!phones.length) throw e; // it can only be a new one on the cable
+        return [];
+      });
   if (usb.length !== 1) return findPhone();
   const [{ udid, trusted }] = usb as [UsbPhone];
-  const known = (await call<Phone[]>("GET", "/v1/devices")).find((p) => p.udid === udid);
+  const known = phones.find((p) => p.udid === udid);
   if (known) return known;
   if (!trusted) throw fail("needs_human", "the iPhone on the cable doesn't trust this computer", "unlock it, tap Trust and enter the passcode, then try again");
   await call("POST", `/v1/usb/${udid}/save?${new URLSearchParams({ alias: await freeName() })}`);

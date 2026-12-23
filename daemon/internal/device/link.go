@@ -7,7 +7,6 @@ import (
 	"net"
 	"time"
 
-	"github.com/danielpaulus/go-ios/ios"
 	"github.com/danielpaulus/go-ios/ios/tunnel"
 
 	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
@@ -123,9 +122,9 @@ func NewConnector(cfg config.Config, reg registry.Registry, version string, sign
 func CableFirst(cfg config.Config, reg registry.Registry, version string, sign *apple.Signer) connector {
 	remote := NewConnector(cfg, reg, version, sign)
 	return func(ctx context.Context, d registry.Device, step stepFunc) (link, error) {
-		all, _ := ios.ListDevices() // without the cable's service there is no cable
-		for _, entry := range all.DeviceList {
-			if entry.Properties.ConnectionType != "USB" || entry.Properties.SerialNumber != d.UDID {
+		all, cableErr := phone.Cable()
+		for _, entry := range all {
+			if entry.Properties.SerialNumber != d.UDID {
 				continue
 			}
 			var s *phone.Session
@@ -140,6 +139,9 @@ func CableFirst(cfg config.Config, reg registry.Registry, version string, sign *
 				return nil, err
 			}
 			return &phoneLink{Session: s, dev: d, reg: reg, cfg: cfg, version: version, signer: sign}, nil
+		}
+		if !d.Remote() && cableErr != nil {
+			return nil, cableErr
 		}
 		if !d.Remote() {
 			return nil, fault.New(fault.Unreachable, "the phone isn't on the cable, and this computer has no remote access to it", "connect the phone with a cable")

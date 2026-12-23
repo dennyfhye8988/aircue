@@ -33,15 +33,13 @@ type USBPhone struct {
 
 // List returns the phones on the cable. The rest of an untrusted phone's fields are unknown.
 func List() ([]USBPhone, error) {
-	all, err := ios.ListDevices()
+	all, err := phone.Cable()
 	if err != nil {
-		return nil, fmt.Errorf("can't list the phones on the cable: %w", err)
+		return nil, err
 	}
 	out := []USBPhone{}
-	for _, d := range all.DeviceList {
-		if d.Properties.ConnectionType == "USB" {
-			out = append(out, describe(d))
-		}
+	for _, d := range all {
+		out = append(out, describe(d))
 	}
 	return out, nil
 }
@@ -61,12 +59,12 @@ func describe(d ios.DeviceEntry) USBPhone {
 }
 
 func find(udid string) (ios.DeviceEntry, error) {
-	all, err := ios.ListDevices()
+	all, err := phone.Cable()
 	if err != nil {
 		return ios.DeviceEntry{}, err
 	}
-	for _, d := range all.DeviceList {
-		if d.Properties.SerialNumber == udid && d.Properties.ConnectionType == "USB" {
+	for _, d := range all {
+		if d.Properties.SerialNumber == udid {
 			return d, nil
 		}
 	}
