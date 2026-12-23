@@ -177,7 +177,7 @@ The daemon passes `USE_IP=<serverAddress>` at launch; the main server (port 8100
 - `airswipe install` gets a new profile if the old one is missing, expired, ends within 2 days, or doesn't fit the phone, app or certificate. If only the 2 days are the reason and Apple can't be reached, it uses the old one.
 - `wda up` starts the app right away if a note from last time says that its version fits and its profile lasts 2 more days. Otherwise it asks the phone, and does the least: nothing, only a new profile, or an installation. A phone whose app has another certificate gets an installation.
 - Tested on iOS 26.5.2: with only a new profile sent, and the one the app was installed with removed from the phone, the app still opens. Not tested: that it opens after the date in the old profile has passed.
-- Sync shares the login, the "Mac" it belongs to, the certificate with its key, the profile and the signed app. Followers get new profiles themselves, and keep their own if it lasts longer than the master's. They can't make a certificate. A follower with an older app than the master must be updated first. Whoever may sync can therefore sign as the account.
+- Sync shares the login, the "Mac" it belongs to, the certificate with its key, the profile and the signed app. Runners get new profiles themselves, and keep their own if it lasts longer than the master's. They can't make a certificate. A runner with an older app than the master must be updated first. Whoever may sync can therefore sign as the account.
 - After every start of the app's test, the service ends iOS's AutomationModeUI once. iOS never removes that app's touch listeners from earlier tests, and about 30 of them made scrolling lag. `airswipe device fix-lag` does the same at any time.
 
 **Tested:** getting a profile, signing, installing, and renewing with only a new profile, with a free account. **Not tested:** a paid account, a new certificate after the old one expired, and a real second computer.
@@ -199,6 +199,7 @@ Every command supports `--json` and fixed exit codes. Commands marked TTY need a
 | `airswipe wda down <device>` | no | Stop WDA and release the lock |
 | `airswipe wda forward <device> [--listen 127.0.0.1:PORT] [--detach]` | no | Localhost port for WebDriver libraries that can't use Unix sockets. Ends with the command or, with `--detach`, at `wda down` |
 | `airswipe sync` / `airswipe sync serve` | no | Runner: pull now. Master: serve records |
+| `airswipe guide master` / `airswipe guide runner` | no | Print how to set up that computer, for agents. The text is in `docs/guides` |
 
 `forward` refuses addresses other than localhost. Other users on the same computer can use the port while it's open; say so in the help text. The daemon refuses requests that come from web pages, because a browser can reach localhost ports too.
 
@@ -343,9 +344,9 @@ This also leaves out ports 8100 and 9100, as a second layer of protection for WD
 
 ## Sync
 
-- **Server:** `airswipe sync serve` on the master, until Ctrl-C, on its Tailscale IP and port 7300. The master must run Tailscale with a network interface, or it can't tell callers apart. Followers only need it for changes.
+- **Server:** `airswipe sync serve` on the master, until Ctrl-C, on its Tailscale IP and port 7300. The master must run Tailscale with a network interface, or it can't tell callers apart. Runners only need it for changes.
 - **Access:** check each caller with Tailscale's WhoIs. Allow computers of the master's own Tailscale user, and those with a tag in `sync.allow_tags`. Refuse connections from the master itself, which may come from another local user or a VM without its own Tailscale. Refuse other host names, so a website can't read the key through an allowed computer's browser.
-- **Content:** a manifest with hashes, `devices/<udid>.json`, `pairing/<udid>.json`, the signed WDA, and Apple's developer disk image, if the master has downloaded it (a runner can also download it). Nothing else is served. Signing keys stay in the master's Keychain.
+- **Content:** a manifest with hashes, `devices/<udid>.json`, `pairing/<udid>.json`, the Apple login, the certificate with its key, the profile and the signed app, and Apple's developer disk image, if the master has downloaded it (a runner can also download it). Nothing else is served.
 - **Runner pulls:** on `airswipe sync`, and before `wda up` if the last one is older than `sync.interval`. If the master is off, use the local copy and say so. Never while a phone is in use.
 - **Writes:** accept only known paths, download everything to a temporary folder, check the hashes, then rename.
 - **Removals:** the manifest is the full list, and other synced files are deleted. A runner that is offline keeps its copy of the key, so removing a phone doesn't withdraw access.

@@ -1,4 +1,4 @@
-// Package share copies phones from the master to its followers over Tailscale.
+// Package share copies phones from the master to its runners over Tailscale.
 package share
 
 import (
@@ -35,7 +35,7 @@ type File struct {
 	SHA256 string `json:"sha256"`
 }
 
-// Manifest is the full list. Followers delete what isn't in it.
+// Manifest is the full list. Runners delete what isn't in it.
 type Manifest struct {
 	Version int    `json:"version"`
 	AppPin  int    `json:"app_pin,omitempty"` // the version of the airswipe app that the master signs
@@ -69,7 +69,7 @@ func sources(reg registry.Registry, imageDir string) (map[string]string, error) 
 	err = filepath.WalkDir(imageDir, func(p string, e fs.DirEntry, err error) error {
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
-				return nil // followers can download it themselves
+				return nil // runners can download it themselves
 			}
 			return err
 		}

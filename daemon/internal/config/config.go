@@ -28,7 +28,7 @@ func (d *Duration) UnmarshalText(b []byte) (err error) {
 var othersSettings = []string{"signing.team"}
 
 type Config struct {
-	Master   string `toml:"master"`    // on a follower: the master's Tailscale name or IP
+	Master   string `toml:"master"`    // on a runner: the master's Tailscale name or IP
 	Network  string `toml:"network"`   // auto, direct or socks5://host:port
 	ImageDir string `toml:"image_dir"` // folder with another developer disk image than the downloaded one
 	Timeouts struct {

@@ -86,7 +86,7 @@ type Server struct {
 	signer  *apple.Signer
 	reg     registry.Registry
 	cfg     config.Config
-	master  *share.Follower
+	master  *share.Runner
 	log     *slog.Logger
 	version string
 	stale   func() bool // the settings changed since the start
@@ -98,7 +98,7 @@ type Server struct {
 }
 
 func New(devices *device.Manager, signer *apple.Signer, reg registry.Registry, cfg config.Config, log *slog.Logger, version string, stale func() bool) *Server {
-	s := &Server{devices: devices, signer: signer, reg: reg, cfg: cfg, master: share.NewFollower(cfg, reg), log: log, version: version, stale: stale, started: time.Now(), stop: make(chan struct{})}
+	s := &Server{devices: devices, signer: signer, reg: reg, cfg: cfg, master: share.NewRunner(cfg, reg), log: log, version: version, stale: stale, started: time.Now(), stop: make(chan struct{})}
 	s.last.Store(time.Now().UnixNano())
 	return s
 }
@@ -281,7 +281,7 @@ func (s *Server) syncFirst(ctx context.Context, d *device.Device, now bool, emit
 	return s.devices.Get(d.Info().UDID)
 }
 
-// syncCheck is the doctor's line about the master, on a follower.
+// syncCheck is the doctor's line about the master, on a runner.
 func (s *Server) syncCheck() []device.Check {
 	if s.cfg.Master == "" {
 		return nil

@@ -74,7 +74,7 @@ export async function openApp(udid: string, note: (s: string) => void, again: st
 export async function onboard(o: Options): Promise<Phone> {
   const { note } = o;
   const onCable = () => call<UsbPhone[]>("GET", "/v1/usb");
-  await onCable(); // on a follower, or without usbmuxd, this fails before anything is asked
+  await onCable(); // on a runner, or without usbmuxd, this fails before anything is asked
   if (!apple.loggedIn()) await apple.login(note);
 
   const usb = await waitFor<UsbPhone>(note, "looking for the iPhone", 10, async () => {

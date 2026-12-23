@@ -43,7 +43,7 @@ const (
 // wda had the apps signed with Xcode, by older versions. No master has it now, so it is emptied.
 var synced = []string{"devices", "pairing", "wda", "image", "apple"}
 
-// applePaths are what followers need to sign the app and get profiles themselves: the login, the
+// applePaths are what runners need to sign the app and get profiles themselves: the login, the
 // "Mac" it belongs to, and the certificate with its key. Only the master can make a certificate.
 var applePaths = []string{"apple/account.json", "apple/session.json", "apple/ani_state", identityPath, profilePath, signedPath}
 
@@ -76,22 +76,22 @@ type Result struct {
 	Phones  int      `json:"phones"`
 }
 
-// Follower keeps this computer's phones equal to the master's.
-type Follower struct {
+// Runner keeps this computer's phones equal to the master's.
+type Runner struct {
 	cfg config.Config
 	reg registry.Registry
 	pin func() (int, error) // version of the app here
 	mu  sync.Mutex
 }
 
-func NewFollower(cfg config.Config, reg registry.Registry) *Follower {
-	return &Follower{cfg: cfg, reg: reg, pin: apple.New(reg.Dir, "").Pin}
+func NewRunner(cfg config.Config, reg registry.Registry) *Runner {
+	return &Runner{cfg: cfg, reg: reg, pin: apple.New(reg.Dir, "").Pin}
 }
 
-func (f *Follower) statePath() string { return filepath.Join(f.reg.Dir, "state", "sync.json") }
+func (f *Runner) statePath() string { return filepath.Join(f.reg.Dir, "state", "sync.json") }
 
 // State returns the last successful sync.
-func (f *Follower) State() (State, error) {
+func (f *Runner) State() (State, error) {
 	var s State
 	raw, err := os.ReadFile(f.statePath())
 	if err != nil {
@@ -101,14 +101,14 @@ func (f *Follower) State() (State, error) {
 }
 
 // Due reports whether this computer follows a master and should sync again.
-func (f *Follower) Due() bool {
+func (f *Runner) Due() bool {
 	s, err := f.State()
 	return f.cfg.Master != "" && (err != nil || s.Master != f.cfg.Master || time.Since(s.Last) >= f.cfg.Sync.Interval.Duration)
 }
 
 // Pull makes the phones here equal to the master's. With patient, it tries longer to reach the
 // master, which may be off.
-func (f *Follower) Pull(ctx context.Context, patient bool) (Result, error) {
+func (f *Runner) Pull(ctx context.Context, patient bool) (Result, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.cfg.Master == "" {
@@ -161,7 +161,7 @@ func findMaster(s network.Status, name string) (string, error) {
 	return "", fault.New(fault.NotConfigured, fmt.Sprintf("there is no computer %q in Tailscale", name), "run `airswipe config set master NAME` with the master's Tailscale name or IP")
 }
 
-func (f *Follower) pull(ctx context.Context, client *http.Client, base string) (Result, error) {
+func (f *Runner) pull(ctx context.Context, client *http.Client, base string) (Result, error) {
 	r := Result{Master: f.cfg.Master, Updated: []string{}, Removed: []string{}}
 	body, err := get(ctx, client, base+"/v1/manifest")
 	if err != nil {
@@ -275,7 +275,7 @@ func signedHere(file string, pin int) bool {
 	return err == nil && app.Pin == pin && time.Now().Before(app.Expires)
 }
 
-func (f *Follower) local(p string) string { return filepath.Join(f.reg.Dir, filepath.FromSlash(p)) }
+func (f *Runner) local(p string) string { return filepath.Join(f.reg.Dir, filepath.FromSlash(p)) }
 
 func get(ctx context.Context, client *http.Client, url string) (io.ReadCloser, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)

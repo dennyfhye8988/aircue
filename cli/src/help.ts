@@ -35,7 +35,9 @@ Check and fix
   airswipe logs                     Log of the background service
   airswipe update                   Install the newest release
 
-Set up
+Set up (agents: read the guide first)
+  airswipe guide master             How to set up the computer that iPhones are connected to
+  airswipe guide runner             How to set up another computer that controls them
   airswipe login                    Log in to Apple, to sign the app. A free account works
   airswipe install                  Sign the app and install it on the iPhone, over the cable or Tailscale
   airswipe device onboard           Set up the iPhone on the cable: log in to Apple, install the app
@@ -225,8 +227,16 @@ Exit codes
 Tailscale user's computers, and those with a tag in sync.allow_tags, can get the pairing keys,
 and the Apple login and signing key.`,
 
-  sync: `airswipe sync: on a follower, get the phones, pairing keys, Apple login and signing key from the
+  sync: `airswipe sync: on a runner, get the phones, pairing keys, Apple login and signing key from the
 master, where airswipe sync serve must be running. First: airswipe config set master NAME`,
+
+  guide: `airswipe guide master|runner: print how to set up airswipe, for agents that do it for a person: what to
+install, the commands in order, what the person has to do, and the settings.
+
+  master  The computer that iPhones are set up on, over a cable. It logs in to Apple. One computer is enough
+  runner  Another computer that controls the phones over Tailscale
+
+--json returns {"guide"}`,
 
   skill: `airswipe skill: print the skill that tells agents how to use airswipe.
 

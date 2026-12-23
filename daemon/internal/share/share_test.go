@@ -56,8 +56,8 @@ func write(t *testing.T, path, text string) {
 	}
 }
 
-// setup returns a master with one phone, its server, and an empty follower.
-func setup(t *testing.T) (master, image string, h *handler, srv *httptest.Server, f *Follower) {
+// setup returns a master with one phone, its server, and an empty runner.
+func setup(t *testing.T) (master, image string, h *handler, srv *httptest.Server, f *Runner) {
 	master, image = t.TempDir(), t.TempDir()
 	write(t, master+"/devices/00001111-A.json", `{"udid":"00001111-A","ip":"100.1.1.1"}`)
 	write(t, master+"/pairing/00001111-A.json", "key")
@@ -77,7 +77,7 @@ func setup(t *testing.T) (master, image string, h *handler, srv *httptest.Server
 	srv = httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	h.listen = srv.Listener.Addr().String()
-	f = NewFollower(config.Config{Master: "mac"}, registry.Registry{Dir: t.TempDir()})
+	f = NewRunner(config.Config{Master: "mac"}, registry.Registry{Dir: t.TempDir()})
 	return
 }
 
@@ -163,7 +163,7 @@ func TestServerRefuses(t *testing.T) {
 	}
 }
 
-func TestFollowerRefusesBadMaster(t *testing.T) {
+func TestRunnerRefusesBadMaster(t *testing.T) {
 	const imageFile = "image/BuildManifest.plist"
 	for name, file := range map[string]File{
 		"outside":     {Path: "../evil", SHA256: "x"},
@@ -185,7 +185,7 @@ func TestFollowerRefusesBadMaster(t *testing.T) {
 			defer srv.Close()
 			dir := t.TempDir()
 			write(t, dir+"/pairing/00002222-B.json", "old")
-			f := NewFollower(config.Config{Master: "mac"}, registry.Registry{Dir: dir})
+			f := NewRunner(config.Config{Master: "mac"}, registry.Registry{Dir: dir})
 			if _, err := f.pull(context.Background(), srv.Client(), srv.URL); err == nil {
 				t.Fatal("accepted")
 			}
@@ -203,7 +203,7 @@ func TestFollowerRefusesBadMaster(t *testing.T) {
 func TestMasterKeepsItsPhones(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir+"/devices/00001111-A.json", `{"udid":"00001111-A","ip":"100.1.1.1"}`)
-	f := NewFollower(config.Config{Master: "mac"}, registry.Registry{Dir: dir})
+	f := NewRunner(config.Config{Master: "mac"}, registry.Registry{Dir: dir})
 	if _, err := f.Pull(context.Background(), false); err == nil || !strings.Contains(err.Error(), "phones of its own") {
 		t.Fatalf("got %v", err)
 	}

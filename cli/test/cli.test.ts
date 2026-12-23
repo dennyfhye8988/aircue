@@ -70,7 +70,7 @@ test("removes a phone", async () => {
   expect((await run("status", "--json")).json()).toEqual([]);
 });
 
-test("a follower can't change the master's phones", async () => {
+test("a runner can't change the master's phones", async () => {
   expect((await run("sync", "--json")).json().code).toBe("not_configured"); // no master set
   addPhone("00001111-AAAA", "one");
   expect((await run("config", "set", "master", "mac")).code).toBe(0);
@@ -81,7 +81,7 @@ test("a follower can't change the master's phones", async () => {
 });
 
 test("wrong arguments", async () => {
-  for (const args of [["fly"], ["wda"], ["status", "a", "b"], ["status", "--wait"], ["device", "onboard", "--new-key"], ["--nope"], ["config", "get"], ["config", "set", "x", "1"], ["logs", "-n", "x"], ["toString"], ["status", "a", "--phone", "b"], ["sync", "--phone", "a"], ["wda", "screenshot"], ["wda", "request", "GET"], ["wda", "request", "PUT", "/a"], ["wda", "request", "GET", "a"], ["wda", "request", "GET", "/mjpeg"], ["wda", "request", "POST", "/a", "{"]]) {
+  for (const args of [["fly"], ["wda"], ["status", "a", "b"], ["status", "--wait"], ["device", "onboard", "--new-key"], ["--nope"], ["guide"], ["guide", "x"], ["config", "get"], ["config", "set", "x", "1"], ["logs", "-n", "x"], ["toString"], ["status", "a", "--phone", "b"], ["sync", "--phone", "a"], ["wda", "screenshot"], ["wda", "request", "GET"], ["wda", "request", "PUT", "/a"], ["wda", "request", "GET", "a"], ["wda", "request", "GET", "/mjpeg"], ["wda", "request", "POST", "/a", "{"]]) {
     const r = await run(...args, "--json");
     expect([args, r.code, r.json().code]).toEqual([args, 2, "usage"]);
   }
@@ -210,6 +210,24 @@ test("help for every command", async () => {
     const r = await run(...name.split(" "), "--help");
     expect([r.code, r.out.startsWith(`airswipe ${name}`), r.out.includes("undefined")]).toEqual([0, true, false]);
     expect((await run("help", ...name.split(" "))).out).toBe(r.out);
+  }
+});
+
+test("the guides name only commands and settings that exist", async () => {
+  const settings = Object.keys((await run("config", "--json")).json());
+  for (const name of ["master", "runner"]) {
+    const r = await run("guide", name);
+    expect([r.code, (await run("guide", name, "--json")).json().guide.trimEnd()]).toEqual([0, r.out.trimEnd()]);
+    const used = [...r.out.matchAll(/^airswipe (.+)$|`airswipe ([^`]+)`/gm)].map((m) => (m[1] ?? m[2])!);
+    expect(used.length).toBeGreaterThan(8);
+    for (const line of used) {
+      const words = line.split(" ");
+      if (words[0] === "config" && words[2]) expect(settings).toContain(words[2]);
+      const known = words.filter((w) => /^[a-z][a-z-]*$/.test(w)).slice(0, 2).join(" ");
+      const help = await run("help", ...known.split(" "));
+      expect([line, help.code, /^airswipe [a-z]/.test(help.out) || line.startsWith("--")]).toEqual([line, 0, true]);
+      for (const option of words.filter((w) => /^--[a-z-]+$/.test(w) && !["--help", "--version"].includes(w))) expect([line, help.out.includes(option)]).toEqual([line, true]);
+    }
   }
 });
 

@@ -35,12 +35,4 @@ gh api repos/nicorobinreal/airswipe/contents/install.sh -H "Accept: application/
 This puts both programs in `~/.local/bin`. Later, `airswipe update` installs the newest
 release, with the `install.sh` of that release.
 
-On a follower, with `airswipe sync serve` running on the master:
-
-```sh
-airswipe config set master <the master's Tailscale name>
-airswipe sync
-```
-
-If Tailscale has no network interface there, first point airswipe at its SOCKS5 proxy, for
-example `airswipe config set network socks5://127.0.0.1:1055`.
+To set it up, see the guides for the [master](../docs/guides/master.md) and for [runners](../docs/guides/runner.md).

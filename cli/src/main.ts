@@ -10,6 +10,8 @@ import { logPath, socketPath } from "./paths.ts";
 import { freeName, onboard, openApp, type UsbPhone } from "./onboard.ts";
 import { share } from "./share.ts";
 import * as settings from "./settings.ts";
+import masterGuide from "../../docs/guides/master.md" with { type: "text" };
+import runnerGuide from "../../docs/guides/runner.md" with { type: "text" };
 import skill from "../../skills/airswipe/SKILL.md" with { type: "text" };
 import { checkUpdates, update } from "./update.ts";
 import { version } from "./version.ts";
@@ -52,7 +54,7 @@ function print(value: unknown, text: string): void {
 const phonePath = (name: string) => `/v1/devices/${encodeURIComponent(name)}`;
 
 const noPhone = () =>
-  fail("not_configured", "no phone is set up on this computer", settings.get("master").value ? "run `airswipe sync`" : "run `airswipe device onboard`, or on a follower `airswipe config set master NAME`");
+  fail("not_configured", "no phone is set up on this computer", settings.get("master").value ? "run `airswipe sync`" : "run `airswipe device onboard`, or on a runner `airswipe config set master NAME`");
 
 /** The phone called name, or the only one, or the only one with remote access. Starts the service. */
 async function findPhone(name?: string): Promise<Phone> {
@@ -380,6 +382,15 @@ const commands: Record<string, Command> = {
     async run() {
       const installed = await update();
       print({ version: installed ?? version, updated: !!installed }, installed ? `Updated from ${version} to ${installed}.` : `${version} is the newest.`);
+    },
+  },
+
+  guide: {
+    maxArgs: 1,
+    async run([name]) {
+      const guide = { master: masterGuide, runner: runnerGuide }[name ?? ""];
+      if (!guide) throw fail("usage", name ? `there is no guide ${name}` : "say which guide", "airswipe guide master, for the computer that iPhones are set up on, or airswipe guide runner, for others that control them");
+      print({ guide }, guide.trimEnd());
     },
   },
 
