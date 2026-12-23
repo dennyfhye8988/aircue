@@ -90,12 +90,12 @@ enum Bench {
             return Setup(model: w[0], effort: w[1], style: Style(rawValue: w[2])!)
         }
         let only = parts.count > 2 ? parts[2].split(separator: ",").map(String.init) : []
-        guard let key = Key.load() else { return Agent.record("ended: no key") }
+        guard let access = Access.current else { return Agent.record("ended: no key or ChatGPT sign-in") }
         Task.detached {
             for round in 1...(Int(parts[1]) ?? 1) {
                 for job in jobs where only.isEmpty || only.contains(job.name) {
                     for setup in setups {
-                        await one(job, setup, key, round)
+                        await one(job, setup, access, round)
                     }
                 }
             }
@@ -143,7 +143,7 @@ enum Bench {
         try Hand.open(Hand.me)
     }
 
-    private static func one(_ job: Job, _ setup: Setup, _ key: String, _ round: Int) async {
+    private static func one(_ job: Job, _ setup: Setup, _ access: Access, _ round: Int) async {
         do { try await Agent.phone { try reset(job.app) } } catch { return Agent.record("SKIPPED \(job.name): \(error.localizedDescription)") }
         let stats = Agent.Stats()
         var switches: [String: String] = [:]
@@ -160,7 +160,7 @@ enum Bench {
         let began = Date()
         var line = "", right = false, said = false
         do {
-            let (done, answer) = try await Agent.shared.loop(job.task, key, setup, stats)
+            let (done, answer) = try await Agent.shared.loop(job.task, access, setup, stats)
             let s = try await Agent.phone { try Hand.read() }
             stats.saw?(s)
             if ["press", "house", "stick", "timer", "stopwatch", "percent", "timer2", "fix"].contains(job.name) { try? await Agent.phone { try Hand.jpeg() }.write(to: Agent.log.deletingLastPathComponent().appendingPathComponent("\(job.name).jpg")) }

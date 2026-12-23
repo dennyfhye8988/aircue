@@ -32,15 +32,31 @@ struct Chat: View {
                 Text("airswipe may not use the microphone.").foregroundStyle(.secondary).padding(.horizontal)
                 Button("Allow it in Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
             }
-            if agent.hasKey {
+            if agent.limited {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Usage limit reached").font(.headline)
+                    Text("Your ChatGPT plan, or the limit you set for airswipe in ChatGPT, is used up for now.").font(.footnote).foregroundStyle(.secondary)
+                    Link("Manage usage", destination: Login.usage).buttonStyle(.borderedProminent)
+                }
+                .padding().frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 14)).padding(.horizontal)
+            }
+            if agent.ready {
                 HStack {
                     TextField("Task", text: $text, axis: .vertical).textFieldStyle(.roundedBorder).lineLimit(1...4)
                     Button { agent.start(text.trimmingCharacters(in: .whitespacesAndNewlines)); text = "" } label: { Image(systemName: "arrow.up.circle.fill").font(.title) }
                         .accessibilityLabel("Start")
                         .disabled(agent.running || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }.padding()
+                if agent.usesPlan {
+                    HStack {
+                        Text("Using ChatGPT plan").foregroundStyle(.secondary)
+                        Spacer()
+                        Link("Manage usage", destination: Login.usage)
+                    }.font(.footnote).padding([.horizontal, .bottom])
+                }
             } else {
-                Button("Add your OpenAI key") { setup = true }.buttonStyle(.borderedProminent).padding()
+                Button("Sign in with ChatGPT or add a key") { setup = true }.buttonStyle(.borderedProminent).padding()
             }
         }
         .background(Color(.systemBackground))

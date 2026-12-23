@@ -256,9 +256,9 @@ enum Pixel {
         return ["role": "user", "content": [["type": "input_image", "image_url": "data:image/jpeg;base64,\(image.base64EncodedString())", "detail": "original"]] as [JSON]]
     }
 
-    static func loop(_ task: String, _ key: String, _ setup: Setup, _ stats: Agent.Stats) async throws -> (Bool, String) {
+    static func loop(_ task: String, _ access: Access, _ setup: Setup, _ stats: Agent.Stats) async throws -> (Bool, String) {
         Hand.hidden = []
-        let model = Model(key: key, setup: setup) { Agent.record($0) }
+        let model = Model(access: access, setup: setup) { Agent.record($0) }
         var input: [JSON] = [["role": "user", "content": "Task: \(task)\n\nScreenshot now:"]]
         if let block = stats.block, block(try await Agent.phone { try Hand.read() }) { throw PhoneError.failed("stopped: this screen must not be sent in this test") }
         input.append(try await shot())

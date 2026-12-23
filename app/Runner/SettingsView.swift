@@ -1,17 +1,34 @@
+import AuthenticationServices
 import SwiftUI
 
-/// The OpenAI key, and the Shortcut for the Action button.
+/// What pays for the model, and the Shortcut for the Action button.
 struct SettingsView: View {
     @ObservedObject var agent = Agent.shared
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("useKey") private var useKey = false
     @State private var text = ""
     @State private var failed = false
+    @State private var busy = false
+    @State private var problem = ""
+    @State private var welcome = false
 
     private var key: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var signedIn: Bool { agent.account?.signedIn == true }
 
     var body: some View {
         NavigationStack {
             Form {
+                chatGPT
+                if signedIn, agent.hasKey {
+                    Section {
+                        Picker("Pay with", selection: $useKey) {
+                            Text("ChatGPT plan").tag(false)
+                            Text("OpenAI key").tag(true)
+                        }
+                        // The chat shows which one is used.
+                        .onChange(of: useKey) { agent.objectWillChange.send() }
+                    }
+                }
                 Section(agent.hasKey ? "OpenAI key: saved" : "OpenAI key") {
                     SecureField(agent.hasKey ? "Paste a new key to replace it" : "Paste your key", text: $text)
                         .textContentType(.password).autocorrectionDisabled().textInputAutocapitalization(.never)
@@ -32,6 +49,85 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
+            .alert("You're using your ChatGPT plan", isPresented: $welcome) { Button("Got it") {} } message: {
+                Text("Tasks in airswipe use your ChatGPT plan. You can manage this in ChatGPT's settings.")
+            }
         }
+    }
+
+    private var chatGPT: some View {
+        Section {
+            if signedIn {
+                Text(agent.account?.email ?? "").foregroundStyle(.secondary)
+                Link("Manage usage", destination: Login.usage)
+                Button("Sign out", role: .destructive, action: signOut).disabled(busy)
+            } else {
+                Button(action: signIn) {
+                    Text("Continue with ChatGPT").fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent).tint(.black).foregroundStyle(.white).disabled(busy)
+                if let email = agent.account?.email {
+                    Button("Use another account") { Login.forget(); agent.account = nil; signIn() }.disabled(busy)
+                    Text("Last used: \(email)").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            if !problem.isEmpty { Text(problem).foregroundStyle(.red) }
+        } header: { Text("Use your ChatGPT plan") } footer: { Text("Tasks use what is included in your ChatGPT plan, instead of an OpenAI key that is billed separately.") }
+    }
+
+    private func signIn() {
+        busy = true; problem = ""
+        Task {
+            do {
+                welcome = try await Login.shared.signIn { try await Browser.show($0) }
+                useKey = false
+            } catch is CancellationError {} catch { problem = error.localizedDescription }
+            agent.account = Login.saved
+            busy = false
+        }
+    }
+
+    private func signOut() {
+        busy = true; problem = ""
+        if agent.usesPlan { agent.stop() }
+        Task {
+            if !(await Login.shared.signOut()) { problem = "Signed out on this phone, but ChatGPT couldn't be told. You can disconnect airswipe in ChatGPT's settings." }
+            agent.account = Login.saved
+            busy = false
+        }
+    }
+}
+
+/// Safari's sign-in sheet. The app stays in front, so it can take the answer.
+@MainActor private final class Browser: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private var session: ASWebAuthenticationSession?
+    private var waiting: CheckedContinuation<Void, Error>?
+
+    /// Returns when the sheet has closed. Throws CancellationError if the owner closed it.
+    static func show(_ url: URL) async throws {
+        let b = Browser()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { c in
+                b.waiting = c
+                let s = ASWebAuthenticationSession(url: url, callback: .customScheme(Login.done)) { _, error in
+                    let closed = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
+                    Task { @MainActor in b.end(closed ? CancellationError() : error) }
+                }
+                s.presentationContextProvider = b
+                b.session = s
+                if !s.start() { b.end(PhoneError.failed("couldn't open the sign-in page")) }
+            }
+        } onCancel: { Task { @MainActor in b.session?.cancel(); b.end(CancellationError()) } }
+    }
+
+    /// Only the first end counts: the sheet doesn't always say that it was cancelled.
+    private func end(_ error: Error?) {
+        if let error { waiting?.resume(throwing: error) } else { waiting?.resume() }
+        waiting = nil
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        let all = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        return all.first(where: \.isKeyWindow) ?? all.first ?? ASPresentationAnchor()
     }
 }

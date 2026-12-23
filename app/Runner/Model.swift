@@ -3,21 +3,29 @@ import Security
 
 typealias JSON = [String: Any]
 
-/// The API key, kept in the Keychain: only on this phone and only while it is unlocked.
-enum Key {
-    private static let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "airswipe", kSecAttrAccount: "openai"]
+/// Secrets in the Keychain: only on this phone and only while it is unlocked.
+enum Vault {
+    private static func query(_ name: String) -> [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: "airswipe", kSecAttrAccount: name] }
 
-    static func load() -> String? {
+    static func load(_ name: String) -> Data? {
         var out: CFTypeRef?
-        guard SecItemCopyMatching(query.merging([kSecReturnData: true]) { $1 } as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
-        return String(data: d, encoding: .utf8)
+        guard SecItemCopyMatching(query(name).merging([kSecReturnData: true]) { $1 } as CFDictionary, &out) == errSecSuccess else { return nil }
+        return out as? Data
     }
-    @discardableResult static func save(_ key: String) -> Bool {
-        SecItemDelete(query as CFDictionary)
-        let q = query.merging([kSecValueData: Data(key.utf8), kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]) { $1 }
-        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+    /// Keeps the old value if it fails.
+    static func save(_ name: String, _ value: Data) -> Bool {
+        let new: [CFString: Any] = [kSecValueData: value, kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+        let done = SecItemUpdate(query(name) as CFDictionary, new as CFDictionary)
+        return done == errSecSuccess || done == errSecItemNotFound && SecItemAdd(query(name).merging(new) { $1 } as CFDictionary, nil) == errSecSuccess
     }
-    static func delete() { SecItemDelete(query as CFDictionary) }
+    static func delete(_ name: String) { SecItemDelete(query(name) as CFDictionary) }
+}
+
+/// The API key.
+enum Key {
+    static func load() -> String? { Vault.load("openai").flatMap { String(data: $0, encoding: .utf8) } }
+    @discardableResult static func save(_ key: String) -> Bool { Vault.save("openai", Data(key.utf8)) }
+    static func delete() { Vault.delete("openai") }
 }
 
 struct Call {
@@ -218,7 +226,7 @@ struct Setup {
 
 /// OpenAI's Responses API. The whole conversation is sent each time; OpenAI keeps none of it.
 struct Model {
-    let key: String
+    let access: Access
     let setup: Setup
     let note: @Sendable (String) -> Void
 
@@ -236,15 +244,19 @@ struct Model {
     func next(_ input: [JSON], step: (JSON) async throws -> Void) async throws -> Reply {
         var req = URLRequest(url: URL(string: "https://api.openai.com/v1/responses")!, timeoutInterval: 60)
         req.httpMethod = "POST"
-        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try JSONSerialization.data(withJSONObject: [
-            "model": setup.model, "store": false, "stream": true, "instructions": setup.style.instructions, "tools": setup.style.tools, "tool_choice": "required",
-            "reasoning": ["effort": setup.effort], "include": ["reasoning.encrypted_content"], "max_output_tokens": 6000, "input": input] as JSON, options: .sortedKeys)
+        req.httpBody = try JSONSerialization.data(withJSONObject: body(input), options: .sortedKeys)
+        var refused: String?, renewed = false
         for attempt in 1... {
             try Task.checkCancellation()
             var stepped = false, code = 0, why = "the reply broke off", after: Double?, quota = false
             do {
+                let token: String
+                switch access {
+                case .key(let k): token = k
+                case .plan: do { token = try await Login.shared.token(refused: refused) } catch let e as Login.Ended { throw Failed(error: e) }
+                }
+                req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
                 let (bytes, res) = try await URLSession.shared.bytes(for: req)
                 let http = res as? HTTPURLResponse
                 code = http?.statusCode ?? 0
@@ -267,6 +279,7 @@ struct Model {
                         case "response.failed", "response.incomplete", "error":
                             let r = e["response"] as? JSON ?? e
                             why = ((r["error"] as? JSON)?["message"] ?? r["message"]) as? String ?? "the reply was incomplete"
+                            if ((r["error"] as? JSON)?["code"] ?? r["code"]) as? String == Self.limit { throw Failed(error: UsageLimit()) }
                             break read
                         default: break
                         }
@@ -274,9 +287,12 @@ struct Model {
                 } else {
                     var data = Data()
                     for try await b in bytes { data.append(b) }
-                    let error = ((try? JSONSerialization.jsonObject(with: data)) as? JSON)?["error"] as? JSON
-                    why = error?["message"] as? String ?? "no reason given"
+                    let json = (try? JSONSerialization.jsonObject(with: data)) as? JSON, error = json?["error"] as? JSON
+                    why = (error?["message"] ?? json?["detail"]) as? String ?? "no reason given"
                     quota = error?["code"] as? String == "insufficient_quota"
+                    if error?["code"] as? String == Self.limit { throw Failed(error: UsageLimit()) }
+                    // The token may have ended early. One new one is worth a try.
+                    if code == 401, case .plan = access, !renewed { renewed = true; refused = token; continue }
                 }
             } catch let e as Failed { throw e.error } catch {
                 if Task.isCancelled { throw CancellationError() }
@@ -290,6 +306,19 @@ struct Model {
             try await Task.sleep(for: .seconds(wait))
         }
         fatalError()
+    }
+
+    private static let limit = "subscription_sharing_usage_limit_exceeded"
+
+    private func body(_ input: [JSON]) -> JSON {
+        var b: JSON = ["model": setup.model, "store": false, "stream": true, "instructions": setup.style.instructions, "tools": setup.style.tools, "tool_choice": "required",
+                       "reasoning": ["effort": setup.effort], "include": ["reasoning.encrypted_content"], "input": input]
+        switch access {
+        case .key: b["max_output_tokens"] = 6000
+        // The plan takes no limit, and functions only in a namespace.
+        case .plan: b["tools"] = [["type": "namespace", "name": "phone", "description": "Controls the owner's iPhone.", "tools": setup.style.tools] as JSON]
+        }
+        return b
     }
 
     /// Tells an error of a step from one of the connection.

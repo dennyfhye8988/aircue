@@ -110,6 +110,8 @@ final class Main: XCTestCase {
         let saved = Key.save(key)
         try? FileManager.default.removeItem(at: file)
         Agent.shared.hasKey = Key.load() != nil
+        // Also when signed in with ChatGPT: whoever leaves a key wants it used.
+        UserDefaults.standard.set(true, forKey: "useKey")
         Agent.record("key moved to the Keychain: \(saved)")
     }
 }

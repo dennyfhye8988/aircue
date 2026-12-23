@@ -20,6 +20,11 @@ struct Question: Identifiable {
     @Published var running = false
     @Published var question: Question?
     @Published var hasKey = Key.load() != nil
+    @Published var account = Login.saved
+    /// The last task ended at the ChatGPT plan's usage limit.
+    @Published var limited = false
+    var ready: Bool { hasKey || account?.signedIn == true }
+    var usesPlan: Bool { if case .plan = Access.current { true } else { false } }
     private var task: Task<Void, Never>?
 
     nonisolated static let log = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("log.txt")
@@ -32,14 +37,15 @@ struct Question: Identifiable {
     func add(_ kind: Line.Kind, _ text: String) { lines.append(Line(kind: kind, text: text)) }
 
     func start(_ text: String, byVoice: Bool = false) {
-        guard !running, let key = Key.load() else { return }
+        guard !running, let access = Access.current else { return }
         running = true
+        limited = false
         add(.user, text)
         Self.record("task started")
         task = Task.detached {
             let began = Date()
             do {
-                let (done, result) = try await self.loop(text, key, Setup(), Stats())
+                let (done, result) = try await self.loop(text, access, Setup(), Stats())
                 Self.record("finished done=\(done) in \(String(format: "%.1f", -began.timeIntervalSinceNow)) s: \(result)")
                 await self.add(done ? .agent : .problem, result)
                 if byVoice { await Voice.shared.taskEnded() }
@@ -47,6 +53,9 @@ struct Question: Identifiable {
                 let why = Task.isCancelled || error is CancellationError ? "Stopped." : error.localizedDescription
                 Self.record("ended: \(why)")
                 await self.add(.problem, why)
+                let limit = error is UsageLimit
+                // The sign-in may have ended.
+                await MainActor.run { self.limited = limit; self.account = Login.saved }
             }
             // Asked by voice, you are in the app it worked in, so stay there.
             if !byVoice { try? await Self.phone { try Hand.open(Hand.me) } }
@@ -159,10 +168,10 @@ struct Question: Identifiable {
         }
     }
 
-    nonisolated func loop(_ task: String, _ key: String, _ setup: Setup, _ stats: Stats) async throws -> (Bool, String) {
-        if setup.style.isPixel { return try await Pixel.loop(task, key, setup, stats) }
+    nonisolated func loop(_ task: String, _ access: Access, _ setup: Setup, _ stats: Stats) async throws -> (Bool, String) {
+        if setup.style.isPixel { return try await Pixel.loop(task, access, setup, stats) }
         let note: @Sendable (String) -> Void = { s in Self.record(s); Task { @MainActor in self.add(.step, s) } }
-        let model = Model(key: key, setup: setup, note: note)
+        let model = Model(access: access, setup: setup, note: note)
         var screen = try await Self.phone { try Hand.settled() }
         var input: [JSON] = [["role": "user", "content": "Task: \(task)\n\nScreen now:\n\(setup.style.show(screen))"]]
         var screens: [(at: Int, key: String)] = [(0, "content")] // where the input holds screens
