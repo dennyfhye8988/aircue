@@ -23,6 +23,7 @@ import (
 	"github.com/nicorobinreal/airswipe/daemon/internal/config"
 	"github.com/nicorobinreal/airswipe/daemon/internal/device"
 	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/airswipe/daemon/internal/files"
 	"github.com/nicorobinreal/airswipe/daemon/internal/parts"
 	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
 	"github.com/nicorobinreal/airswipe/daemon/internal/server"
@@ -74,6 +75,9 @@ func run() error {
 		}
 		return err
 	}
+	if len(os.Args) == 4 && os.Args[1] == "key" { // airswipe login --key; the password is on stdin
+		return readKey(os.Args[2], os.Args[3])
+	}
 	if len(os.Args) == 2 && os.Args[1] == "share" { // airswipe sync serve
 		if err := share.Serve(ctx, cfg, reg, log, func(addr string, phones int) {
 			_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"address": addr, "phones": phones})
@@ -117,4 +121,24 @@ func run() error {
 		return err
 	}
 	return nil
+}
+
+// readKey saves the private key in a file, for airswipe-apple.
+func readKey(from, to string) error {
+	raw, err := os.ReadFile(from)
+	if err != nil {
+		return fault.Wrap(fault.Usage, err, "can't read the key", "check the path")
+	}
+	password, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return err
+	}
+	key, err := apple.ReadKey(raw, string(password))
+	if errors.Is(err, apple.ErrPassword) {
+		return fault.New(fault.NeedsHuman, err.Error(), "")
+	}
+	if err != nil {
+		return err
+	}
+	return files.Write(to, key)
 }

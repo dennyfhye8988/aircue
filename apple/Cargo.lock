@@ -71,10 +71,12 @@ dependencies = [
  "isideload",
  "libc",
  "rootcause",
+ "rsa",
  "rustls",
  "serde",
  "serde_json",
  "tokio",
+ "x509-cert 0.2.5",
 ]
 
 [[package]]

@@ -68,12 +68,26 @@ export const commands: Record<string, string> = {
   login: `airswipe login: log in to an Apple account, which signs the airswipe app. A free account works.
 
 Asks for the email, the password and the code that Apple sends. The password isn't saved; the login lasts about a
-year. Makes a signing certificate if the account has none, and never revokes one. Needs a person at a terminal.
-Run it again when the login or the certificate has expired.
+year. Makes a signing certificate if the account has none. Run it again when the login or the certificate has expired.
+
+  --key FILE         Use a certificate that the account already has. FILE is a .p12 file with its private key, or
+                     the private key itself. Asks for the file's password
+  --new-certificate  Make another certificate, and leave the others alone. If Apple allows no more, it shows them,
+                     and revokes one only if you type its name
+  --wait             Only wait until a login that was asked for is done
+  --timeout TIME     How long to wait for the person, such as 90s or 10m (the default)
+
+For agents: this needs a person. Without a terminal it opens a window for them and waits. If it can't open one, it
+stops with needs_human and the command that they should run. Then run \`airswipe login --wait\` in the background: it
+ends when they are done, or with the reason if the login failed or its window was closed.
 
 Settings: signing.team, for an account with several teams; signing.anisette_url, for another anisette server
 
---json returns {"team", "name"}`,
+--json returns {"team", "name"}
+
+Exit codes
+  10 busy           Another login with other options is going on
+  12 needs_human    Do what "fix" says; also when the person took too long`,
 
   install: `airswipe install [PHONE]: sign the airswipe app and install it, over the cable if the phone is on it, or else over
 Tailscale. A new phone on the cable is added. Needs \`airswipe login\` once.
@@ -186,7 +200,8 @@ Developer Mode, installs the airswipe app and waits until a person trusts its de
                 cable. Can be added later. Without it, remote access that is already on stays on
   --new-key     With --remote: replace the pairing key; copies of the old one stop working
 
-An agent can run this, but logging in needs a terminal: run \`airswipe login\` there first.`,
+An agent can run this, best in the background. It says what the person should do on the phone. If nobody has logged
+in to Apple yet, it opens a window for that: see airswipe login --help`,
 
   "device remove": `airswipe device remove PHONE: forget a phone on this computer. Copies of its pairing key on other
 computers still work; to end those, first run

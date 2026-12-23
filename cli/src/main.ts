@@ -26,6 +26,9 @@ const options = {
   remote: { type: "boolean" },
   "new-key": { type: "boolean" },
   "new-profile": { type: "boolean" },
+  key: { type: "string" },
+  "new-certificate": { type: "boolean" },
+  timeout: { type: "string" },
   phone: { type: "string" },
   lines: { type: "string", short: "n" },
 } as const;
@@ -144,9 +147,14 @@ async function phoneToInstall(name?: string): Promise<Phone> {
 const commands: Record<string, Command> = {
   login: {
     maxArgs: 0,
-    async run() {
-      const t = await apple.login(note);
-      print({ team: t.id, name: t.name }, `Logged in, and ready to sign for ${t.name ?? t.id}. Next: airswipe install, with the iPhone on the cable.`);
+    flags: ["key", "new-certificate", "wait", "timeout"],
+    async run(_, flags) {
+      const [, n, unit] = /^(\d+)(s|m|h)$/.exec(flags.timeout ?? "10m") ?? [];
+      if (!unit) throw fail("usage", "--timeout is a time such as 90s or 10m", "airswipe login --wait --timeout 10m");
+      const timeout = Number(n) * { s: 1000, m: 60_000, h: 3_600_000 }[unit as "s" | "m" | "h"];
+      if (flags.wait && (flags.key !== undefined || flags["new-certificate"])) throw fail("usage", "--wait only waits for a login that was already asked for", "airswipe login --wait");
+      const t = flags.wait ? await apple.waitForLogin(timeout) : await apple.login(note, { key: flags.key, newCertificate: flags["new-certificate"], timeout });
+      print({ team: t?.team, name: t?.name }, `Logged in, and ready to sign${t ? ` for ${t.name ?? t.team}` : ""}. Next: airswipe install, with the iPhone on the cable.`);
     },
   },
 

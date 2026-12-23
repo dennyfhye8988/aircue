@@ -2,26 +2,31 @@
 //!
 //!   airswipe-apple login DIR                         first line of stdin: {"email", "password"}
 //!   airswipe-apple certificate DIR TEAM              makes the signing certificate, if there is none
+//!   airswipe-apple certificate DIR TEAM key FILE     uses the certificate of this key (PKCS #8, DER)
+//!   airswipe-apple certificate DIR TEAM new          makes another one. If Apple allows no more, it says
+//!       {"event": "full", "certificates": [names]} and revokes the one in the answer {"revoke": name}
 //!   airswipe-apple profile DIR TEAM BUNDLE UDID...   registers the phones and saves a new profile
 //!
 //! It answers with one JSON object per line on stdout; the last one is {"event":"done"} or {"event":"error"}.
 //! DIR holds the session, the identity of the "Mac" that Apple trusts, and the signing key. The password is never
-//! saved. Nothing here ever revokes a certificate.
+//! saved. Only a person's answer to "full" ever revokes a certificate.
 use isideload::{
     anisette::{AnisetteDataGenerator, AnisetteProvider, remote_v3::RemoteV3AnisetteProvider},
     auth::{
         apple_account::{AppToken, AppleAccount, TwoFactorCallbackParams, TwoFactorCallbackResponse},
         grandslam::GrandSlam,
     },
-    dev::{app_ids::AppIdsApi, certificates::CertificatesApi, developer_session::DeveloperSession, devices::DevicesApi, teams::{DeveloperTeam, TeamsApi}},
+    dev::{app_ids::AppIdsApi, certificates::{CertificatesApi, DevelopmentCertificate}, developer_session::DeveloperSession, devices::DevicesApi, teams::{DeveloperTeam, TeamsApi}},
     sideload::{builder::MaxCertsBehavior, cert_identity::CertificateIdentity},
     util::{callbacks::MaxCertsCallbackBox, fs_storage::FsStorage},
 };
 use rootcause::prelude::*;
+use rsa::{RsaPrivateKey, pkcs8::{DecodePrivateKey, EncodePrivateKey}};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{fs, io::{BufRead, Write}, os::unix::fs::{OpenOptionsExt, PermissionsExt}, path::{Path, PathBuf}, sync::Arc, time::{SystemTime, UNIX_EPOCH}};
 use tokio::sync::RwLock;
+use x509_cert::{Certificate, der::Decode};
 
 const MACHINE: &str = "airswipe";
 /// The .p12 needs a password; the file's mode protects it.
@@ -129,22 +134,71 @@ fn belongs(certificate: &[u8], key: &[u8]) -> bool {
         .is_some_and(|modulus| key.windows(256).any(|w| w == modulus))
 }
 
-async fn certificate(dir: &Path, team: &str) -> Result<Value, Fail> {
+/// What a person knows a certificate by. The end of the serial number tells equal names apart.
+fn label(c: &DevelopmentCertificate, all: &[DevelopmentCertificate]) -> String {
+    let name = |c: &DevelopmentCertificate| c.machine_name.clone().filter(|n| !n.is_empty()).or(c.name.clone()).unwrap_or("unnamed".into());
+    let serial = c.serial_number.clone().unwrap_or_default();
+    if all.iter().filter(|o| name(o) == name(c)).count() > 1 { format!("{} {}", name(c), &serial[serial.len().saturating_sub(6)..]) } else { name(c) }
+}
+
+/// Which key signs: the one that is here, one that the user brings, or a new one.
+enum Key { Ours, Theirs(Vec<u8>), New }
+
+async fn certificate(dir: &Path, team: &str, key: Key) -> Result<Value, Fail> {
     let (mut dev, team) = resume(dir, team).await?;
     // The library makes a new certificate whenever it doesn't find its own, also if only the look-up failed.
     // So look here first: a free account can have one, and making another can end the one in use.
     let certs = dev.list_ios_certs(&team).await?;
-    let key = fs::read(dir.join(KEY_FILE)).unwrap_or_default();
-    let names: Vec<String> = certs.iter()
-        .filter(|c| !c.cert_content.as_ref().is_some_and(|d| belongs(d.as_ref(), &key)))
-        .map(|c| c.machine_name.clone().or(c.name.clone()).unwrap_or("an unnamed computer".into())).collect();
-    if !names.is_empty() && names.len() == certs.len() && std::env::var("AIRSWIPE_MORE_CERTIFICATES").is_err() {
-        return Err(Coded("certificate", format!("the Apple account already has a certificate whose key isn't on this computer, from {}", names.join(", "))));
+    let names = || certs.iter().map(|c| label(c, &certs)).collect::<Vec<_>>().join(", ");
+    let id = match key {
+        Key::New => {
+            // A key that is still here is from a try that failed. Apple may have made its certificate.
+            let fresh = dir.join("new-key");
+            let full = MaxCertsBehavior::Prompt(Box::new(ask_which) as MaxCertsCallbackBox);
+            let id = CertificateIdentity::retrieve(MACHINE, MACHINE, &mut dev, &team, &FsStorage::new(fresh), &full).await;
+            id?
+        }
+        Key::Ours | Key::Theirs(_) => {
+            let theirs = matches!(key, Key::Theirs(_));
+            let raw = match key { Key::Theirs(raw) => raw, _ => fs::read(dir.join(KEY_FILE)).unwrap_or_default() };
+            let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+            let ours = certs.iter().filter_map(|c| c.cert_content.as_ref()).filter(|d| belongs(d.as_ref(), &raw))
+                .filter_map(|d| Certificate::from_der(d.as_ref()).ok()).find(|c| c.tbs_certificate.validity.not_after.to_unix_duration() > now);
+            match ours {
+                Some(certificate) => CertificateIdentity {
+                    machine_id: String::new(), machine_name: MACHINE.into(), certificate,
+                    private_key: RsaPrivateKey::from_pkcs8_der(&raw).map_err(|e| Coded("key", format!("the key is unreadable: {e}")))?,
+                },
+                None if theirs => return Err(Coded("key", format!("the Apple account has no valid certificate for this key; it has {}", if certs.is_empty() { "none".into() } else { names() }))),
+                None if !certs.is_empty() => return Err(Coded("certificate", format!("the Apple account already has a certificate whose key isn't on this computer: {}", names()))),
+                // The name only decides which file has the key.
+                None => CertificateIdentity::retrieve(MACHINE, MACHINE, &mut dev, &team, &FsStorage::new(dir.to_path_buf()), &MaxCertsBehavior::<MaxCertsCallbackBox>::Error).await?,
+            }
+        }
+    };
+    let file = dir.join(KEY_FILE);
+    fs::create_dir_all(file.parent().unwrap_or(dir))?;
+    let raw = id.private_key.to_pkcs8_der().map_err(|e| Coded("key", e.to_string()))?;
+    let identity = dir.join("identity.p12");
+    // The key that was used until now may be the only copy.
+    if fs::read(&file).is_ok_and(|old| old != raw.as_bytes()) && let Ok(old) = fs::read(&identity) {
+        save(&dir.join("previous.p12"), &old)?;
     }
-    // The name only decides which file has the key.
-    let id = CertificateIdentity::retrieve(MACHINE, MACHINE, &mut dev, &team, &FsStorage::new(dir.to_path_buf()), &MaxCertsBehavior::<MaxCertsCallbackBox>::Error).await?;
-    save(&dir.join("identity.p12"), &id.as_p12(P12_PASSWORD).await?)?;
+    save(&file, raw.as_bytes())?;
+    save(&identity, &id.as_p12(P12_PASSWORD).await?)?;
+    let _ = fs::remove_dir_all(dir.join("new-key"));
     Ok(json!({}))
+}
+
+/// The account has as many certificates as Apple allows. Only a person may choose one to revoke.
+fn ask_which(certs: Vec<DevelopmentCertificate>) -> std::pin::Pin<Box<dyn Future<Output = Result<Option<Vec<String>>, Report>> + Send>> {
+    Box::pin(async move {
+        let names: Vec<String> = certs.iter().map(|c| label(c, &certs)).collect();
+        say(json!({"event": "full", "certificates": names}));
+        let answer = tokio::task::spawn_blocking(read_line).await?;
+        let chosen = answer.and_then(|a| a["revoke"].as_str().map(str::to_string));
+        Ok(certs.iter().zip(&names).find(|(_, n)| Some(*n) == chosen.as_ref()).and_then(|(c, _)| c.serial_number.clone()).map(|s| vec![s]))
+    })
 }
 
 async fn profile(dir: &Path, team: &str, bundle: &str, udids: &[String]) -> Result<Value, Fail> {
@@ -175,7 +229,9 @@ async fn main() {
             match (ready, *command, rest) {
                 (Err(e), ..) => Err(e.into()),
                 (_, "login", []) => login(&dir).await,
-                (_, "certificate", [team]) => certificate(&dir, team).await,
+                (_, "certificate", [team]) => certificate(&dir, team, Key::Ours).await,
+                (_, "certificate", [team, "new"]) => certificate(&dir, team, Key::New).await,
+                (_, "certificate", [team, "key", file]) => match fs::read(file) { Ok(raw) => certificate(&dir, team, Key::Theirs(raw)).await, Err(e) => Err(e.into()) },
                 (_, "profile", [team, bundle, _, ..]) => profile(&dir, team, bundle, &a[4..]).await,
                 _ => Err(Coded("usage", "see the top of apple/src/main.rs".into())),
             }

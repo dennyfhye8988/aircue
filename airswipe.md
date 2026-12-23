@@ -172,7 +172,8 @@ The daemon passes `USE_IP=<serverAddress>` at launch; the main server (port 8100
 
 - `app/package.sh` builds `airswipe.ipa`, signed only ad hoc. `app/PIN` is its version; every change to the app must raise it. A phone with a newer version is left alone.
 - `apple/` is `airswipe-apple`, a small Rust program that talks to Apple with the isideload library. The service runs it; the login and the key are in `apple/` in the data folder. The password is never saved.
-- Only `airswipe login` can make a certificate, and only if the account has none. If there is one whose key isn't here, it stops. Nothing ever revokes one.
+- Only `airswipe login` can make a certificate, and by default only if the account has none. If there is one whose key isn't here, it stops. `--key FILE` uses the key of a certificate that exists (`.p12`, PEM or DER). `--new-certificate` makes another; only if Apple allows no more does it offer to revoke one, and only after a person types its name. The identity used before stays as `apple/previous.p12`, with the password `airswipe`.
+- A login needs a person at a terminal. Without one, `airswipe login` opens a window (Terminal on a Mac; on Linux the first terminal program it finds, if there is a screen and no SSH) and waits up to `--timeout`. `apple/login.json` says how the login goes. If that doesn't change within 10 s, no window opened, and it stops with exit code 12 and the command for the person. `airswipe login --wait` follows the same file: it returns when the login is done, also if that was before, and tells a failure once.
 - `airswipe install` gets a new profile if the old one is missing, expired, ends within 2 days, or doesn't fit the phone, app or certificate. If only the 2 days are the reason and Apple can't be reached, it uses the old one.
 - `wda up` starts the app right away if a note from last time says that its version fits and its profile lasts 2 more days. Otherwise it asks the phone, and does the least: nothing, only a new profile, or an installation. A phone whose app has another certificate gets an installation.
 - Tested on iOS 26.5.2: with only a new profile sent, and the one the app was installed with removed from the phone, the app still opens. Not tested: that it opens after the date in the old profile has passed.
@@ -269,7 +270,7 @@ HTTP/1.1 on one Unix socket per user.
 
 ## Onboarding
 
-On the master, with the cable: `airswipe device onboard`. It installs the app. With `--remote` it then also lets this computer control the phone over Tailscale; that can be added later. Each step first checks whether it's already done, so running the command again continues after a problem. After `airswipe login` there is nothing to type, so an agent can run it while a person holds the phone.
+On the master, with the cable: `airswipe device onboard`. It installs the app. With `--remote` it then also lets this computer control the phone over Tailscale; that can be added later. Each step first checks whether it's already done, so running the command again continues after a problem. Only the login needs typing, and has its own window, so an agent can run it while a person holds the phone.
 
 1. **Detect** the phone over USB: iOS 26.4 or later, trusted (the person taps Trust) and unlocked.
 2. **Developer Mode:** show the setting, then wait while the person turns it on, the phone restarts and they confirm. Skip if already on.
@@ -469,7 +470,7 @@ G1 to G3 must pass before the rest is built.
 | --- | --- |
 | An iOS update changes the pairing protocol | Keep automatic updates off; follow go-ios and pymobiledevice3 |
 | The lock release time differs on other iOS versions | Measure it in the hardware tests; keep the 15 s self-stop |
-| The certificate exists but its private key isn't on this Mac | Stop and explain. The user can export it from the Mac that has it. Never revoke it |
+| The certificate exists but its private key isn't on this Mac | Stop and explain. The user can export it from the Mac that has it, for `airswipe login --key`, or choose `--new-certificate`. An agent never revokes it |
 | Keychain is locked or asks for permission during signing | Signing is always run by a person at the Mac |
 | A runner is compromised | Its pairing record gives full developer access. Pair again and sync. Keep runners few and trusted |
 | One daemon serves every phone, so a crash for one phone stops all | Accepted for v1. The phones free their locks after about 30 s |
