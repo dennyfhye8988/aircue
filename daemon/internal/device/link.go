@@ -101,7 +101,7 @@ func NewConnector(cfg config.Config, reg registry.Registry, version string, sign
 		var s *phone.Session
 		err = step("tunnel", 15*time.Second, func(ctx context.Context) (string, bool, error) {
 			var err error
-			s, err = phone.Connect(ctx, dial, addr, d.Port, rec)
+			s, err = phone.Connect(ctx, network.Retry(dial), addr, d.Port, rec)
 			switch {
 			case errors.Is(err, tunnel.ErrUnreachable):
 				err = fault.Wrap(fault.Unreachable, err, "can't reach the phone", "unlock the phone, and check that it is on Wi-Fi with internet and connected to Tailscale")

@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"syscall"
+	"time"
 
 	"github.com/danielpaulus/go-ios/ios/tunnel"
 	"golang.org/x/net/proxy"
@@ -139,4 +141,26 @@ func Dialer(mode string, s Status, statusErr error) (tunnel.DialFunc, string, er
 		return nil, "", err
 	}
 	return d.(proxy.ContextDialer).DialContext, "socks5", nil
+}
+
+// Retry returns a dial that tries again until ctx ends: Tailscale may need a few seconds after a
+// computer or phone wakes up. It gives up at once if the other side refuses, as it is awake then.
+func Retry(dial tunnel.DialFunc) tunnel.DialFunc { return retry(dial, 5*time.Second, time.Second) }
+
+func retry(dial tunnel.DialFunc, limit, pause time.Duration) tunnel.DialFunc {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		for {
+			try, cancel := context.WithTimeout(ctx, limit)
+			c, err := dial(try, network, addr)
+			cancel()
+			if err == nil || errors.Is(err, syscall.ECONNREFUSED) {
+				return c, err
+			}
+			select {
+			case <-ctx.Done():
+				return nil, err
+			case <-time.After(pause):
+			}
+		}
+	}
 }

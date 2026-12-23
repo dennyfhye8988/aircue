@@ -106,8 +106,9 @@ func (f *Follower) Due() bool {
 	return f.cfg.Master != "" && (err != nil || s.Master != f.cfg.Master || time.Since(s.Last) >= f.cfg.Sync.Interval.Duration)
 }
 
-// Pull makes the phones here equal to the master's.
-func (f *Follower) Pull(ctx context.Context) (Result, error) {
+// Pull makes the phones here equal to the master's. With patient, it tries longer to reach the
+// master, which may be off.
+func (f *Follower) Pull(ctx context.Context, patient bool) (Result, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.cfg.Master == "" {
@@ -134,10 +135,14 @@ func (f *Follower) Pull(ctx context.Context) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	limit := 5 * time.Second
+	if patient {
+		dial, limit = network.Retry(dial), 15*time.Second
+	}
+	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, proto, addr string) (net.Conn, error) {
+		ctx, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()
-		return dial(ctx, network, addr)
+		return dial(ctx, proto, addr)
 	}}}
 	defer client.CloseIdleConnections()
 	return f.pull(ctx, client, "http://"+net.JoinHostPort(ip, Port))

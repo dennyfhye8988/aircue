@@ -172,7 +172,7 @@ func (s *Server) Handler() http.Handler {
 			if s.devices.Busy() {
 				return nil, fault.New(fault.Busy, "a phone is in use", "run `airswipe wda down` first")
 			}
-			return s.master.Pull(r.Context())
+			return s.master.Pull(r.Context(), true)
 		})
 	})
 	// For a CLI of another version, or new settings. Never interrupts a phone in use.
@@ -265,7 +265,7 @@ func (s *Server) syncFirst(ctx context.Context, d *device.Device, now bool, emit
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	if _, err := s.master.Pull(ctx); err != nil {
+	if _, err := s.master.Pull(ctx, false); err != nil {
 		if errors.Is(err, share.ErrOlder) {
 			return nil, err
 		}

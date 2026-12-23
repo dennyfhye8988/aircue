@@ -204,7 +204,7 @@ func TestMasterKeepsItsPhones(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir+"/devices/00001111-A.json", `{"udid":"00001111-A","ip":"100.1.1.1"}`)
 	f := NewFollower(config.Config{Master: "mac"}, registry.Registry{Dir: dir})
-	if _, err := f.Pull(context.Background()); err == nil || !strings.Contains(err.Error(), "phones of its own") {
+	if _, err := f.Pull(context.Background(), false); err == nil || !strings.Contains(err.Error(), "phones of its own") {
 		t.Fatalf("got %v", err)
 	}
 }
