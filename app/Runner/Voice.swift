@@ -56,6 +56,9 @@ import Speech
 
     private static func play(_ sound: SystemSoundID) { if UserDefaults.standard.object(forKey: "sounds") as? Bool ?? true { AudioServicesPlaySystemSound(sound) } }
 
+    /// The language of this session. A change in Settings counts from the next one.
+    private var spoken = Voice.language
+
     /// What the owner speaks. English unless they chose another language.
     static var language: String {
         get { UserDefaults.standard.string(forKey: "language") ?? "en-US" }
@@ -84,11 +87,12 @@ import Speech
         guard !on, !asking else { return }
         if file == nil { guard await microphoneAllowed() else { return } }
         on = true
+        spoken = Self.language
         Agent.shared.outcome = nil
         // Each session counts its time from zero. An old value here would drop the first words.
         done = ""; partial = ""; hearing = ""; sentUpTo = .zero; lastEnd = .zero
         do {
-            let locale = await DictationTranscriber.supportedLocale(equivalentTo: Locale(identifier: Self.language)) ?? Locale(identifier: "en-US")
+            let locale = await DictationTranscriber.supportedLocale(equivalentTo: Locale(identifier: spoken)) ?? Locale(identifier: "en-US")
             // The keyboard's dictation, made for short things said to the phone.
             let transcriber = DictationTranscriber(locale: locale, contentHints: [.shortForm], transcriptionOptions: [.punctuation], reportingOptions: [.volatileResults, .frequentFinalization], attributeOptions: [])
             if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
@@ -284,9 +288,9 @@ import Speech
     private func send(_ text: String) {
         Self.record("heard \"\(text)\" (\(text.count) characters, \(Int(-Self.lastLoud.timeIntervalSinceNow * 1000)) ms after the sound ended (loudest \(Int(Self.loudest)) dB))")
         AudioServicesPlaySystemSound(1519)
-        let words = text.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+        let command = Words.of(spoken).command(text, spoken)
         // "Stop" ends everything: the task, the microphone and the app, with its "Automation Running".
-        if ["stop", "stop it", "quit", "close"].contains(words) {
+        if command == .stop {
             Agent.shared.stop()
             stop()
             Self.record("closing the app")
@@ -294,7 +298,7 @@ import Speech
             return
         }
         // These only end the task.
-        if ["cancel", "never mind"].contains(words) {
+        if command == .cancel {
             Agent.shared.stop()
             return
         }

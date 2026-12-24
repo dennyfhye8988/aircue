@@ -6,6 +6,8 @@ struct SettingsPage: View {
     @ObservedObject var agent = Agent.shared
     @AppStorage("listenOnOpen") private var listen = false
     @AppStorage("sounds") private var sounds = true
+    /// Observed, so that the row changes with it. The same default as Voice.language.
+    @AppStorage("language") private var language = "en-US"
 
     var body: some View {
         Form {
@@ -21,7 +23,7 @@ struct SettingsPage: View {
             Section("Voice") {
                 Toggle("Listen when airswipe opens", isOn: $listen).tint(Look.toggle)
                 Toggle("Microphone sounds", isOn: $sounds).tint(Look.toggle)
-                NavigationLink(value: Page.language) { LabeledContent("Language", value: LanguagePage.name(Voice.language)) }
+                NavigationLink(value: Page.language) { LabeledContent("Language", value: LanguagePage.name(language)) }
             }
             Section {
                 // Opens airswipe://voice. Shared from Shortcuts as an iCloud link.
@@ -190,7 +192,7 @@ struct LanguagePage: View {
             Group {
             Section {
                 ForEach(all, id: \.self) { id in Pick(name: Self.name(id), on: id == picked) { picked = id; Voice.language = id } }
-            } footer: { Foot("Used the next time you start talking. Saying “stop” or “cancel” only works in English; the Stop button always does.") }
+            } footer: { Foot("For speech, the main screen and answers. Speech changes the next time you start talking. To end a task and close airswipe, say “\(Words.of(picked).stop)”.") }
             }.listRowBackground(Look.surface)
         }
         .rows().page("Language")

@@ -59,6 +59,9 @@ struct Talk: View {
     @Binding var path: [Page]
     @Binding var typing: Bool
     @State private var reply = ""
+    /// Observed, so that the text changes with it. The same default as Voice.language.
+    @AppStorage("language") private var language = "en-US"
+    private var words: Words { Words.of(language) }
 
     private var mode: Rings.Mode { agent.question != nil ? .asking : agent.running ? .working : voice.on ? .listening : .idle }
     private var task: String { agent.lines.last { $0.kind == .user }?.text ?? "" }
@@ -66,15 +69,15 @@ struct Talk: View {
     private var big: String {
         switch mode {
         case .asking: agent.question?.text ?? ""
-        case .working: agent.lines.last.flatMap { $0.kind == .step ? $0.text : nil } ?? "Working on it"
-        case .listening: voice.hearing.isEmpty ? agent.outcome?.text ?? "Listening…" : voice.hearing
-        case .idle: agent.outcome?.text ?? "What should I do on this phone?"
+        case .working: agent.lines.last.flatMap { $0.kind == .step ? $0.text : nil } ?? words.working
+        case .listening: voice.hearing.isEmpty ? agent.outcome?.text ?? words.listening : voice.hearing
+        case .idle: agent.outcome?.text ?? words.ask
         }
     }
     private var small: String {
         switch mode {
         case .working: voice.hearing.isEmpty ? task : voice.hearing
-        case .listening: voice.hearing.isEmpty && agent.outcome != nil ? "Still listening" : ""
+        case .listening: voice.hearing.isEmpty && agent.outcome != nil ? words.still : ""
         default: ""
         }
     }
@@ -113,9 +116,9 @@ struct Talk: View {
 
     @ViewBuilder private var controls: some View {
         switch mode {
-        case .idle: Text("Tap to talk").foregroundStyle(Look.soft).accessibilityHidden(true)
+        case .idle: Text(words.tap).foregroundStyle(Look.soft).accessibilityHidden(true)
         case .listening, .working:
-            Button { voice.stop(); agent.reset() } label: { Label("Stop", systemImage: "stop.fill") }.buttonStyle(Filled()).frame(width: 150)
+            Button { voice.stop(); agent.reset() } label: { Label(words.stop, systemImage: "stop.fill") }.buttonStyle(Filled()).frame(width: 150)
         case .asking:
             if let q = agent.question {
                 if q.yesNo {

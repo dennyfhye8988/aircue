@@ -18,6 +18,7 @@
 		6A059DA2CC40672E7E1112D4 /* Local.swift in Sources */ = {isa = PBXBuildFile; fileRef = 116D79BB19D4D2662830B76C /* Local.swift */; };
 		720F92E501AE185E34731565 /* Voice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3044CD092DBFED46B66C0CF2 /* Voice.swift */; };
 		770F65808AB84DCD3FFEB3BD /* Agent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09ACAA6A04A5AC8E6C54EF42 /* Agent.swift */; };
+		783134D4A7277BBFD26F86F5 /* Words.swift in Sources */ = {isa = PBXBuildFile; fileRef = 700954B05E710BA0E16B2126 /* Words.swift */; };
 		7FB2A0D0666254A002DCEB1A /* Screen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9330B4291BB5677EA3305918 /* Screen.swift */; };
 		8CD86019A312F84B99D95F55 /* Bright.swift in Sources */ = {isa = PBXBuildFile; fileRef = B972A8697A2FAA7C1761089F /* Bright.swift */; };
 		ABF214C95CAD0C5799B53C9C /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1063101D27A24E3D83468D78 /* Model.swift */; };
@@ -43,6 +44,7 @@
 		562F86516821BC1993EEDE66 /* Server.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Server.swift; sourceTree = "<group>"; };
 		58B27A20AAEF7AAD211792BA /* Main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Main.swift; sourceTree = "<group>"; };
 		623EA44626BCE03D68A7B2EA /* Phone.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Phone.m; sourceTree = "<group>"; };
+		700954B05E710BA0E16B2126 /* Words.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Words.swift; sourceTree = "<group>"; };
 		9330B4291BB5677EA3305918 /* Screen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Screen.swift; sourceTree = "<group>"; };
 		A09A7AE99251142C147999BC /* Bench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bench.swift; sourceTree = "<group>"; };
 		AA3721F6C0AE8B91F03CA4B4 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -78,6 +80,7 @@
 				AA3721F6C0AE8B91F03CA4B4 /* SettingsView.swift */,
 				FA2550BE076FA11893E67112 /* SignIn.swift */,
 				3044CD092DBFED46B66C0CF2 /* Voice.swift */,
+				700954B05E710BA0E16B2126 /* Words.swift */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -188,6 +191,7 @@
 				2577011D9FA4FCC69BDC35C5 /* SettingsView.swift in Sources */,
 				E5BE740665A9F47C659FFE8C /* SignIn.swift in Sources */,
 				720F92E501AE185E34731565 /* Voice.swift in Sources */,
+				783134D4A7277BBFD26F86F5 /* Words.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

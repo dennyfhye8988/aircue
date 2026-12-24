@@ -49,7 +49,7 @@ struct Question: Identifiable {
     func start(_ text: String, byVoice: Bool = false) {
         guard !running, let provider else { return }
         guard let access = Access.current else { add(.user, text); return end(.problem, "The \(provider.name) is missing. Add it again in Settings.") }
-        let setup = provider.setup
+        let setup = provider.setup, language = Voice.language
         running = true
         limited = false; outcome = nil
         add(.user, text)
@@ -57,7 +57,7 @@ struct Question: Identifiable {
         task = Task.detached {
             let began = Date()
             do {
-                let (done, result) = try await self.loop(text, access, setup, Stats())
+                let (done, result) = try await self.loop(Words.task(text, language), access, setup, Stats())
                 Self.record("finished done=\(done) in \(String(format: "%.1f", -began.timeIntervalSinceNow)) s: \(result)")
                 await self.end(done ? .agent : .problem, result)
             } catch {
