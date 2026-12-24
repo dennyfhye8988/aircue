@@ -6,16 +6,16 @@ enum Look {
         func ui(_ v: UInt32) -> UIColor { UIColor(red: CGFloat(v >> 16) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
         return Color(UIColor { ui($0.userInterfaceStyle == .dark ? dark : light) })
     }
-    static let ground = color(0xEDF2F2, 0x0B1417)
-    static let surface = color(0xFFFFFF, 0x17262B)
-    static let track = color(0xDBE4E5, 0x17262B)
-    static let picked = color(0xFFFFFF, 0x34484F)
-    static let line = color(0xDCE4E5, 0x2A3B41)
-    static let ink = color(0x0D1B20, 0xEAF1F1)
-    static let soft = color(0x4A5A60, 0xA3B4B9)
+    static let ground = color(0xEDF2F2, 0x000000)
+    static let surface = color(0xFFFFFF, 0x1C1C1E)
+    static let track = color(0xDBE4E5, 0x1C1C1E)
+    static let picked = color(0xFFFFFF, 0x48484A)
+    static let line = color(0xDCE4E5, 0x38383A)
+    static let ink = color(0x0D1B20, 0xF2F2F2)
+    static let soft = color(0x4A5A60, 0xA1A1A6)
     /// On ink.
-    static let onInk = color(0xFFFFFF, 0x0B1417)
-    static let softOnInk = color(0xC9D5D8, 0x43545A)
+    static let onInk = color(0xFFFFFF, 0x000000)
+    static let softOnInk = color(0xC9D5D8, 0x48484A)
     /// The microphone is on.
     static let live = color(0xF2481B, 0xFF6A3D)
     /// The model is working.
