@@ -24,6 +24,7 @@ struct SettingsPage: View {
                 Toggle("Listen when airswipe opens", isOn: $listen).tint(Look.toggle)
                 Toggle("Microphone sounds", isOn: $sounds).tint(Look.toggle)
                 NavigationLink(value: Page.language) { LabeledContent("Language", value: LanguagePage.name(language)) }
+                NavigationLink("Vocabulary", value: Page.words)
             }
             Section {
                 // Opens airswipe://voice. Shared from Shortcuts as an iCloud link.
@@ -200,7 +201,7 @@ struct LanguagePage: View {
     }
 }
 
-private extension View {
+extension View {
     func rows() -> some View { scrollContentBackground(.hidden).environment(\.defaultMinListRowHeight, 56) }
 }
 

@@ -105,6 +105,10 @@ import Speech
             self.input = input
             let analyzer = SpeechAnalyzer(modules: [transcriber])
             self.analyzer = analyzer
+            let context = AnalysisContext(), words = Vocabulary.all(spoken)
+            context.contextualStrings[.general] = words
+            // It can listen without them too.
+            do { try await analyzer.setContext(context); Self.record("expecting \(words.count) words") } catch { Self.record("can't use the words: \(error.localizedDescription)") }
             try await analyzer.start(inputSequence: stream)
             reading = Task { [weak self] in
                 do {

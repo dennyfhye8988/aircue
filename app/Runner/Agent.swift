@@ -57,7 +57,7 @@ struct Question: Identifiable {
         task = Task.detached {
             let began = Date()
             do {
-                let (done, result) = try await self.loop(Words.task(text, language), access, setup, Stats())
+                let (done, result) = try await self.loop(Words.task(text, language, byVoice: byVoice), access, setup, Stats())
                 Self.record("finished done=\(done) in \(String(format: "%.1f", -began.timeIntervalSinceNow)) s: \(result)")
                 await self.end(done ? .agent : .problem, result)
             } catch {

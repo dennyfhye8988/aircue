@@ -28,6 +28,7 @@
 		C4FF4711F1A34F4539B079DD /* Chat.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5993C65258376C0E1EDC4E8 /* Chat.swift */; };
 		DCA9EED530CD44F91861DAF6 /* web in Resources */ = {isa = PBXBuildFile; fileRef = 2062BC3482351A1CE635B0FA /* web */; };
 		E5BE740665A9F47C659FFE8C /* SignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2550BE076FA11893E67112 /* SignIn.swift */; };
+		F25C1443694D9B7A44F872E6 /* Vocabulary.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0BEBE5843243926664D41B3 /* Vocabulary.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -52,6 +53,7 @@
 		B972A8697A2FAA7C1761089F /* Bright.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bright.swift; sourceTree = "<group>"; };
 		BA9E0B44145F5E47DF4E258F /* Login.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Login.swift; sourceTree = "<group>"; };
 		E5993C65258376C0E1EDC4E8 /* Chat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chat.swift; sourceTree = "<group>"; };
+		F0BEBE5843243926664D41B3 /* Vocabulary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vocabulary.swift; sourceTree = "<group>"; };
 		F893BF4DD7314AB70D8163FD /* Claude.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Claude.swift; sourceTree = "<group>"; };
 		FA2550BE076FA11893E67112 /* SignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignIn.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -79,6 +81,7 @@
 				562F86516821BC1993EEDE66 /* Server.swift */,
 				AA3721F6C0AE8B91F03CA4B4 /* SettingsView.swift */,
 				FA2550BE076FA11893E67112 /* SignIn.swift */,
+				F0BEBE5843243926664D41B3 /* Vocabulary.swift */,
 				3044CD092DBFED46B66C0CF2 /* Voice.swift */,
 				700954B05E710BA0E16B2126 /* Words.swift */,
 			);
@@ -190,6 +193,7 @@
 				23A18270E58175A5A8BEDCA1 /* Server.swift in Sources */,
 				2577011D9FA4FCC69BDC35C5 /* SettingsView.swift in Sources */,
 				E5BE740665A9F47C659FFE8C /* SignIn.swift in Sources */,
+				F25C1443694D9B7A44F872E6 /* Vocabulary.swift in Sources */,
 				720F92E501AE185E34731565 /* Voice.swift in Sources */,
 				783134D4A7277BBFD26F86F5 /* Words.swift in Sources */,
 			);

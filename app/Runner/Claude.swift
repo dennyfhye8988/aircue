@@ -137,14 +137,12 @@ import WebKit
             } onCancel: { Task { @MainActor in self.finish(.failure(CancellationError())) } }
             let late = Voice.take() // said while it was finishing
             guard ok, !late.isEmpty else { return (ok, text) }
-            content = [["type": "text", "text": Self.heard(late) + "\n\nScreenshot now:"], try await Self.shot(["type": "image"])]
+            content = [["type": "text", "text": Words.said(late) + "\n\nScreenshot now:"], try await Self.shot(["type": "image"])]
             code = "airswipe.say(content)"
         }
     }
 
     private func finish(_ r: Result<(Bool, String), Error>) { waiting?.resume(with: r); waiting = nil }
-
-    private nonisolated static func heard(_ s: [String]) -> String { "The owner just said: \(s.joined(separator: " "))\nIt may change or add to the task. If it says to stop, finish." }
 
     /// base plus the screenshot, as Claude's API takes it in messages.
     private nonisolated static func shot(_ base: JSON) async throws -> JSON {
@@ -162,7 +160,7 @@ import WebKit
         Agent.record("claude: \(runner.count) steps in \(String(format: "%.2f", -began.timeIntervalSinceNow)) s")
         try? await Task.sleep(for: .milliseconds(150)) // the effect of the last touch shows a moment after it
         let report = runner.report(), said = Voice.take()
-        let text = [report.isEmpty ? "done" : report, bad > 0 ? "\(bad) steps were not understood" : "", said.isEmpty ? "" : Self.heard(said), "Screenshot now:"].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let text = [report.isEmpty ? "done" : report, bad > 0 ? "\(bad) steps were not understood" : "", said.isEmpty ? "" : Words.said(said), "Screenshot now:"].filter { !$0.isEmpty }.joined(separator: "\n\n")
         guard let image = try? await Agent.phone({ try Hand.quickJpeg() }) else { return [["type": "text", "text": "\(text) (it failed)"]] }
         return [["type": "text", "text": text], ["type": "image", "data": image.base64EncodedString(), "mimeType": "image/jpeg"]]
     }

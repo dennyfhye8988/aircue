@@ -267,7 +267,7 @@ enum Pixel {
             // What the owner said since the last turn.
             let said = Voice.take()
             if !said.isEmpty {
-                input.append(["role": "user", "content": "The owner just said: \(said.joined(separator: " "))\nIt may change or add to the task. If it says to stop, finish."])
+                input.append(["role": "user", "content": Words.said(said)])
             }
             stats.turns += 1
             let asked = Date(), runner = Runner()

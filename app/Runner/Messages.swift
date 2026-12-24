@@ -119,7 +119,7 @@ struct Messages {
         return ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": image.base64EncodedString()] as JSON]
     }
     private static func text(_ s: String) -> JSON { ["type": "text", "text": s] }
-    private static func heard(_ s: [String]) -> JSON { text("The owner just said: \(s.joined(separator: " "))\nIt may change or add to the task. If it says to stop, finish.") }
+    private static func heard(_ s: [String]) -> JSON { text(Words.said(s)) }
 
     static func loop(_ task: String, key: String, _ setup: Setup, _ stats: Agent.Stats) async throws -> (Bool, String) {
         Hand.hidden = []

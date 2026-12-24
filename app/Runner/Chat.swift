@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 
-enum Page: Hashable { case settings, model, account, language, key(Provider), claude }
+enum Page: Hashable { case settings, model, account, language, words, key(Provider), claude }
 
 /// The whole app: sign in, allow the microphone, talk.
 struct Root: View {
@@ -15,7 +15,7 @@ struct Root: View {
     /// show: a page to start with, for tests from a computer.
     init(show: String? = nil) {
         self.show = show
-        let pages: [String: [Page]] = ["settings": [.settings], "model": [.settings, .model], "account": [.settings, .account], "language": [.settings, .language], "key": [.key(.openai)], "claude": [.claude]]
+        let pages: [String: [Page]] = ["settings": [.settings], "model": [.settings, .model], "account": [.settings, .account], "language": [.settings, .language], "words": [.settings, .words], "key": [.key(.openai)], "claude": [.claude]]
         _path = State(initialValue: show.flatMap { pages[$0] } ?? [])
         _typing = State(initialValue: show == "conversation")
     }
@@ -35,6 +35,7 @@ struct Root: View {
                 case .model: ModelPage()
                 case .account: AccountPage(path: $path)
                 case .language: LanguagePage()
+                case .words: VocabularyPage()
                 case .key(let p): KeyPage(provider: p)
                 case .claude: ClaudeSetup()
                 }

@@ -28,10 +28,20 @@ struct Words {
     }
 
     /// The task as the model gets it. What it answers is shown on the main screen.
-    static func task(_ text: String, _ language: String) -> String {
+    static func task(_ text: String, _ language: String, byVoice: Bool = false) -> String {
+        var text = text
+        if byVoice { text += "\n\n(\(fromSpeech))" }
         guard !language.hasPrefix("en"), let name = Locale(identifier: "en").localizedString(forIdentifier: language) else { return text }
         return "\(text)\n\n(What you tell the owner at the end must be in \(name).)"
     }
+
+    /// What the owner said during a task, as the model gets it.
+    static func said(_ s: [String]) -> String {
+        "The owner just said: \(s.joined(separator: " "))\n(\(fromSpeech))\nIt may change or add to the task. If it says to stop, finish."
+    }
+
+    private static let fromSpeech = "The owner spoke this, and speech recognition may have misheard words, above all names. If something doesn't fit, "
+        + "go by what sounds similar and makes sense on the screen. Don't guess who to contact or what to buy or delete: if that is unclear, finish and say what you heard."
 
     /// language: such as "sv-SE". Looks for all of it first, then for "sv".
     static func of(_ language: String) -> Words { all[language] ?? all[String(language.prefix { $0 != "-" })] ?? english }
