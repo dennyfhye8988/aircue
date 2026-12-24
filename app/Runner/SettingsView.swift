@@ -20,7 +20,7 @@ struct SettingsPage: View {
             }
             Section("Voice") {
                 Toggle("Listen when airswipe opens", isOn: $listen).tint(Look.toggle)
-                Toggle("Sounds", isOn: $sounds).tint(Look.toggle)
+                Toggle("Microphone sounds", isOn: $sounds).tint(Look.toggle)
                 NavigationLink(value: Page.language) { LabeledContent("Language", value: LanguagePage.name(Voice.language)) }
             }
             Section {
