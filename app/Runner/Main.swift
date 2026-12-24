@@ -39,7 +39,7 @@ final class Main: XCTestCase {
                 Task { @MainActor in
                     // The microphone can only start in front; a link brings the app there, maybe a moment later.
                     for _ in 0..<20 where !Hand.selfInFront { try? await Task.sleep(for: .milliseconds(100)) }
-                    if Voice.shared.on { Voice.shared.attend() } else { await Voice.shared.start() }
+                    if Voice.shared.on { Voice.shared.confirm() } else { await Voice.shared.start() }
                 }
             }
         }
@@ -64,7 +64,7 @@ final class Main: XCTestCase {
                     _ = Phone.openApp(Hand.me)
                     let a = Date()
                     let r = await call("/voice/on")
-                    Agent.record("switch test: app just opened, /voice/on -> \(r) after \(Int(-a.timeIntervalSinceNow * 1000)) ms, on \(await Voice.shared.on), attentive \(await Voice.shared.attentive)")
+                    Agent.record("switch test: app just opened, /voice/on -> \(r) after \(Int(-a.timeIntervalSinceNow * 1000)) ms, on \(await Voice.shared.on)")
                     // 3. Go elsewhere and listen.
                     try? await Agent.phone { try Hand.open("com.apple.calculator") }
                     let seen = Voice.lastLoud
@@ -74,7 +74,7 @@ final class Main: XCTestCase {
                     for _ in 0..<25 {
                         Voice.loudest = -100
                         try? await Task.sleep(for: .seconds(1))
-                        Agent.record("level \(Int(Voice.loudest)) dB, attentive \(await Voice.shared.attentive), heard: \(await Voice.shared.hearing.count) characters")
+                        Agent.record("level \(Int(Voice.loudest)) dB, heard: \(await Voice.shared.hearing.count) characters")
                     }
                     Agent.record("finished")
                 }

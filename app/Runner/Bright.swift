@@ -61,7 +61,7 @@ import UIKit
         if !active { active = true; person = Date() }
         // During a task the agent touches the phone, unless it waits for an answer.
         if Agent.shared.running, Agent.shared.question == nil { person = Date(); return }
-        if Voice.shared.attentive { person = Date() }
+        person = max(person, Voice.shared.heardAt)
         guard !fingerDown, !tapping, -touch.timeIntervalSinceNow >= Self.every, -person.timeIntervalSinceNow < Self.limit else { return }
         if let from = pauseFrom {
             guard -max(from, touch).timeIntervalSinceNow >= Self.pause else { return }

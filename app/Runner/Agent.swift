@@ -49,7 +49,6 @@ struct Question: Identifiable {
                 let (done, result) = try await self.loop(text, access, Setup(), Stats())
                 Self.record("finished done=\(done) in \(String(format: "%.1f", -began.timeIntervalSinceNow)) s: \(result)")
                 await self.add(done ? .agent : .problem, result)
-                if byVoice { await Voice.shared.taskEnded() }
             } catch {
                 let why = Task.isCancelled || error is CancellationError ? "Stopped." : error.localizedDescription
                 Self.record("ended: \(why)")

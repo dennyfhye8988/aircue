@@ -27,7 +27,7 @@ struct Chat: View {
                 }
                 .onChange(of: agent.lines.count) { if let l = agent.lines.last { proxy.scrollTo(l.id, anchor: .bottom) } }
             }
-            if voice.on { Text(!voice.attentive ? "Microphone ready. Press the Action button to talk." : voice.hearing.isEmpty ? "Listening…" : voice.hearing).foregroundStyle(.secondary).padding(.horizontal) }
+            if voice.on { Text(voice.hearing.isEmpty ? "Listening…" : voice.hearing).foregroundStyle(.secondary).padding(.horizontal) }
             if voice.refused {
                 Text("airswipe may not use the microphone.").foregroundStyle(.secondary).padding(.horizontal)
                 Button("Allow it in Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }

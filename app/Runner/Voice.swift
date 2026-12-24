@@ -6,10 +6,9 @@ import Speech
 /// Listens and turns speech into tasks, on the phone. While a task runs, what you say goes to the model as well.
 @MainActor final class Voice: ObservableObject {
     static let shared = Voice()
-    /// The microphone runs.
+    /// The microphone runs, and what is said becomes a task or goes to the running one. Only the owner ends it:
+    /// with the button, by saying stop, or by closing the app.
     @Published var on = false
-    /// What is said becomes a task, or goes to the running one. Otherwise speech is ignored.
-    @Published var attentive = false
     /// What is being heard right now, before it is sent.
     @Published var hearing = ""
     /// The person didn't allow the microphone. iOS never asks again, so only Settings can change it.
@@ -22,7 +21,8 @@ import Speech
     private var reading: Task<Void, Never>?
     private var done = "", partial = ""
     private var sentUpTo = CMTime.zero, lastEnd = CMTime.zero
-    private var changed = Date(), heardAt = Date()
+    /// When it last heard words, or was turned on.
+    private(set) var heardAt = Date.distantPast
 
     /// Said while a task runs, for the model to read before its next turn.
     nonisolated(unsafe) private static var inbox: [String] = []
@@ -47,27 +47,8 @@ import Speech
     }
     func toggle() { if on { stop() } else { Task { await start() } } }
 
-    /// Listens to the next request. Returns false if the microphone is off, which only the app in front can change.
-    @discardableResult func attend() -> Bool {
-        guard on else { return false }
-        attentive = true
-        done = ""; partial = ""; sentUpTo = lastEnd; heardAt = Date()
-        AudioServicesPlaySystemSound(1113)
-        Self.record("attentive")
-        return true
-    }
-
-    /// Back to ignoring speech, with the microphone still on.
-    func rest() {
-        guard attentive else { return }
-        attentive = false
-        done = ""; partial = ""; hearing = ""
-        AudioServicesPlaySystemSound(1057)
-        Self.record("resting")
-    }
-
-    /// A task asked by voice ended.
-    func taskEnded() { heardAt = Date() }
+    /// The Action button was pressed while it listens already: says so with a sound.
+    func confirm() { heardAt = Date(); AudioServicesPlaySystemSound(1113) }
 
     /// Asks for the microphone the first time voice is used, so that someone who never uses it isn't asked.
     private func microphoneAllowed() async -> Bool {
@@ -88,7 +69,8 @@ import Speech
         guard !on, !asking else { return }
         if file == nil { guard await microphoneAllowed() else { return } }
         on = true
-        attentive = true
+        // Each session counts its time from zero. An old value here would drop the first words.
+        done = ""; partial = ""; hearing = ""; sentUpTo = .zero; lastEnd = .zero
         do {
             let locale = await DictationTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US")) ?? Locale(identifier: "en-US")
             // The keyboard's dictation, made for short things said to the phone.
@@ -98,6 +80,7 @@ import Speech
                 try await request.downloadAndInstall()
             }
             guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { throw PhoneError.failed("no audio format") }
+            guard on else { return } // turned off meanwhile
             let (stream, input) = AsyncStream<AnalyzerInput>.makeStream()
             self.input = input
             let analyzer = SpeechAnalyzer(modules: [transcriber])
@@ -105,17 +88,20 @@ import Speech
             try await analyzer.start(inputSequence: stream)
             reading = Task { [weak self] in
                 do {
-                    for try await r in transcriber.results { self?.heard(String(r.text.characters), final: r.isFinal, range: r.range) }
+                    for try await r in transcriber.results {
+                        guard let self, self.analyzer === analyzer else { return } // a late result of a closed session
+                        self.heard(String(r.text.characters), final: r.isFinal, range: r.range)
+                    }
                 } catch { Self.record("results ended: \(error.localizedDescription)") }
             }
             // The page of Claude Code must record first. See Claude.record.
             if file == nil, Agent.shared.usesClaude { await Claude.shared.record() }
             guard self.analyzer === analyzer else { return } // stopped meanwhile
             if let file { try feed(file, format: format) } else { try listen(format: format) }
-            changed = Date(); heardAt = Date(); done = ""; partial = ""
+            heardAt = Date()
             AudioServicesPlaySystemSound(1113)
             Self.record("listening (\(locale.identifier))")
-            Task { await watch() }
+            Task { await watch(analyzer) }
         } catch {
             Self.record("could not start: \(error.localizedDescription)")
             stop()
@@ -124,7 +110,7 @@ import Speech
 
     func stop() {
         guard on else { return }
-        on = false; attentive = false
+        on = false
         engine?.stop(); engine?.inputNode.removeTap(onBus: 0); engine = nil
         input?.finish(); input = nil
         reading?.cancel(); reading = nil
@@ -251,31 +237,30 @@ import Speech
     private func heard(_ text: String, final: Bool, range: CMTimeRange) {
         // Words already sent can be finalized again later.
         guard CMTimeCompare(range.start, sentUpTo) >= 0 else { return }
-        guard attentive else { sentUpTo = CMTimeMaximum(sentUpTo, range.end); lastEnd = CMTimeMaximum(lastEnd, range.end); return }
         // Noise can come out as only dots.
         let words = text.unicodeScalars.contains { CharacterSet.alphanumerics.contains($0) }
         if final { if words { done += (done.isEmpty || done.hasSuffix(" ") || text.hasPrefix(" ") ? "" : " ") + text }; partial = "" } else { partial = words ? text : "" }
         if final { Self.record("final: \"\(text)\"") }
         lastEnd = CMTimeMaximum(lastEnd, range.end)
-        changed = Date(); heardAt = Date()
+        heardAt = Date()
         hearing = (done + partial).trimmingCharacters(in: .whitespaces)
     }
 
-    /// A pause ends what was said. Long quiet without a task ends listening.
-    private func watch() async {
-        while on {
+    /// A pause ends what was said.
+    private func watch(_ session: SpeechAnalyzer) async {
+        while true {
             try? await Task.sleep(for: .milliseconds(100))
+            guard analyzer === session else { return }
             let text = (done + partial).trimmingCharacters(in: .whitespacesAndNewlines)
             // A pause in the sound ends what was said. Then the last words are made final.
-            if attentive, !text.isEmpty, -Self.lastLoud.timeIntervalSinceNow > 0.6 {
-                try? await analyzer?.finalize(through: nil)
+            if !text.isEmpty, -Self.lastLoud.timeIntervalSinceNow > 0.6 {
+                try? await session.finalize(through: nil)
                 try? await Task.sleep(for: .milliseconds(150))
+                guard analyzer === session else { return }
                 let all = (done + partial).trimmingCharacters(in: .whitespacesAndNewlines)
                 done = ""; partial = ""; sentUpTo = lastEnd; hearing = ""
                 send(all)
             }
-            // Nothing more said, and no task: stop listening to speech, but keep the microphone ready.
-            if attentive, !Agent.shared.running, -heardAt.timeIntervalSinceNow > 10 { rest() }
         }
     }
 
@@ -293,7 +278,7 @@ import Speech
         }
         // These only end the task.
         if ["cancel", "never mind"].contains(words) {
-            if Agent.shared.running { Agent.shared.stop() } else { rest() }
+            Agent.shared.stop()
             return
         }
         if Agent.shared.running {
@@ -334,12 +319,11 @@ import Speech
                             await v.start()
                             return answer(v.on ? "listening" : "off")
                         }
-                        v.attend()
+                        v.confirm()
                         return answer("listening")
                     }
                     if !v.on { return answer("off") }
-                    if v.attentive, !Agent.shared.running { v.rest(); return answer("resting") }
-                    v.attend()
+                    v.confirm()
                     answer("listening")
                 }
             }
