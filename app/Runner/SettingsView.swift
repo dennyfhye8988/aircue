@@ -1,129 +1,205 @@
 import AuthenticationServices
+import Speech
 import SwiftUI
 
-/// What pays for the model, and the Shortcut for the Action button.
-struct SettingsView: View {
+struct SettingsPage: View {
     @ObservedObject var agent = Agent.shared
-    @Environment(\.dismiss) private var dismiss
-    @AppStorage("useKey") private var useKey = false
-    @AppStorage("useClaude") private var useClaude = false
-    @ObservedObject var claude = Claude.shared
-    @State private var text = ""
-    @State private var failed = false
-    @State private var busy = false
-    @State private var problem = ""
-    @State private var welcome = false
-
-    private var key: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var signedIn: Bool { agent.account?.signedIn == true }
+    @AppStorage("listenOnOpen") private var listen = false
+    @AppStorage("sounds") private var sounds = true
 
     var body: some View {
-        NavigationStack {
-            Form {
-                chatGPT
-                claudeCode
-                if [signedIn, agent.hasKey, Claude.signedIn || useClaude].filter({ $0 }).count > 1 {
-                    Section {
-                        Picker("Pay with", selection: Binding(get: { useClaude ? 2 : useKey || !signedIn ? 1 : 0 }, set: { useClaude = $0 == 2; if $0 != 2 { useKey = $0 == 1 } })) {
-                            if signedIn { Text("ChatGPT plan").tag(0) }
-                            if agent.hasKey { Text("OpenAI key").tag(1) }
-                            if Claude.signedIn || useClaude { Text("Claude Code").tag(2) }
+        Form {
+            Group {
+            Section {
+                if let p = agent.provider {
+                    NavigationLink(value: Page.account) {
+                        VStack(alignment: .leading, spacing: 2) { Text(p.name).font(.headline); Text(p.about).font(.subheadline).foregroundStyle(Look.soft) }
+                    }
+                    NavigationLink(value: Page.model) { LabeledContent("Model", value: p.picked?.name ?? "Default") }
+                }
+            }
+            Section("Voice") {
+                Toggle("Listen when airswipe opens", isOn: $listen).tint(Look.toggle)
+                Toggle("Sounds", isOn: $sounds).tint(Look.toggle)
+                NavigationLink(value: Page.language) { LabeledContent("Language", value: LanguagePage.name(Voice.language)) }
+            }
+            Section {
+                // Opens airswipe://voice. Shared from Shortcuts as an iCloud link.
+                Link(destination: URL(string: "https://www.icloud.com/shortcuts/7fc9b64d2b8043c1839059ade260a0a8")!) { Out("Add the shortcut") }
+            } header: { Text("Action button and Siri") } footer: { Foot("Opens airswipe and starts listening.") }
+            Section {
+                ShareLink(item: Agent.log) { Out("Share activity log") }
+            } footer: { Foot("The log holds what you said and how tasks ended.") }
+            }.listRowBackground(Look.surface)
+        }
+        .rows().page("Settings")
+    }
+}
+
+private struct Foot: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).foregroundStyle(Look.soft) }
+}
+
+/// A row that leaves the app.
+private struct Out: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { HStack { Text(text); Spacer(); Image(systemName: "arrow.up.right").foregroundStyle(Look.soft) }.foregroundStyle(Look.ink).contentShape(.rect) }
+}
+
+private struct Pick: View {
+    let name: String
+    var about = ""
+    let on: Bool
+    let act: () -> Void
+    var body: some View {
+        Button(action: act) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) { Text(name).fontWeight(about.isEmpty ? .regular : .semibold); if !about.isEmpty { Text(about).font(.subheadline).foregroundStyle(Look.soft) } }
+                Spacer()
+                if on { Image(systemName: "checkmark").fontWeight(.semibold) }
+            }
+            .foregroundStyle(Look.ink).contentShape(.rect)
+        }
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+struct ModelPage: View {
+    @ObservedObject var agent = Agent.shared
+    @State private var all: [Provider.Choice] = []
+    @State private var picked: Provider.Choice?
+    @State private var effort = Provider.effort
+    @State private var loading = true
+    @State private var problem = ""
+    private var provider: Provider { agent.provider ?? .chatgpt }
+
+    var body: some View {
+        Form {
+            Group {
+            Section {
+                Pick(name: "Default", about: "Picked for controlling a phone. Now \(provider.standard.name).", on: picked == nil) { pick(nil) }
+                // The owner's choice stays visible when the list can't be loaded, or no longer has it.
+                if let p = picked, !all.contains(where: { $0.id == p.id }) { Pick(name: p.name, on: true) {} }
+                ForEach(all) { m in Pick(name: m.name, on: picked?.id == m.id) { pick(m) } }
+                if loading { HStack(spacing: 10) { ProgressView(); Text("Loading models…").foregroundStyle(Look.soft) } }
+                if !problem.isEmpty { Button("Try again") { Task { await load() } } }
+            } footer: {
+                Foot(problem.isEmpty ? "These are the models for your \(provider.name == "Claude" || provider.name == "ChatGPT" ? provider.name + " account" : provider.name). Each account remembers its own choice." : problem)
+            }
+            Section {
+                Segments(label: "Thinking", all: [("low", "Less"), ("medium", "Medium"), ("high", "More")], picked: $effort)
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+            } header: { Text("Thinking") } footer: { Foot("More thinking makes each step slower and uses more.") }
+            }.listRowBackground(Look.surface)
+        }
+        .rows().page("Model")
+        .task { picked = provider.picked; await load() }
+        .onChange(of: effort) { Provider.effort = effort; changed() }
+    }
+
+    private func load() async {
+        loading = true; problem = ""
+        do { all = try await provider.models() } catch is CancellationError {} catch { problem = "Couldn't load the models. \(error.localizedDescription)" }
+        loading = false
+    }
+    private func pick(_ m: Provider.Choice?) { provider.picked = m; picked = m; agent.objectWillChange.send(); changed() }
+    private func changed() { if provider == .claude { Claude.shared.configure() } }
+}
+
+struct AccountPage: View {
+    @Binding var path: [Page]
+    @ObservedObject var agent = Agent.shared
+    @ObservedObject var claude = Claude.shared
+    @ObservedObject var state = SignInState.shared
+
+    var body: some View {
+        Form {
+            Group {
+            Section {
+                ForEach(Provider.allCases) { p in
+                    let works = p != .claude || SignIn.claudeWorks
+                    Button { use(p) } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) { Text(p.name).font(.headline); Text(works ? about(p) : "Needs iOS 27").font(.subheadline).foregroundStyle(Look.soft) }
+                            Spacer()
+                            if agent.provider == p { Image(systemName: "checkmark").fontWeight(.semibold) }
+                            else if works { Text(p.ready ? "Use" : p == .openai || p == .anthropic ? "Add" : "Sign in").font(.callout.weight(.semibold)).foregroundStyle(Look.work) }
                         }
-                        // The chat shows which one is used.
-                        .onChange(of: useKey) { agent.objectWillChange.send() }
-                        .onChange(of: useClaude) { agent.objectWillChange.send() }
+                        .foregroundStyle(Look.ink).contentShape(.rect)
                     }
+                    .disabled(!works || state.busy).accessibilityAddTraits(agent.provider == p ? .isSelected : [])
                 }
-                Section(agent.hasKey ? "OpenAI key: saved" : "OpenAI key") {
-                    SecureField(agent.hasKey ? "Paste a new key to replace it" : "Paste your key", text: $text)
-                        .textContentType(.password).autocorrectionDisabled().textInputAutocapitalization(.never)
-                    Button("Save") {
-                        failed = !Key.save(key)
-                        agent.hasKey = Key.load() != nil
-                        if !failed { text = "" }
-                    }.disabled(key.isEmpty)
-                    if agent.hasKey { Button("Remove", role: .destructive) { Key.delete(); agent.hasKey = Key.load() != nil } }
-                    if failed { Text("Couldn't save the key.").foregroundStyle(.red) }
-                }
+                if let email = agent.account?.email, !email.isEmpty, !Provider.chatgpt.ready { Button("Use another ChatGPT account") { state.chatGPT(another: true) }.disabled(state.busy) }
+                if !state.problem.isEmpty { Text(state.problem).foregroundStyle(Look.danger) }
+            } header: { Text("Use for tasks") } footer: { Foot("Tasks only use the one you pick. airswipe never switches by itself.") }
+            if let p = agent.provider {
                 Section {
-                    // Opens airswipe://voice. Shared from Shortcuts as an iCloud link.
-                    Link(destination: URL(string: "https://www.icloud.com/shortcuts/7fc9b64d2b8043c1839059ade260a0a8")!) {
-                        Label("Add the shortcut", systemImage: "plus.circle")
-                    }
-                } footer: { Text("Opens airswipe and listens. Use it with the Action button, or say its name to Siri.") }
-            }
-            // Not on the section: it would count for each of its rows.
-            .sheet(isPresented: $claude.signingIn) {
-                NavigationStack { ClaudeSignIn().toolbar { Button("Done") { claude.signingIn = false } } }
-            }
-            .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
-            .alert("You're using your ChatGPT plan", isPresented: $welcome) { Button("Got it") {} } message: {
-                Text("Tasks in airswipe use your ChatGPT plan. You can manage this in ChatGPT's settings.")
-            }
-        }
-    }
-
-    private var chatGPT: some View {
-        Section {
-            if signedIn {
-                Text(agent.account?.email ?? "").foregroundStyle(.secondary)
-                Link("Manage usage", destination: Login.usage)
-                Button("Sign out", role: .destructive, action: signOut).disabled(busy)
-            } else {
-                Button(action: signIn) {
-                    Text("Continue with ChatGPT").fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 6)
-                }
-                .buttonStyle(.borderedProminent).tint(.black).foregroundStyle(.white).disabled(busy)
-                if let email = agent.account?.email {
-                    Button("Use another account") { Login.forget(); agent.account = nil; signIn() }.disabled(busy)
-                    Text("Last used: \(email)").font(.footnote).foregroundStyle(.secondary)
+                    Link(destination: p.usage) { Out("Manage usage") }
+                    if p == .openai || p == .anthropic { NavigationLink("Replace the key", value: Page.key(p)) }
+                    Button(p == .openai || p == .anthropic ? "Remove the key" : "Sign out", role: .destructive) { leave(p) }.foregroundStyle(Look.danger).disabled(state.busy)
+                } header: { Text(p.name) } footer: {
+                    if p == .claude { Foot("Runs Claude Code, by Anthropic, on this phone. The microphone stays on while it works, so that iOS doesn’t slow it down.") }
                 }
             }
-            if !problem.isEmpty { Text(problem).foregroundStyle(.red) }
-        } header: { Text("Use your ChatGPT plan") } footer: { Text("Tasks use what is included in your ChatGPT plan, instead of an OpenAI key that is billed separately.") }
+            }.listRowBackground(Look.surface)
+        }
+        .rows().page("Account")
+        .onAppear { state.problem = "" }
     }
 
-    private var claudeCode: some View {
-        Section {
-            switch claude.state {
-            case .off: Button(Claude.signedIn ? "Start Claude Code" : "Set up Claude Code") { claude.open() }
-            case .starting: HStack { ProgressView(); Text("Starting Linux…") }
-            case .unsupported: Text("Needs iOS 27.").foregroundStyle(.secondary)
-            case .missing: Button("Install Claude Code from Anthropic") { claude.install() }
-            case .installing: HStack { ProgressView(); Text("Installing…") }
-            case .signedOut:
-                Button("Sign in to Claude Code") { claude.signIn(billing: false) }
-                Button("Sign in with API billing") { claude.signIn(billing: true) }
-            case .ready: Button("Sign out of Claude Code", role: .destructive) { claude.signOut() }
+    private func about(_ p: Provider) -> String {
+        if p == .chatgpt, p.ready, let email = agent.account?.email, !email.isEmpty { return email }
+        return p.ready ? p == .claude ? "Signed in" : p == .chatgpt ? p.about : "Saved on this phone" : p.about
+    }
+    private func use(_ p: Provider) {
+        if p.ready { return agent.choose(p) }
+        switch p {
+        case .chatgpt: state.chatGPT()
+        case .claude: path.append(.claude)
+        case .openai, .anthropic: path.append(.key(p))
+        }
+    }
+    private func leave(_ p: Provider) {
+        switch p {
+        case .claude: claude.signOut()
+        case .openai, .anthropic: Key.delete(p); agent.choose(nil)
+        case .chatgpt:
+            state.busy = true
+            agent.stop()
+            Task {
+                if !(await Login.shared.signOut()) { state.problem = "Signed out on this phone, but ChatGPT couldn't be told. You can disconnect airswipe in ChatGPT's settings." }
+                agent.account = Login.saved
+                state.busy = false
+                agent.choose(nil)
             }
-            if !claude.problem.isEmpty { Text(claude.problem).font(.footnote).foregroundStyle(.red) }
-        } header: { Text("Claude Code") } footer: {
-            Text("Runs Claude Code, by Anthropic, on this phone. You sign in to it yourself, and use counts towards your own account. While it works, the microphone stays on so that iOS doesn't slow it down.")
         }
     }
+}
 
-    private func signIn() {
-        busy = true; problem = ""
-        Task {
-            do {
-                welcome = try await Login.shared.signIn { try await Browser.show($0) }
-                useKey = false; useClaude = false
-            } catch is CancellationError {} catch { problem = error.localizedDescription }
-            agent.account = Login.saved
-            busy = false
-        }
-    }
+struct LanguagePage: View {
+    @State private var all: [String] = []
+    @State private var picked = Voice.language
 
-    private func signOut() {
-        busy = true; problem = ""
-        if agent.usesPlan { agent.stop() }
-        Task {
-            if !(await Login.shared.signOut()) { problem = "Signed out on this phone, but ChatGPT couldn't be told. You can disconnect airswipe in ChatGPT's settings." }
-            agent.account = Login.saved
-            busy = false
+    static func name(_ id: String) -> String { Locale.current.localizedString(forIdentifier: id) ?? id }
+
+    var body: some View {
+        Form {
+            Group {
+            Section {
+                ForEach(all, id: \.self) { id in Pick(name: Self.name(id), on: id == picked) { picked = id; Voice.language = id } }
+            } footer: { Foot("Used the next time you start talking. Saying “stop” or “cancel” only works in English; the Stop button always does.") }
+            }.listRowBackground(Look.surface)
         }
+        .rows().page("Language")
+        .task { all = Set(await DictationTranscriber.supportedLocales.map { $0.identifier(.bcp47) }).union([picked]).sorted { Self.name($0) < Self.name($1) } }
     }
+}
+
+private extension View {
+    func rows() -> some View { scrollContentBackground(.hidden).environment(\.defaultMinListRowHeight, 56) }
 }
 
 /// Safari's sign-in sheet. The app stays in front, so it can take the answer.

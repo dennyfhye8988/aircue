@@ -45,6 +45,13 @@ final class Main: XCTestCase {
         }
         NotificationCenter.default.addObserver(forName: Notification.Name("AirswipeLink"), object: nil, queue: .main) { _ in links() }
         links()
+        // Not while a computer controls the phone.
+        if UserDefaults.standard.bool(forKey: "listenOnOpen"), ProcessInfo.processInfo.environment["USE_IP"] == nil, Agent.shared.provider != nil, Voice.shared.permission == .granted {
+            Task { @MainActor in
+                for _ in 0..<50 where !Hand.selfInFront { try? await Task.sleep(for: .milliseconds(100)) }
+                await Voice.shared.start()
+            }
+        }
         while true {
             show()
             if let plan = ProcessInfo.processInfo.environment["AIRSWIPE_BENCH"], Hand.selfInFront, !started { started = true; Bench.run(plan) }
@@ -95,23 +102,51 @@ final class Main: XCTestCase {
     @MainActor private func show() {
         guard window == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
         let w = ChatWindow(windowScene: scene)
-        w.rootViewController = UIHostingController(rootView: Chat())
+        w.rootViewController = UIHostingController(rootView: Root())
         w.windowLevel = .normal + 1
         w.makeKeyAndVisible()
         window = w
         Bright.shared.start(scene)
         Agent.record("chat shown")
+        guard let pages = ProcessInfo.processInfo.environment["AIRSWIPE_SHOW"] else { return }
+        // For screenshots from a computer: each of these pages for some seconds.
+        Task { @MainActor in
+            for p in pages.split(separator: ",").map(String.init) {
+                pretend(p)
+                w.rootViewController = UIHostingController(rootView: Root(show: p))
+                try? await Task.sleep(for: .seconds(2))
+                Agent.record("showing \(p)")
+                try? await Task.sleep(for: .seconds(1.5))
+            }
+            Agent.record("finished")
+        }
+    }
+
+    /// A state to look at, without a model or a microphone. See Root.
+    @MainActor private func pretend(_ page: String) {
+        let (agent, voice) = (Agent.shared, Voice.shared)
+        let task = "Text Mia that I’m ten minutes late"
+        agent.lines = []; agent.running = false; agent.question = nil; agent.outcome = nil; voice.on = false; voice.hearing = ""; Voice.loudness = 0
+        if ["working", "asking", "conversation"].contains(page) { agent.add(.user, task) }
+        switch page {
+        case "listening": voice.on = true; voice.hearing = task; Voice.loudness = 0.7
+        case "working": agent.running = true
+        case "asking": agent.running = true; agent.question = Question(text: "Allow “Send”?", yesNo: true) { _ in }
+        case "answer": agent.running = true; agent.question = Question(text: "Which Mia do you mean, Mia Berg or Mia Lind?", yesNo: false) { _ in }
+        case "conversation": agent.add(.agent, "Sent to Mia.")
+        case "result": agent.outcome = Line(kind: .agent, text: "Mia Berg got your message at 10:42 and answered that she already ordered for both of you.")
+        default: break
+        }
     }
 
     /// A computer can leave the key in a file. Move it to the Keychain.
     @MainActor private func takeKey() {
         let file = Agent.log.deletingLastPathComponent().appendingPathComponent("openai.key")
         guard let key = try? String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-        let saved = Key.save(key)
+        let saved = Key.save(key, .openai)
         try? FileManager.default.removeItem(at: file)
-        Agent.shared.hasKey = Key.load() != nil
         // Also when signed in with ChatGPT: whoever leaves a key wants it used.
-        UserDefaults.standard.set(true, forKey: "useKey")
+        if saved { Agent.shared.choose(.openai) }
         Agent.record("key moved to the Keychain: \(saved)")
     }
 }

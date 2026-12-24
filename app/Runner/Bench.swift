@@ -90,7 +90,7 @@ enum Bench {
             return Setup(model: w[0], effort: w[1], style: Style(rawValue: w[2])!)
         }
         let only = parts.count > 2 ? parts[2].split(separator: ",").map(String.init) : []
-        guard let access = Access.current else { return Agent.record("ended: no key or ChatGPT sign-in") }
+        guard let access = Access.current else { return Agent.record("ended: not signed in, and no key") }
         Task.detached {
             for round in 1...(Int(parts[1]) ?? 1) {
                 for job in jobs where only.isEmpty || only.contains(job.name) {

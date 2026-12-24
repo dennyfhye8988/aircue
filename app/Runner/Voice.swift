@@ -11,8 +11,8 @@ import Speech
     @Published var on = false
     /// What is being heard right now, before it is sent.
     @Published var hearing = ""
-    /// The person didn't allow the microphone. iOS never asks again, so only Settings can change it.
-    @Published var refused = false
+    /// Whether the person allows the microphone. After a no, iOS never asks again, so only Settings can change it.
+    @Published private(set) var permission = AVAudioApplication.shared.recordPermission
     private var asking = false
 
     private var engine: AVAudioEngine?
@@ -36,6 +36,9 @@ import Speech
     nonisolated(unsafe) static var lastLoud = Date()
     nonisolated(unsafe) static var loudest = -100.0
 
+    /// How loud it is now, from 0 to 1, to show.
+    nonisolated(unsafe) static var loudness = 0.0
+
     /// Notes whether the audio holds sound, from its level.
     nonisolated static func level(_ b: AVAudioPCMBuffer) {
         guard let d = b.floatChannelData?[0], b.frameLength > 0 else { return }
@@ -43,15 +46,27 @@ import Speech
         for i in 0..<Int(b.frameLength) { sum += d[i] * d[i] }
         let db = 10 * log10(Double(sum) / Double(b.frameLength) + 1e-12)
         loudest = max(loudest, db)
+        loudness = min(max((db + 52) / 37, 0), 1)
         if db > -45 { lastLoud = Date() }
     }
     func toggle() { if on { stop() } else { Task { await start() } } }
 
     /// The Action button was pressed while it listens already: says so with a sound.
-    func confirm() { heardAt = Date(); AudioServicesPlaySystemSound(1113) }
+    func confirm() { heardAt = Date(); Self.play(1113) }
 
-    /// Asks for the microphone the first time voice is used, so that someone who never uses it isn't asked.
-    private func microphoneAllowed() async -> Bool {
+    private static func play(_ sound: SystemSoundID) { if UserDefaults.standard.object(forKey: "sounds") as? Bool ?? true { AudioServicesPlaySystemSound(sound) } }
+
+    /// What the owner speaks. English unless they chose another language.
+    static var language: String {
+        get { UserDefaults.standard.string(forKey: "language") ?? "en-US" }
+        set { UserDefaults.standard.set(newValue, forKey: "language") }
+    }
+
+    /// The person may have changed it in Settings.
+    func refresh() { permission = AVAudioApplication.shared.recordPermission }
+
+    /// Asks for the microphone if it wasn't asked before.
+    @discardableResult func microphoneAllowed() async -> Bool {
         if AVAudioApplication.shared.recordPermission == .undetermined {
             // iOS only shows its question over the app in front.
             guard Hand.selfInFront else { Self.record("can't ask for the microphone in the background"); return false }
@@ -60,8 +75,8 @@ import Speech
             asking = false
             Self.record("microphone allowed: \(ok)")
         }
-        refused = AVAudioApplication.shared.recordPermission == .denied
-        return AVAudioApplication.shared.recordPermission == .granted
+        refresh()
+        return permission == .granted
     }
 
     /// source: an audio file to play in as if spoken, for tests. Without it, the microphone.
@@ -69,10 +84,11 @@ import Speech
         guard !on, !asking else { return }
         if file == nil { guard await microphoneAllowed() else { return } }
         on = true
+        Agent.shared.outcome = nil
         // Each session counts its time from zero. An old value here would drop the first words.
         done = ""; partial = ""; hearing = ""; sentUpTo = .zero; lastEnd = .zero
         do {
-            let locale = await DictationTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US")) ?? Locale(identifier: "en-US")
+            let locale = await DictationTranscriber.supportedLocale(equivalentTo: Locale(identifier: Self.language)) ?? Locale(identifier: "en-US")
             // The keyboard's dictation, made for short things said to the phone.
             let transcriber = DictationTranscriber(locale: locale, contentHints: [.shortForm], transcriptionOptions: [.punctuation], reportingOptions: [.volatileResults, .frequentFinalization], attributeOptions: [])
             if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
@@ -99,7 +115,7 @@ import Speech
             guard self.analyzer === analyzer else { return } // stopped meanwhile
             if let file { try feed(file, format: format) } else { try listen(format: format) }
             heardAt = Date()
-            AudioServicesPlaySystemSound(1113)
+            Self.play(1113)
             Self.record("listening (\(locale.identifier))")
             Task { await watch(analyzer) }
         } catch {
@@ -119,7 +135,8 @@ import Speech
         Task { await a?.cancelAndFinishNow() }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         hearing = ""
-        AudioServicesPlaySystemSound(1114)
+        Self.loudness = 0
+        Self.play(1114)
         Self.record("stopped listening")
     }
 

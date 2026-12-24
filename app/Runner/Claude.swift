@@ -16,9 +16,6 @@ import WebKit
     /// It was signed in when last seen. Linux isn't started just to find out.
     nonisolated static var signedIn: Bool { UserDefaults.standard.bool(forKey: "claudeSignedIn") }
 
-    /// The owner chose it. Stays so when its login ends, so that tasks never move to another account by themselves.
-    nonisolated static var chosen: Bool { UserDefaults.standard.bool(forKey: "useClaude") }
-
     private(set) var web: WKWebView?
     private var window: UIWindow?
     private var recording = false
@@ -51,7 +48,8 @@ import WebKit
         w.isHidden = false
         window = w; web = v
         park()
-        let config: JSON = ["token": local.secret, "model": "claude-sonnet-5-6", "effort": "low", "instructions": Self.instructions]
+        let setup = Provider.claude.setup
+        let config: JSON = ["token": local.secret, "model": setup.model, "effort": setup.effort, "instructions": Self.instructions]
         let hash = (try? JSONSerialization.data(withJSONObject: config)).flatMap { String(decoding: $0, as: UTF8.self).addingPercentEncoding(withAllowedCharacters: .alphanumerics) } ?? ""
         v.load(URLRequest(url: URL(string: "\(local.page)#\(hash)")!))
     }
@@ -77,10 +75,29 @@ import WebKit
         do { return try await web.callAsyncJavaScript(code, arguments: args, in: nil, contentWorld: .page) } catch { Agent.record("claude: page: \(error.localizedDescription)"); return nil }
     }
 
+    /// For signing in: starts it, or tries again what went wrong.
+    func prepare() {
+        problem = ""
+        if state == .missing { install() } else { open() }
+    }
     func install() { state = .installing; problem = ""; Task { await js("void airswipe.install()") } }
-    /// billing: with an Anthropic Console account, which is billed as API use, instead of a Claude plan.
-    func signIn(billing: Bool) { problem = ""; signingIn = true; Task { await js("void airswipe.login(billing)", ["billing": billing]) } }
-    func signOut() { Agent.shared.stop(); UserDefaults.standard.set(false, forKey: "useClaude"); Task { await js("void airswipe.logout()") } }
+    func signIn() { problem = ""; signingIn = true; Task { await js("void airswipe.login()") } }
+    /// Linux may have to start first, to sign out in it.
+    func signOut() {
+        if Agent.shared.provider == .claude { Agent.shared.choose(nil) }
+        UserDefaults.standard.set(false, forKey: "claudeSignedIn")
+        problem = ""
+        open()
+        Task {
+            for _ in 0..<600 where state == .starting { try? await Task.sleep(for: .milliseconds(100)) }
+            await js("await airswipe.logout()")
+        }
+    }
+    /// The model or the effort changed. The next task uses it.
+    func configure() {
+        let s = Provider.claude.setup
+        Task { await js("void airswipe.configure(model, effort)", ["model": s.model, "effort": s.effort]) }
+    }
 
     // MARK: Full speed in the background
 
@@ -177,7 +194,7 @@ extension Claude: WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
         case "state":
             state = switch b["is"] as? String { case "ready": .ready; case "signed out": .signedOut; case "unsupported": .unsupported; default: .missing }
             Agent.record("claude: \(state)")
-            if state == .ready, !Self.signedIn { UserDefaults.standard.set(true, forKey: "useClaude") }
+            if state == .ready, !Self.signedIn, signingIn { Agent.shared.choose(.claude) }
             UserDefaults.standard.set(state == .ready, forKey: "claudeSignedIn")
             if state == .ready { signingIn = false }
             Agent.shared.objectWillChange.send()
@@ -207,15 +224,4 @@ extension Claude: WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
     }
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) { close("iOS ended the page") }
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { problem = e.localizedDescription; close(e.localizedDescription) }
-}
-
-/// Claude Code's own sign-in, from the page.
-struct ClaudeSignIn: UIViewRepresentable {
-    func makeUIView(context: Context) -> UIView {
-        let v = UIView()
-        if let web = Claude.shared.web { web.frame = v.bounds; web.autoresizingMask = [.flexibleWidth, .flexibleHeight]; v.addSubview(web) }
-        return v
-    }
-    func updateUIView(_ v: UIView, context: Context) {}
-    static func dismantleUIView(_ v: UIView, coordinator: ()) { Claude.shared.park() }
 }

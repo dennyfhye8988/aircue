@@ -1,13 +1,29 @@
 <!doctype html>
+<html lang="en">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Claude Code</title>
+<title>Sign in to Claude</title>
+<!-- Colors as in Look.swift. -->
 <style>
-:root{color-scheme:light dark;font:15px -apple-system}body{margin:0;padding:16px}
-pre{font:12px ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;min-height:8em}
-form{display:flex;gap:8px}input{flex:1;font:16px ui-monospace,monospace;padding:8px}button{font:inherit;padding:8px 14px}
+:root{color-scheme:light dark;--bg:#EDF2F2;--ink:#0D1B20;--sub:#4A5A60;--on:#FFF;--surface:#FFF;--danger:#B8300B;font:-apple-system-body;font-family:-apple-system,system-ui}
+@media (prefers-color-scheme:dark){:root{--bg:#0B1417;--ink:#EAF1F1;--sub:#A3B4B9;--on:#0B1417;--surface:#17262B;--danger:#FF8D69}}
+body{margin:0;padding:8px 24px 24px;background:var(--bg);color:var(--ink)}
+h1{margin:0 0 14px;font-size:2em;line-height:1.12;font-weight:600;letter-spacing:-.025em}
+p{margin:0 0 28px;line-height:1.45;color:var(--sub)}
+form{display:flex;flex-direction:column;gap:12px}
+label{font-size:.88em;font-weight:600}
+input{box-sizing:border-box;width:100%;height:58px;padding:0 20px;border:1.5px solid var(--ink);border-radius:18px;background:var(--surface);color:var(--ink);font:inherit}
+button{height:58px;border:0;border-radius:29px;background:var(--ink);color:var(--on);font:inherit;font-weight:600}
+#open{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+#out{min-height:1.4em;margin:0;font-size:.88em;color:var(--danger)}
 </style>
-<p>This is Claude Code's own sign-in. airswipe doesn't see your login.</p>
-<button id="open" hidden>Open the sign-in page</button>
-<pre id="out"></pre>
-<form id="form"><input id="in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste the code here"><button>Send</button></form>
+<h1>Paste the code from Claude</h1>
+<p>After you sign in, Claude’s page shows a code. Copy it and come back here. It goes straight to Claude Code; airswipe doesn’t see your login.</p>
+<form id="form">
+<label for="in">Code</label>
+<input id="in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+<div id="out" role="status"></div>
+<button>Continue</button>
+<button type="button" id="open">Open Claude’s page again</button>
+</form>
 <script type="module" src="page.js"></script>
+</html>

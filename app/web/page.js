@@ -30,6 +30,7 @@ async function state() {
   // Only whether it is signed in. The account stays in there.
   tell("state", { is: s.ok ? "ready" : "signed out" });
   if (s.ok) warm();
+  return s.ok;
 }
 
 // Anthropic's signed package for Alpine: https://code.claude.com/docs/en/setup
@@ -65,30 +66,44 @@ async function begin() {
 const send = (me, content) => me.w.write(JSON.stringify({ type: "user", message: { role: "user", content } }) + "\n");
 const end = () => { const me = proc; proc = undefined; me?.p.kill("SIGKILL"); };
 
-let login;
+let login, page;
+$("open").onclick = () => (page ? tell("browse", { url: page }) : airswipe.login());
 globalThis.airswipe = {
   record, quiet,
   async install() { const r = await sh(install, "root").catch((e) => ({ ok: false, text: e.message })); if (r.ok) await vm.sync(); else fail("install", r.text.slice(-300)); await state(); },
-  async login(billing) {
-    login?.kill("SIGKILL"); $("out").textContent = ""; $("open").hidden = true;
-    const p = login = await vm.spawn("/usr/bin/claude", ["auth", "login", billing ? "--console" : "--claudeai"], { cols: 400, rows: 40, env: { ...clean, BROWSER: "/bin/false" } });
+  async login() {
+    login?.kill("SIGKILL"); $("out").textContent = ""; let shown;
+    const p = login = await vm.spawn("/usr/bin/claude", ["auth", "login", "--claudeai"], { cols: 400, rows: 40, env: { ...clean, BROWSER: "/bin/false" } });
     const d = new TextDecoder(); let all = "";
     for (const r = p.output.getReader(); ;) {
       const x = await r.read(); if (x.done) break;
       all += d.decode(x.value, { stream: true });
       const text = all.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
-      $("out").textContent = text;
-      const url = text.match(/https:\/\/(claude\.ai|claude\.com|platform\.claude\.com|console\.anthropic\.com)\/\S+/)?.[0];
-      if (url) { $("open").hidden = false; $("open").onclick = () => tell("browse", { url }); }
+      // Only what went wrong. The rest is for a terminal.
+      $("out").textContent = text.split("\n").filter((l) => /error|invalid|fail|expired/i.test(l) && !l.includes("https://")).at(-1)?.trim() ?? "";
+      const url = text.match(/https:\/\/(claude\.ai|claude\.com|platform\.claude\.com|console\.anthropic\.com)\/\S+(?=\s)/)?.[0]; // whole, once a space follows
+      if (url && url !== shown) { shown = url; page = url; tell("browse", { url }); }
     }
-    if (login === p) { login = undefined; await vm.sync(); await state(); }
+    if (login === p) {
+      login = page = undefined;
+      await vm.sync();
+      if (!(await state())) $("out").textContent ||= "The sign-in ended. Open Claude’s page to try again.";
+    }
   },
   async logout() { end(); (await ready)?.p.kill("SIGKILL"); ready = undefined; await sh("/usr/bin/claude auth logout"); await vm.sync(); await state(); },
+  async configure(model, effort) {
+    if (cfg.model === model && cfg.effort === effort) return;
+    Object.assign(cfg, { model, effort });
+    const old = ready; if (!old) return;
+    ready = undefined;
+    const me = await old; if (me) { me.used = true; me.p.kill("SIGKILL"); }
+    warm();
+  },
   async start(content) { end(); const me = await warm(); if (!me) return tell("ended", { text: "Claude Code didn't start" }); ready = undefined; me.used = true; proc = me; await send(me, content); },
   say(content) { if (proc) send(proc, content); else tell("ended", { text: "it had already ended" }); },
   end() { end(); warm(); },
 };
-$("form").onsubmit = (e) => { e.preventDefault(); login?.write($("in").value + "\r"); $("in").value = ""; };
+$("form").onsubmit = (e) => { e.preventDefault(); const code = $("in").value.trim(); if (code) login?.write(code + "\r"); $("in").value = ""; };
 
 try {
   const { createKernel, checkSupport } = await import(base + "runtime/web.mjs");

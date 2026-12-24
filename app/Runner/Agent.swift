@@ -19,13 +19,20 @@ struct Question: Identifiable {
     @Published var lines: [Line] = []
     @Published var running = false
     @Published var question: Question?
-    @Published var hasKey = Key.load() != nil
+    /// What the owner chose to pay with.
+    @Published private(set) var provider = Provider.current
     @Published var account = Login.saved
+    /// How the last task ended, until the next one or the next words.
+    @Published var outcome: Line?
     /// The last task ended at the ChatGPT plan's usage limit.
     @Published var limited = false
-    var ready: Bool { hasKey || account?.signedIn == true || Claude.chosen }
-    var usesClaude: Bool { if case .claude = Access.current { true } else { false } }
-    var usesPlan: Bool { if case .plan = Access.current { true } else { false } }
+    var usesClaude: Bool { provider == .claude }
+    func choose(_ p: Provider?) {
+        guard p != provider else { return }
+        stop()
+        Provider.choose(p)
+        provider = p; limited = false; outcome = nil
+    }
     private var task: Task<Void, Never>?
 
     nonisolated static let log = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("log.txt")
@@ -35,35 +42,49 @@ struct Question: Identifiable {
         if let h = try? FileHandle(forWritingTo: log) { h.seekToEndOfFile(); h.write(line); try? h.close() } else { try? line.write(to: log) }
     }
 
-    func add(_ kind: Line.Kind, _ text: String) { lines.append(Line(kind: kind, text: text)) }
+    func add(_ kind: Line.Kind, _ text: String) { if !wiped { lines.append(Line(kind: kind, text: text)) } }
+
+    private func end(_ kind: Line.Kind, _ text: String) { add(kind, text); outcome = lines.last }
 
     func start(_ text: String, byVoice: Bool = false) {
-        guard !running, let access = Access.current else { return }
+        guard !running, let provider else { return }
+        guard let access = Access.current else { add(.user, text); return end(.problem, "The \(provider.name) is missing. Add it again in Settings.") }
+        let setup = provider.setup
         running = true
-        limited = false
+        limited = false; outcome = nil
         add(.user, text)
-        Self.record("task started")
+        Self.record("task started with \(setup.model) \(setup.effort)")
         task = Task.detached {
             let began = Date()
             do {
-                let (done, result) = try await self.loop(text, access, Setup(), Stats())
+                let (done, result) = try await self.loop(text, access, setup, Stats())
                 Self.record("finished done=\(done) in \(String(format: "%.1f", -began.timeIntervalSinceNow)) s: \(result)")
-                await self.add(done ? .agent : .problem, result)
+                await self.end(done ? .agent : .problem, result)
             } catch {
                 let why = Task.isCancelled || error is CancellationError ? "Stopped." : error.localizedDescription
                 Self.record("ended: \(why)")
-                await self.add(.problem, why)
+                if why == "Stopped." { await self.add(.problem, why) } else { await self.end(.problem, why) }
                 let limit = error is UsageLimit
                 // The sign-in may have ended.
-                await MainActor.run { self.limited = limit; self.account = Login.saved }
+                await MainActor.run { self.limited = limit && !self.wiped; self.account = Login.saved }
             }
             // Asked by voice, you are in the app it worked in, so stay there.
             if !byVoice { try? await Self.phone { try Hand.open(Hand.me) } }
-            await MainActor.run { self.running = false; self.question = nil }
+            await MainActor.run { self.running = false; self.question = nil; self.wiped = false }
         }
     }
 
     func stop() { task?.cancel(); question?.answer(nil); question = nil }
+
+    /// The Stop button: ends the task and forgets the conversation.
+    func reset() {
+        stop()
+        wiped = running
+        lines = []; outcome = nil; limited = false
+        _ = Voice.take() // said to the stopped task, not to the next
+    }
+    /// A stopped task takes a moment to end. What it still says is dropped.
+    private var wiped = false
 
     private nonisolated static let queue = DispatchQueue(label: "phone")
     /// XCTest's calls block, and must run one at a time.
@@ -170,6 +191,7 @@ struct Question: Identifiable {
 
     nonisolated func loop(_ task: String, _ access: Access, _ setup: Setup, _ stats: Stats) async throws -> (Bool, String) {
         if case .claude = access { return try await Claude.shared.run(task) }
+        if case .anthropic(let key) = access { return try await Messages.loop(task, key: key, setup, stats) }
         if setup.style.isPixel { return try await Pixel.loop(task, access, setup, stats) }
         let note: @Sendable (String) -> Void = { s in Self.record(s); Task { @MainActor in self.add(.step, s) } }
         let model = Model(access: access, setup: setup, note: note)

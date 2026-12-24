@@ -272,17 +272,18 @@ enum Pixel {
             stats.turns += 1
             let asked = Date(), runner = Runner()
             var streamed = 0
-            var reply = Model.Reply()
+            var reply = Model.Reply(), dropped = false
             do {
                 reply = try await model.next(input) { raw in
                     if streamed == 0 { Agent.record("turn \(stats.turns): first step after \(String(format: "%.2f", -asked.timeIntervalSinceNow)) s") }
                     streamed += 1
                     if let s = parse(raw) { runner.add(s) } else { Agent.record("not a step: \(raw)") }
                 }
-            } catch is Model.Dropped { Agent.record("reply broke off") }
+            } catch is Model.Dropped { dropped = true; Agent.record("reply broke off") }
             stats.sent += reply.sent; stats.cached += reply.cached; stats.received += reply.received
             input += reply.items
-            guard !reply.calls.isEmpty else { return (true, reply.text) }
+            // A reply that broke off has no calls either, but the task isn't done.
+            guard dropped || !reply.calls.isEmpty else { return (true, reply.text) }
             for (i, c) in reply.calls.enumerated() where c.name == "act" {
                 let all = c.args["steps"] as? [JSON] ?? []
                 for raw in i == 0 ? Array(all.dropFirst(streamed)) : all { if let s = parse(raw) { runner.add(s) } }
@@ -303,6 +304,7 @@ enum Pixel {
             // The effect of the last touch shows a moment after it.
             try await Task.sleep(for: .milliseconds(150))
             let report = runner.report()
+            if dropped { input.append(["role": "user", "content": "Your reply broke off. \(runner.count) steps of it ran.\n\(report)\n\nScreenshot now:"]) }
             for c in reply.calls {
                 let out = c.name == "finish" ? "not done: look at the new screenshot first" : (report.isEmpty ? "done" : report) + "\n\nScreenshot now:"
                 input.append(["type": "function_call_output", "call_id": c.id, "output": out])

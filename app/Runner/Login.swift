@@ -3,20 +3,24 @@ import Foundation
 import Network
 import Security
 
-/// What pays for the model.
+/// How to reach the model.
 enum Access {
+    /// An OpenAI key.
     case key(String)
+    case anthropic(String)
     /// The owner's ChatGPT plan, through Sign in with ChatGPT.
     case plan
     /// Claude Code on this phone, with its own sign-in.
     case claude
 
-    /// Claude Code if the owner chose it. Else the plan, unless the owner chose the key. Never changes from one to the other by itself.
     static var current: Access? {
-        if Claude.chosen { return .claude }
-        let key = Key.load(), plan = Login.saved?.signedIn == true
-        if plan, key == nil || !UserDefaults.standard.bool(forKey: "useKey") { return .plan }
-        return key.map { .key($0) }
+        switch Provider.current {
+        case .claude: .claude
+        case .chatgpt: .plan
+        case .openai: Key.load(.openai).map { .key($0) }
+        case .anthropic: Key.load(.anthropic).map { .anthropic($0) }
+        case nil: nil
+        }
     }
 }
 
@@ -27,7 +31,6 @@ struct UsageLimit: LocalizedError { var errorDescription: String? { "Your ChatGP
 /// https://developers.openai.com/siwc/token-sharing-open-source
 actor Login {
     static let shared = Login()
-    static let usage = URL(string: "https://chatgpt.com/settings/usage")!
     /// Closes the browser sheet when the sign-in is done. Carries nothing.
     static let done = "airswipe"
 

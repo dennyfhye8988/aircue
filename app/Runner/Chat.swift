@@ -1,87 +1,186 @@
+import AVFoundation
 import SwiftUI
 
-struct Chat: View {
+enum Page: Hashable { case settings, model, account, language, key(Provider), claude }
+
+/// The whole app: sign in, allow the microphone, talk.
+struct Root: View {
     @ObservedObject var agent = Agent.shared
     @ObservedObject var voice = Voice.shared
-    @State private var text = ""
+    @ObservedObject var signIn = SignInState.shared
+    @State private var path: [Page]
+    @State private var typing: Bool
+    private let show: String?
+
+    /// show: a page to start with, for tests from a computer.
+    init(show: String? = nil) {
+        self.show = show
+        let pages: [String: [Page]] = ["settings": [.settings], "model": [.settings, .model], "account": [.settings, .account], "language": [.settings, .language], "key": [.key(.openai)], "claude": [.claude]]
+        _path = State(initialValue: show.flatMap { pages[$0] } ?? [])
+        _typing = State(initialValue: show == "conversation")
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Group {
+                if show == "signin" || show == nil && agent.provider == nil { SignIn(path: $path) }
+                else if show == "mic" || show == nil && voice.permission == .undetermined { AskMicrophone() }
+                else if show == "micoff" || show == nil && voice.permission == .denied { NoMicrophone(typing: $typing) }
+                else { Talk(path: $path, typing: $typing) }
+            }
+            .toolbarVisibility(.hidden, for: .navigationBar)
+            .navigationDestination(for: Page.self) { p in
+                switch p {
+                case .settings: SettingsPage()
+                case .model: ModelPage()
+                case .account: AccountPage(path: $path)
+                case .language: LanguagePage()
+                case .key(let p): KeyPage(provider: p)
+                case .claude: ClaudeSetup()
+                }
+            }
+        }
+        .tint(Look.ink)
+        .sheet(isPresented: $typing) { Conversation() }
+        // Signed in, or changed to another account.
+        .onChange(of: agent.provider) { path = [] }
+        // A question must be seen.
+        .onChange(of: agent.question?.id) { if agent.question != nil { path = []; typing = false } }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in voice.refresh() }
+        .alert("You're using your ChatGPT plan", isPresented: $signIn.welcome) { Button("Got it") {} } message: {
+            Text("Tasks in airswipe use your ChatGPT plan. You can manage this in ChatGPT's settings.")
+        }
+    }
+}
+
+struct Talk: View {
+    @ObservedObject var agent = Agent.shared
+    @ObservedObject var voice = Voice.shared
+    @Binding var path: [Page]
+    @Binding var typing: Bool
     @State private var reply = ""
-    @State private var setup = false
+
+    private var mode: Rings.Mode { agent.question != nil ? .asking : agent.running ? .working : voice.on ? .listening : .idle }
+    private var task: String { agent.lines.last { $0.kind == .user }?.text ?? "" }
+
+    private var big: String {
+        switch mode {
+        case .asking: agent.question?.text ?? ""
+        case .working: agent.lines.last.flatMap { $0.kind == .step ? $0.text : nil } ?? "Working on it"
+        case .listening: voice.hearing.isEmpty ? agent.outcome?.text ?? "Listening…" : voice.hearing
+        case .idle: agent.outcome?.text ?? "What should I do on this phone?"
+        }
+    }
+    private var small: String {
+        switch mode {
+        case .working: voice.hearing.isEmpty ? task : voice.hearing
+        case .listening: voice.hearing.isEmpty && agent.outcome != nil ? "Still listening" : ""
+        default: ""
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("airswipe").font(.headline)
+                Button { typing = true } label: { Image(systemName: "text.alignleft").frame(width: 44, height: 44) }.accessibilityLabel("Conversation")
                 Spacer()
-                if agent.running { Button("Stop", role: .destructive) { agent.stop() }.buttonStyle(.borderedProminent) }
-                Button { voice.toggle() } label: { Image(systemName: voice.on ? "mic.fill" : "mic").font(.title2) }
-                    .tint(voice.on ? .red : .accentColor)
-                    .accessibilityLabel(voice.on ? "Stop listening" : "Listen")
-                Button { setup = true } label: { Image(systemName: "gearshape").font(.title2) }.accessibilityLabel("Settings")
-            }.padding()
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        if agent.lines.isEmpty { Text("What should I do on this phone?").foregroundStyle(.secondary) }
-                        ForEach(agent.lines) { row($0) }
-                    }.padding(.horizontal)
+                Button { path = [.settings] } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }.accessibilityLabel("Settings")
+            }
+            .font(.title3).foregroundStyle(Look.ink).padding(.horizontal, 14)
+            VStack(spacing: 10) {
+                Text(big).font(.title.weight(.semibold)).tracking(-0.4).foregroundStyle(Look.ink).minimumScaleFactor(0.5)
+                if !small.isEmpty { Text(small).foregroundStyle(Look.soft).lineLimit(2) }
+                if agent.limited { Link("Manage usage", destination: Provider.chatgpt.usage).font(.headline).foregroundStyle(Look.work).frame(minHeight: 44) }
+            }
+            .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.top, 20)
+            .frame(maxWidth: .infinity, minHeight: 130, maxHeight: 200, alignment: .top)
+            .accessibilityElement(children: .combine).accessibilityAddTraits(.updatesFrequently)
+            ZStack {
+                Rings(mode: mode)
+                if mode == .idle {
+                    Button { Task { await voice.start() } } label: {
+                        Image(systemName: "mic").font(.system(size: 38)).foregroundStyle(Look.onInk).frame(width: Rings.disc, height: Rings.disc).contentShape(.circle)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("Talk")
                 }
-                .onChange(of: agent.lines.count) { if let l = agent.lines.last { proxy.scrollTo(l.id, anchor: .bottom) } }
             }
-            if voice.on { Text(voice.hearing.isEmpty ? "Listening…" : voice.hearing).foregroundStyle(.secondary).padding(.horizontal) }
-            if voice.refused {
-                Text("airswipe may not use the microphone.").foregroundStyle(.secondary).padding(.horizontal)
-                Button("Allow it in Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
-            }
-            if agent.limited {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Usage limit reached").font(.headline)
-                    Text("Your ChatGPT plan, or the limit you set for airswipe in ChatGPT, is used up for now.").font(.footnote).foregroundStyle(.secondary)
-                    Link("Manage usage", destination: Login.usage).buttonStyle(.borderedProminent)
-                }
-                .padding().frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 14)).padding(.horizontal)
-            }
-            if agent.ready {
-                HStack {
-                    TextField("Task", text: $text, axis: .vertical).textFieldStyle(.roundedBorder).lineLimit(1...4)
-                    Button { agent.start(text.trimmingCharacters(in: .whitespacesAndNewlines)); text = "" } label: { Image(systemName: "arrow.up.circle.fill").font(.title) }
-                        .accessibilityLabel("Start")
-                        .disabled(agent.running || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }.padding()
-                if agent.usesClaude { Text("Runs Claude Code").font(.footnote).foregroundStyle(.secondary).padding([.horizontal, .bottom]) }
-                if agent.usesPlan {
-                    HStack {
-                        Text("Using ChatGPT plan").foregroundStyle(.secondary)
-                        Spacer()
-                        Link("Manage usage", destination: Login.usage)
-                    }.font(.footnote).padding([.horizontal, .bottom])
-                }
-            } else {
-                Button("Sign in or add a key") { setup = true }.buttonStyle(.borderedProminent).padding()
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            controls.frame(minHeight: 60, alignment: .center).padding(.horizontal, 24).padding(.bottom, 18)
         }
-        .background(Color(.systemBackground))
-        .sheet(isPresented: $setup) { SettingsView() }
-        .alert("airswipe asks", isPresented: Binding(get: { agent.question != nil }, set: { _ in }), presenting: agent.question) { q in
-            if q.yesNo {
-                Button("Allow") { answer(q, "yes") }
-                Button("Don't allow", role: .cancel) { answer(q, "no") }
-            } else {
-                TextField("Answer", text: $reply)
-                Button("Answer") { answer(q, reply); reply = "" }
-                Button("No answer", role: .cancel) { answer(q, nil) }
-            }
-        } message: { Text($0.text) }
+        .background(Look.ground.ignoresSafeArea())
+        .sensoryFeedback(.impact, trigger: voice.on)
     }
 
-    private func answer(_ q: Question, _ a: String?) { agent.question = nil; q.answer(a) }
+    @ViewBuilder private var controls: some View {
+        switch mode {
+        case .idle: Text("Tap to talk").foregroundStyle(Look.soft).accessibilityHidden(true)
+        case .listening, .working:
+            Button { voice.stop(); agent.reset() } label: { Label("Stop", systemImage: "stop.fill") }.buttonStyle(Filled()).frame(width: 150)
+        case .asking:
+            if let q = agent.question {
+                if q.yesNo {
+                    HStack(spacing: 12) {
+                        Button("Don’t allow") { answer(q, "no") }.buttonStyle(Outlined())
+                        Button("Allow") { answer(q, "yes") }.buttonStyle(Filled())
+                    }
+                } else {
+                    VStack(spacing: 12) {
+                        TextField("Answer", text: $reply, axis: .vertical).lineLimit(1...3).modifier(Outline())
+                        HStack(spacing: 12) {
+                            Button("No answer") { answer(q, nil) }.buttonStyle(Outlined())
+                            Button("Answer") { answer(q, reply) }.buttonStyle(Filled()).disabled(reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func answer(_ q: Question, _ a: String?) { agent.question = nil; reply = ""; q.answer(a) }
+}
+
+/// What was said and done, and a field for those who'd rather type.
+struct Conversation: View {
+    @ObservedObject var agent = Agent.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    private var task: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Conversation").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Done") { dismiss() }.font(.headline).frame(minHeight: 44)
+            }
+            .padding(.horizontal, 24).padding(.top, 16)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    if agent.lines.isEmpty { Text("Nothing yet. What you say and what airswipe does shows up here.").foregroundStyle(Look.soft) }
+                    ForEach(agent.lines) { row($0) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(24)
+            }
+            .defaultScrollAnchor(.bottom, for: .sizeChanges).defaultScrollAnchor(.bottom, for: .initialOffset)
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("Type a task", text: $text, axis: .vertical).lineLimit(1...4).padding(.vertical, 11)
+                Button { agent.start(task); text = ""; dismiss() } label: {
+                    Image(systemName: "arrow.up").font(.headline).foregroundStyle(Look.onInk).frame(width: 44, height: 44).background(Look.ink, in: .circle)
+                }
+                .accessibilityLabel("Start").disabled(agent.running || task.isEmpty).opacity(agent.running || task.isEmpty ? 0.4 : 1)
+            }
+            .padding(6).padding(.leading, 14).background(Look.ground, in: .rect(cornerRadius: 28)).padding(.horizontal, 16).padding(.bottom, 12)
+        }
+        .foregroundStyle(Look.ink).tint(Look.ink)
+        .presentationBackground(Look.surface).presentationCornerRadius(32).presentationDragIndicator(.visible)
+    }
 
     @ViewBuilder private func row(_ l: Line) -> some View {
         switch l.kind {
-        case .user: Text(l.text).padding(10).background(.blue, in: .rect(cornerRadius: 14)).foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .trailing)
-        case .agent: Text(l.text).padding(10).background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 14))
-        case .step: Text(l.text).font(.footnote).foregroundStyle(.secondary)
-        case .problem: Text(l.text).foregroundStyle(.red)
+        case .user: Text(l.text).font(.title3.weight(.semibold)).padding(.top, 8)
+        case .agent: Text(l.text).textSelection(.enabled)
+        case .step: Text(l.text).font(.subheadline).foregroundStyle(Look.soft)
+        case .problem: Text(l.text).foregroundStyle(Look.danger).textSelection(.enabled)
         }
     }
 }

@@ -21,11 +21,11 @@ enum Vault {
     static func delete(_ name: String) { SecItemDelete(query(name) as CFDictionary) }
 }
 
-/// The API key.
+/// The API keys, of OpenAI and Anthropic.
 enum Key {
-    static func load() -> String? { Vault.load("openai").flatMap { String(data: $0, encoding: .utf8) } }
-    @discardableResult static func save(_ key: String) -> Bool { Vault.save("openai", Data(key.utf8)) }
-    static func delete() { Vault.delete("openai") }
+    static func load(_ p: Provider) -> String? { Vault.load(p.rawValue).flatMap { String(data: $0, encoding: .utf8) } }
+    static func save(_ key: String, _ p: Provider) -> Bool { Vault.save(p.rawValue, Data(key.utf8)) }
+    static func delete(_ p: Provider) { Vault.delete(p.rawValue) }
 }
 
 struct Call {
@@ -254,7 +254,7 @@ struct Model {
                 let token: String
                 switch access {
                 case .key(let k): token = k
-                case .claude: throw Failed(error: PhoneError.failed("Claude Code runs its own loop"))
+                case .claude, .anthropic: throw Failed(error: PhoneError.failed("Claude has its own loop"))
                 case .plan: do { token = try await Login.shared.token(refused: refused) } catch let e as Login.Ended { throw Failed(error: e) }
                 }
                 req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -315,7 +315,7 @@ struct Model {
         var b: JSON = ["model": setup.model, "store": false, "stream": true, "instructions": setup.style.instructions, "tools": setup.style.tools, "tool_choice": "required",
                        "reasoning": ["effort": setup.effort], "include": ["reasoning.encrypted_content"], "input": input]
         switch access {
-        case .key, .claude: b["max_output_tokens"] = 6000
+        case .key, .claude, .anthropic: b["max_output_tokens"] = 6000
         // The plan takes no limit, and functions only in a namespace.
         case .plan: b["tools"] = [["type": "namespace", "name": "phone", "description": "Controls the owner's iPhone.", "tools": setup.style.tools] as JSON]
         }
