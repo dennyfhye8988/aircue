@@ -8,9 +8,12 @@ enum Access {
     case key(String)
     /// The owner's ChatGPT plan, through Sign in with ChatGPT.
     case plan
+    /// Claude Code on this phone, with its own sign-in.
+    case claude
 
-    /// The plan, unless the owner chose the key. Never changes from one to the other by itself.
+    /// Claude Code if the owner chose it. Else the plan, unless the owner chose the key. Never changes from one to the other by itself.
     static var current: Access? {
+        if Claude.chosen { return .claude }
         let key = Key.load(), plan = Login.saved?.signedIn == true
         if plan, key == nil || !UserDefaults.standard.bool(forKey: "useKey") { return .plan }
         return key.map { .key($0) }

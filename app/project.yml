@@ -5,7 +5,9 @@ targets:
   Airswipe:
     type: bundle.ui-testing
     platform: iOS
-    sources: [Runner]
+    sources:
+      - Runner
+      - {path: web, type: folder, buildPhase: resources}
     settings:
       base:
         SWIFT_VERSION: "5.0"

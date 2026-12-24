@@ -48,6 +48,7 @@ struct Chat: View {
                         .accessibilityLabel("Start")
                         .disabled(agent.running || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }.padding()
+                if agent.usesClaude { Text("Runs Claude Code").font(.footnote).foregroundStyle(.secondary).padding([.horizontal, .bottom]) }
                 if agent.usesPlan {
                     HStack {
                         Text("Using ChatGPT plan").foregroundStyle(.secondary)
@@ -56,7 +57,7 @@ struct Chat: View {
                     }.font(.footnote).padding([.horizontal, .bottom])
                 }
             } else {
-                Button("Sign in with ChatGPT or add a key") { setup = true }.buttonStyle(.borderedProminent).padding()
+                Button("Sign in or add a key") { setup = true }.buttonStyle(.borderedProminent).padding()
             }
         }
         .background(Color(.systemBackground))

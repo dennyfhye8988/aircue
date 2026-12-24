@@ -6,6 +6,8 @@ struct SettingsView: View {
     @ObservedObject var agent = Agent.shared
     @Environment(\.dismiss) private var dismiss
     @AppStorage("useKey") private var useKey = false
+    @AppStorage("useClaude") private var useClaude = false
+    @ObservedObject var claude = Claude.shared
     @State private var text = ""
     @State private var failed = false
     @State private var busy = false
@@ -19,14 +21,17 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 chatGPT
-                if signedIn, agent.hasKey {
+                claudeCode
+                if [signedIn, agent.hasKey, Claude.signedIn || useClaude].filter({ $0 }).count > 1 {
                     Section {
-                        Picker("Pay with", selection: $useKey) {
-                            Text("ChatGPT plan").tag(false)
-                            Text("OpenAI key").tag(true)
+                        Picker("Pay with", selection: Binding(get: { useClaude ? 2 : useKey || !signedIn ? 1 : 0 }, set: { useClaude = $0 == 2; if $0 != 2 { useKey = $0 == 1 } })) {
+                            if signedIn { Text("ChatGPT plan").tag(0) }
+                            if agent.hasKey { Text("OpenAI key").tag(1) }
+                            if Claude.signedIn || useClaude { Text("Claude Code").tag(2) }
                         }
                         // The chat shows which one is used.
                         .onChange(of: useKey) { agent.objectWillChange.send() }
+                        .onChange(of: useClaude) { agent.objectWillChange.send() }
                     }
                 }
                 Section(agent.hasKey ? "OpenAI key: saved" : "OpenAI key") {
@@ -46,6 +51,10 @@ struct SettingsView: View {
                         Label("Add the shortcut", systemImage: "plus.circle")
                     }
                 } footer: { Text("Opens airswipe and listens. Use it with the Action button, or say its name to Siri.") }
+            }
+            // Not on the section: it would count for each of its rows.
+            .sheet(isPresented: $claude.signingIn) {
+                NavigationStack { ClaudeSignIn().toolbar { Button("Done") { claude.signingIn = false } } }
             }
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
@@ -75,12 +84,31 @@ struct SettingsView: View {
         } header: { Text("Use your ChatGPT plan") } footer: { Text("Tasks use what is included in your ChatGPT plan, instead of an OpenAI key that is billed separately.") }
     }
 
+    private var claudeCode: some View {
+        Section {
+            switch claude.state {
+            case .off: Button(Claude.signedIn ? "Start Claude Code" : "Set up Claude Code") { claude.open() }
+            case .starting: HStack { ProgressView(); Text("Starting Linux…") }
+            case .unsupported: Text("Needs iOS 27.").foregroundStyle(.secondary)
+            case .missing: Button("Install Claude Code from Anthropic") { claude.install() }
+            case .installing: HStack { ProgressView(); Text("Installing…") }
+            case .signedOut:
+                Button("Sign in to Claude Code") { claude.signIn(billing: false) }
+                Button("Sign in with API billing") { claude.signIn(billing: true) }
+            case .ready: Button("Sign out of Claude Code", role: .destructive) { claude.signOut() }
+            }
+            if !claude.problem.isEmpty { Text(claude.problem).font(.footnote).foregroundStyle(.red) }
+        } header: { Text("Claude Code") } footer: {
+            Text("Runs Claude Code, by Anthropic, on this phone. You sign in to it yourself, and use counts towards your own account. While it works, the microphone stays on so that iOS doesn't slow it down.")
+        }
+    }
+
     private func signIn() {
         busy = true; problem = ""
         Task {
             do {
                 welcome = try await Login.shared.signIn { try await Browser.show($0) }
-                useKey = false
+                useKey = false; useClaude = false
             } catch is CancellationError {} catch { problem = error.localizedDescription }
             agent.account = Login.saved
             busy = false
@@ -99,7 +127,7 @@ struct SettingsView: View {
 }
 
 /// Safari's sign-in sheet. The app stays in front, so it can take the answer.
-@MainActor private final class Browser: NSObject, ASWebAuthenticationPresentationContextProviding {
+@MainActor final class Browser: NSObject, ASWebAuthenticationPresentationContextProviding {
     private var session: ASWebAuthenticationSession?
     private var waiting: CheckedContinuation<Void, Error>?
 

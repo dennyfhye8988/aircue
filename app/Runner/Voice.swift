@@ -108,6 +108,9 @@ import Speech
                     for try await r in transcriber.results { self?.heard(String(r.text.characters), final: r.isFinal, range: r.range) }
                 } catch { Self.record("results ended: \(error.localizedDescription)") }
             }
+            // The page of Claude Code must record first. See Claude.record.
+            if file == nil, Agent.shared.usesClaude { await Claude.shared.record() }
+            guard self.analyzer === analyzer else { return } // stopped meanwhile
             if let file { try feed(file, format: format) } else { try listen(format: format) }
             changed = Date(); heardAt = Date(); done = ""; partial = ""
             AudioServicesPlaySystemSound(1113)
@@ -125,6 +128,7 @@ import Speech
         engine?.stop(); engine?.inputNode.removeTap(onBus: 0); engine = nil
         input?.finish(); input = nil
         reading?.cancel(); reading = nil
+        if !Agent.shared.running { Claude.shared.quiet() }
         let a = analyzer; analyzer = nil
         Task { await a?.cancelAndFinishNow() }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -173,6 +177,7 @@ import Speech
         c.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { n in
             let t = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
             Self.record("audio interrupted: \(t == .began ? "began" : "ended")")
+            Task { @MainActor in await Voice.shared.recover() }
         }
         c.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { n in
             let r = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) ?? 0
@@ -188,6 +193,26 @@ import Speech
                 do { try v.startEngine(f) } catch { Self.record("restart failed: \(error.localizedDescription)") }
             }
         }
+    }
+
+    private var recovering = false
+    /// Another recording, a call or Siri took the microphone. Takes it back as soon as iOS allows it.
+    private func recover() async {
+        guard !recovering, engine != nil, let f = format else { return }
+        recovering = true
+        defer { recovering = false }
+        for wait in [0.3, 0.5, 1, 2, 4, 8, 15, 30, 60] {
+            try? await Task.sleep(for: .seconds(wait))
+            guard on, engine != nil else { return }
+            engine?.inputNode.removeTap(onBus: 0); engine?.stop()
+            do {
+                try AVAudioSession.sharedInstance().setActive(true)
+                try startEngine(f)
+                return Self.record("the microphone is back")
+            } catch { Self.record("no microphone yet: \(error.localizedDescription)") }
+        }
+        Self.record("gave up on the microphone")
+        stop()
     }
 
     /// Plays a file in at its real speed, as a test of the whole path.

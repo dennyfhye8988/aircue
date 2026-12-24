@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Code</title>
+<style>
+:root{color-scheme:light dark;font:15px -apple-system}body{margin:0;padding:16px}
+pre{font:12px ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;min-height:8em}
+form{display:flex;gap:8px}input{flex:1;font:16px ui-monospace,monospace;padding:8px}button{font:inherit;padding:8px 14px}
+</style>
+<p>This is Claude Code's own sign-in. airswipe doesn't see your login.</p>
+<button id="open" hidden>Open the sign-in page</button>
+<pre id="out"></pre>
+<form id="form"><input id="in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste the code here"><button>Send</button></form>
+<script type="module" src="page.js"></script>

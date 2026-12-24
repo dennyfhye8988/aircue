@@ -7,6 +7,7 @@ cd "$(dirname "$0")"
 pin=$(<PIN)
 [[ "$pin" =~ ^[1-9][0-9]*$ ]] || { echo "PIN must be a whole number" >&2; exit 1; }
 id=com.airswipe.app.xctrunner
+./runtime.sh
 mkdir -p build
 if command -v xcodegen >/dev/null; then xcodegen generate --quiet; fi
 xcodebuild build-for-testing -project Airswipe.xcodeproj -scheme Airswipe -derivedDataPath build/package \
@@ -35,6 +36,9 @@ info CFBundleURLTypes -json '[{"CFBundleURLName": "airswipe", "CFBundleURLScheme
 info NSMicrophoneUsageDescription -string "To hear tasks you say."
 info NSSpeechRecognitionUsageDescription -string "To understand tasks you say, on this phone."
 info UIBackgroundModes -json '["audio"]'
+
+# The page of Claude Code comes from this phone, over http://localhost.
+info NSAppTransportSecurity -json '{"NSAllowsLocalNetworking": true}'
 
 codesign -f -s - "$app/PlugIns/Airswipe.xctest" 2>/dev/null
 codesign -f -s - "$app" 2>/dev/null

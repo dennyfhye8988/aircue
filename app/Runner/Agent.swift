@@ -23,7 +23,8 @@ struct Question: Identifiable {
     @Published var account = Login.saved
     /// The last task ended at the ChatGPT plan's usage limit.
     @Published var limited = false
-    var ready: Bool { hasKey || account?.signedIn == true }
+    var ready: Bool { hasKey || account?.signedIn == true || Claude.chosen }
+    var usesClaude: Bool { if case .claude = Access.current { true } else { false } }
     var usesPlan: Bool { if case .plan = Access.current { true } else { false } }
     private var task: Task<Void, Never>?
 
@@ -169,6 +170,7 @@ struct Question: Identifiable {
     }
 
     nonisolated func loop(_ task: String, _ access: Access, _ setup: Setup, _ stats: Stats) async throws -> (Bool, String) {
+        if case .claude = access { return try await Claude.shared.run(task) }
         if setup.style.isPixel { return try await Pixel.loop(task, access, setup, stats) }
         let note: @Sendable (String) -> Void = { s in Self.record(s); Task { @MainActor in self.add(.step, s) } }
         let model = Model(access: access, setup: setup, note: note)
