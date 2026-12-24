@@ -57,6 +57,7 @@ struct Root: View {
 struct Talk: View {
     @ObservedObject var agent = Agent.shared
     @ObservedObject var voice = Voice.shared
+    @ObservedObject var claude = Claude.shared
     @Binding var path: [Page]
     @Binding var typing: Bool
     @State private var reply = ""
@@ -66,6 +67,9 @@ struct Talk: View {
 
     private var mode: Rings.Mode { agent.question != nil ? .asking : agent.running ? .working : voice.on ? .listening : .idle }
     private var task: String { agent.lines.last { $0.kind == .user }?.text ?? "" }
+
+    /// The last task failed because Claude is signed out.
+    private var signedOut: Bool { !agent.running && agent.usesClaude && claude.state == .signedOut && agent.outcome?.kind == .problem }
 
     private var big: String {
         switch mode {
@@ -95,6 +99,7 @@ struct Talk: View {
                 Text(big).font(.title.weight(.semibold)).tracking(-0.4).foregroundStyle(Look.ink).minimumScaleFactor(0.5)
                 if !small.isEmpty { Text(small).foregroundStyle(Look.soft).lineLimit(2) }
                 if agent.limited { Link("Manage usage", destination: Provider.chatgpt.usage).font(.headline).foregroundStyle(Look.work).frame(minHeight: 44) }
+                if signedOut { Button("Sign in to Claude") { voice.stop(); path = [.claude] }.font(.headline).foregroundStyle(Look.work).frame(minHeight: 44) }
             }
             .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.top, 20)
             .frame(maxWidth: .infinity, minHeight: 130, maxHeight: 200, alignment: .top)

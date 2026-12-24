@@ -16,6 +16,10 @@ import WebKit
     /// It was signed in when last seen. Linux isn't started just to find out.
     nonisolated static var signedIn: Bool { UserDefaults.standard.bool(forKey: "claudeSignedIn") }
 
+    static let signedOutText = "Claude is signed out. Sign in again to continue."
+    /// For screenshots. See Main.pretend.
+    func pretendSignedOut() { state = .signedOut }
+
     private(set) var web: WKWebView?
     private var window: UIWindow?
     private var recording = false
@@ -93,6 +97,11 @@ import WebKit
             await js("await airswipe.logout()")
         }
     }
+    /// The app may be ended soon, so Linux writes everything to the phone now.
+    func save() {
+        guard web != nil, state != .off, state != .starting, state != .unsupported else { return }
+        Task { await js("void airswipe.save()") }
+    }
     /// The model or the effort changed. The next task uses it.
     func configure() {
         let s = Provider.claude.setup
@@ -121,7 +130,7 @@ import WebKit
         if !recording { await record() }
         defer { if !Voice.shared.on { quiet() } }
         for _ in 0..<300 where state == .starting { try await Task.sleep(for: .milliseconds(100)) }
-        guard state == .ready else { throw PhoneError.failed(state == .unsupported ? "Claude Code needs iOS 27." : problem.isEmpty ? "Claude Code isn't signed in. See Settings." : problem) }
+        guard state == .ready else { throw PhoneError.failed(state == .unsupported ? "Claude Code needs iOS 27." : problem.isEmpty ? Self.signedOutText : problem) }
         working = true
         defer { working = false; Task { await js("airswipe.end()") } }
         var content: [JSON] = [["type": "text", "text": "Task: \(task)\n\nScreenshot now:"], try await Self.shot(["type": "image"])]
@@ -190,17 +199,20 @@ extension Claude: WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
         let text = b["text"] as? String ?? ""
         switch kind {
         case "state":
+            let out = state == .signedOut
             state = switch b["is"] as? String { case "ready": .ready; case "signed out": .signedOut; case "unsupported": .unsupported; default: .missing }
             Agent.record("claude: \(state)")
             if state == .ready, !Self.signedIn, signingIn { Agent.shared.choose(.claude) }
             UserDefaults.standard.set(state == .ready, forKey: "claudeSignedIn")
-            if state == .ready { signingIn = false }
+            // Then the last task's problem is solved.
+            if state == .ready { signingIn = false; if out { Agent.shared.outcome = nil } }
             Agent.shared.objectWillChange.send()
         case "result": finish(.success((b["ok"] as? Bool ?? false, text)))
         case "ended": finish(.failure(PhoneError.failed("Claude Code ended: \(text)")))
         case "problem":
             Agent.record("claude: problem in \(b["where"] ?? ""): \(text)")
             problem = text
+        case "log": Agent.record("claude: \(text)")
         case "mic":
             Agent.record("claude: page microphone on: \(b["on"] ?? "")")
             recording = b["on"] as? Bool ?? false

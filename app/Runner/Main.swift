@@ -22,6 +22,7 @@ final class Main: XCTestCase {
             NotificationCenter.default.addObserver(forName: n, object: nil, queue: nil) { _ in
                 Hand.selfInFront = front
                 Agent.record(front ? "in front" : "in the background")
+                if !front { Task { @MainActor in Claude.shared.save() } }
             }
         }
         Voice.shared.serve()
@@ -135,6 +136,8 @@ final class Main: XCTestCase {
         case "answer": agent.running = true; agent.question = Question(text: "Which Mia do you mean, Mia Berg or Mia Lind?", yesNo: false) { _ in }
         case "conversation": agent.add(.agent, "Sent to Mia.")
         case "result": agent.outcome = Line(kind: .agent, text: "Mia Berg got your message at 10:42 and answered that she already ordered for both of you.")
+        // Only looks right while Claude is the provider.
+        case "signedout": Claude.shared.pretendSignedOut(); agent.outcome = Line(kind: .problem, text: Claude.signedOutText)
         default: break
         }
     }

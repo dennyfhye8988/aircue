@@ -24,11 +24,32 @@ const quiet = () => { mic?.stop(); mic = undefined; };
 
 let vm;
 const sh = async (cmd, user) => { const r = await vm.exec("sh", ["-c", cmd], { timeout: 60000, ...(user && { user }) }); return { ok: r.exitCode === 0, text: (r.stdout + r.stderr).trim() }; };
+const log = (text) => tell("log", { text });
+
+// Linux keeps changes in memory for some seconds. When iOS ends the app before they are saved, they are lost.
+let saved = Promise.resolve();
+const save = () => (saved = saved.then(() => vm.sync()).then(() => true, (e) => { log(`couldn't save: ${e?.message ?? e}`); return false; }));
+// Claude Code replaces its login now and then, and the old one stops working. So a new one is saved at once.
+// Only the file's name is looked at, never what is in it.
+async function watch() {
+  const p = await vm.spawn("sh", ["-c", "mkdir -p -m 700 ~/.claude && exec inotifyd - ~/.claude:wyd"], { pty: false });
+  (async () => {
+    const d = new TextDecoder(); let buf = "";
+    for (const r = p.stdout.getReader(); ;) {
+      const x = await r.read(); if (x.done) break;
+      const all = (buf + d.decode(x.value, { stream: true })).split("\n"); buf = all.pop();
+      const what = all.map((l) => l.split("\t")).filter((l) => l[2] === ".credentials.json").map((l) => l[0]);
+      if (what.length && await save()) log(what.at(-1) === "d" ? "the login was removed" : "the login changed and is saved");
+    }
+    log("no longer watching the login");
+  })().catch((e) => log(`no longer watching the login: ${e?.message ?? e}`));
+}
 async function state() {
   if (!(await sh("command -v /usr/bin/claude")).ok) return tell("state", { is: "missing" });
   const s = await sh("/usr/bin/claude auth status");
   // Only whether it is signed in. The account stays in there.
   tell("state", { is: s.ok ? "ready" : "signed out" });
+  if (!s.ok) log((await sh("test -s ~/.claude/.credentials.json")).ok ? "signed out, with a login file" : "signed out, without a login file");
   if (s.ok) warm();
   return s.ok;
 }
@@ -60,6 +81,8 @@ async function begin() {
     let m; try { m = JSON.parse(l); } catch { return; }
     if (proc !== me) return;
     if (m.type === "result") tell("result", { ok: !m.is_error, text: m.result ?? m.errors?.join("; ") ?? m.subtype ?? "", turns: m.num_turns ?? 0 });
+    // The login may have ended during the task.
+    if (m.type === "result") { save(); if (m.is_error) state(); }
   }).then(async () => { const e = await p.ended; if (proc === me) { proc = undefined; tell("ended", { text: err.trim() || JSON.stringify(e) }); } else if (!me.used) ready = undefined; });
   return me;
 }
@@ -69,8 +92,8 @@ const end = () => { const me = proc; proc = undefined; me?.p.kill("SIGKILL"); };
 let login, page;
 $("open").onclick = () => (page ? tell("browse", { url: page }) : airswipe.login());
 globalThis.airswipe = {
-  record, quiet,
-  async install() { const r = await sh(install, "root").catch((e) => ({ ok: false, text: e.message })); if (r.ok) await vm.sync(); else fail("install", r.text.slice(-300)); await state(); },
+  record, quiet, save,
+  async install() { const r = await sh(install, "root").catch((e) => ({ ok: false, text: e.message })); if (r.ok) await save(); else fail("install", r.text.slice(-300)); await state(); },
   async login() {
     login?.kill("SIGKILL"); $("out").textContent = ""; let shown;
     const p = login = await vm.spawn("/usr/bin/claude", ["auth", "login", "--claudeai"], { cols: 400, rows: 40, env: { ...clean, BROWSER: "/bin/false" } });
@@ -86,11 +109,11 @@ globalThis.airswipe = {
     }
     if (login === p) {
       login = page = undefined;
-      await vm.sync();
+      await save();
       if (!(await state())) $("out").textContent ||= "The sign-in ended. Open Claude’s page to try again.";
     }
   },
-  async logout() { end(); (await ready)?.p.kill("SIGKILL"); ready = undefined; await sh("/usr/bin/claude auth logout"); await vm.sync(); await state(); },
+  async logout() { end(); (await ready)?.p.kill("SIGKILL"); ready = undefined; await sh("/usr/bin/claude auth logout"); await save(); await state(); },
   async configure(model, effort) {
     if (cfg.model === model && cfg.effort === effort) return;
     Object.assign(cfg, { model, effort });
@@ -115,5 +138,6 @@ try {
     disks: [cfg.disk ?? { kind: "data", template: "bundled", backend: "opfs" }], log: () => {},
   });
   vm.exited?.then((e) => tell("dead", { text: String(e?.reason ?? "") }));
+  await watch().catch((e) => log(`can't watch the login: ${e?.message ?? e}`));
   await state();
 } catch (e) { fail("Linux", e); }
