@@ -24,7 +24,7 @@ info() { plutil -replace "$@" "$app/Info.plist"; }
 info CFBundleIdentifier -string "$id"
 # iloader refuses a nested bundle whose ID doesn't start with the app's.
 plutil -replace CFBundleIdentifier -string "$id.tests" "$app/PlugIns/Airswipe.xctest/Info.plist"
-info CFBundleDisplayName -string airswipe
+info CFBundleDisplayName -string Airswipe
 info CFBundleVersion -string "$pin"
 # Signing tools change the bundle ID, but keep this key. It tells airswipe that this is its app.
 info AirswipePin -string "$pin"
