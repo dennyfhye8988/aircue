@@ -40,6 +40,11 @@ info UIBackgroundModes -json '["audio"]'
 # The page of Claude Code comes from this phone, over http://localhost.
 info NSAppTransportSecurity -json '{"NSAllowsLocalNetworking": true}'
 
+# The icon. Xcode makes this app itself, without a place for one. icon/draw.swift draws the pictures.
+xcrun actool icon/Assets.xcassets --compile "$app" --app-icon AppIcon --platform iphoneos --minimum-deployment-target 26.0 \
+  --target-device iphone --output-partial-info-plist build/icon.plist >build/icon.log || { cat build/icon.log >&2; exit 1; }
+info CFBundleIcons -json "$(plutil -extract CFBundleIcons json -o - build/icon.plist)"
+
 codesign -f -s - "$app/PlugIns/Airswipe.xctest" 2>/dev/null
 codesign -f -s - "$app" 2>/dev/null
 codesign --verify --deep --strict "$app"
