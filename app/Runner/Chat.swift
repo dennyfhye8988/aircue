@@ -23,12 +23,11 @@ struct Root: View {
     var body: some View {
         NavigationStack(path: $path) {
             Group {
-                if show == "signin" || show == nil && agent.provider == nil { SignIn(path: $path) }
-                else if show == "mic" || show == nil && voice.permission == .undetermined { AskMicrophone() }
-                else if show == "micoff" || show == nil && voice.permission == .denied { NoMicrophone(typing: $typing) }
+                if show == "signin" || show == nil && agent.provider == nil { SignIn(path: $path).toolbarVisibility(.hidden, for: .navigationBar) }
+                else if show == "mic" || show == nil && voice.permission == .undetermined { AskMicrophone().toolbarVisibility(.hidden, for: .navigationBar) }
+                else if show == "micoff" || show == nil && voice.permission == .denied { NoMicrophone(typing: $typing).toolbarVisibility(.hidden, for: .navigationBar) }
                 else { Talk(path: $path, typing: $typing) }
             }
-            .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: Page.self) { p in
                 switch p {
                 case .settings: SettingsPage()
@@ -89,12 +88,6 @@ struct Talk: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button { typing = true } label: { Image(systemName: "text.alignleft").frame(width: 44, height: 44) }.accessibilityLabel("Conversation")
-                Spacer()
-                Button { path = [.settings] } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }.accessibilityLabel("Settings")
-            }
-            .font(.title3).foregroundStyle(Look.ink).padding(.horizontal, 14)
             VStack(spacing: 10) {
                 Text(big).font(.title.weight(.semibold)).tracking(-0.4).foregroundStyle(Look.ink).minimumScaleFactor(0.5)
                 if !small.isEmpty { Text(small).foregroundStyle(Look.soft).lineLimit(2) }
@@ -117,7 +110,17 @@ struct Talk: View {
             controls.frame(minHeight: 60, alignment: .center).padding(.horizontal, 24).padding(.bottom, 18)
         }
         .background(Look.ground.ignoresSafeArea())
+        // In the real bar: when it is hidden or empty here, the title of the next page also slides down while it comes in.
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) { icon("text.alignleft", "Conversation") { typing = true } }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarTrailing) { icon("slider.horizontal.3", "Settings") { path = [.settings] } }.sharedBackgroundVisibility(.hidden)
+        }
+        .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.impact, trigger: voice.on)
+    }
+
+    private func icon(_ image: String, _ label: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { Image(systemName: image).font(.title3).foregroundStyle(Look.ink).frame(width: 44, height: 44).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel(label)
     }
 
     @ViewBuilder private var controls: some View {
