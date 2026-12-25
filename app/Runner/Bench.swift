@@ -108,7 +108,9 @@ enum Bench {
             return Setup(model: w[0], effort: w[1], style: Style(rawValue: w[2])!)
         }
         let only = parts.count > 2 ? parts[2].split(separator: ",").map(String.init) : []
-        guard let access = Access.current else { return Agent.record("ended: not signed in, and no key") }
+        // "key" or "plan" as the fourth part, or else what the owner uses.
+        let paid = parts.count > 3 ? parts[3] : ""
+        guard let access = paid == "key" ? Key.load(.openai).map({ Access.key($0) }) : paid == "plan" ? .plan : Access.current else { return Agent.record("ended: not signed in, and no key") }
         Task.detached {
             for round in 1...(Int(parts[1]) ?? 1) {
                 for job in jobs where only.isEmpty || only.contains(job.name) {
@@ -127,7 +129,7 @@ enum Bench {
     private static func inside(_ s: Screen) -> Bool { s.elements.contains(where: back) || s.nodes.contains { $0.type == 19 } || s.elements.contains { $0.type == 9 && $0.label.lowercased() == "close" } }
 
     /// Apps reopen where they were left, so go back to their start.
-    private static func reset(_ app: String) throws {
+    static func reset(_ app: String) throws {
         try Hand.open(app)
         var s = try Hand.settled()
         switch app {

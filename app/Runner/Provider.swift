@@ -73,7 +73,8 @@ enum Provider: String, CaseIterable, Identifiable {
         set { UserDefaults.standard.set(newValue, forKey: "effort") }
     }
     static var byName: Bool { UserDefaults.standard.bool(forKey: "byName") }
-    var setup: Setup { Setup(model: (picked ?? standard).id, effort: Self.effort, style: Self.byName ? .listed : .mix) }
+    static var quick: Bool { byName && UserDefaults.standard.bool(forKey: "quick") && Key.load(.openai) != nil }
+    var setup: Setup { Setup(model: (picked ?? standard).id, effort: Self.effort, style: Self.byName ? Self.quick && company == "OpenAI" ? .quick : .listed : .mix) }
 
     struct Choice: Codable, Hashable, Identifiable { var id: String; var name: String }
 

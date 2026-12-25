@@ -57,6 +57,7 @@ final class Main: XCTestCase {
             show()
             if let plan = ProcessInfo.processInfo.environment["AIRSWIPE_BENCH"], Hand.selfInFront, !started { started = true; Bench.run(plan) }
             if let steps = ProcessInfo.processInfo.environment["AIRSWIPE_STEPS"], Hand.selfInFront, !started { started = true; Bench.steps(steps) }
+            if let plan = ProcessInfo.processInfo.environment["AIRSWIPE_DECIDE"], Hand.selfInFront, !started { started = true; Decide.run(plan) }
             if let steps = ProcessInfo.processInfo.environment["AIRSWIPE_NAMED"], Hand.selfInFront, !started { started = true; Bench.named(steps) }
             if ProcessInfo.processInfo.environment["AIRSWIPE_SWITCHTEST"] != nil, Hand.selfInFront, !started {
                 started = true
