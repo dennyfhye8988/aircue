@@ -19,6 +19,8 @@ struct Trace: Identifiable {
         var calls: [String] = []
         var actions: [Action] = []
         var sent = 0, cached = 0, received = 0
+        /// The model asked, if not the one of the task. See Quick.
+        var by: String?
 
         func model(_ now: Date) -> Double { (replied ?? now).timeIntervalSince(asked) }
         var tools: Double { actions.reduce(0) { $0 + $1.seconds } }
@@ -66,7 +68,7 @@ final class Recorder: @unchecked Sendable {
     private func last(_ f: @escaping (inout Trace.Turn) -> Void) { change { if !$0.turns.isEmpty { f(&$0.turns[$0.turns.count - 1]) } } }
 
     /// The model is asked.
-    func turn() { change { $0.turns.append(.init(asked: Date())) } }
+    func turn(by: String? = nil) { change { $0.turns.append(.init(asked: Date(), by: by)) } }
     func firstStep() { last { if $0.first == nil { $0.first = Date() } } }
     /// Its reply is complete, or broke off.
     func replied(_ calls: [String], sent: Int = 0, cached: Int = 0, received: Int = 0) {

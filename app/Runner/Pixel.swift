@@ -11,8 +11,8 @@ enum Pixel {
         A name is what VoiceOver reads: usually the visible text, and a word for a symbol, such as Back, Search, Multiply or Equals. \
         This phone's language is \(Locale.preferredLanguages.first ?? "en"), and so are its names. Give the full name. \
         If it isn't on the screen, tap_name scrolls down to look for it, so don't scroll first. It doesn't look further up or sideways. \
-        \(style == .listed ? "With each screenshot you get the names on the screen. For what is on it, use one of those, exactly as written." : "")
-        If a name isn't found, or several elements have it, nothing is tapped, the rest of your steps are skipped\(style == .listed ? "" : ", and you get the names on the screen"). \
+        \(style.lists ? "With each screenshot you get the names on the screen. For what is on it, use one of those, exactly as written." : "")
+        If a name isn't found, or several elements have it, nothing is tapped, the rest of your steps are skipped\(style.lists ? "" : ", and you get the names on the screen"). \
         Use tap and touch, with coordinates, only for what has no name or shares it, and only on a page you see in the last screenshot. \
         wait_for waits up to 4 s until something is there, without touching it or scrolling, such as a page that loads. End your reply when you can't know what comes next.
         """ }
@@ -24,7 +24,7 @@ enum Pixel {
             Fingers in one touch step run at the same time; a step starts when the previous one ends. A tap is pointerMove, pointerDown, pause 30, pointerUp. \
             A pointerMove with a duration moves smoothly. Leave about 50 ms between taps.
             """
-        case .mix, .names, .listed: """
+        case .mix, .names, .listed, .quick: """
             Tap with tap. For anything else, touch with pointer actions as in W3C WebDriver: each finger is a list of pointerMove (x, y, duration in ms), pointerDown, \
             pause (duration) and pointerUp. Fingers in one touch step run at the same time; a step starts when the previous one ends. A pointerMove with a duration moves smoothly.
             """
@@ -72,7 +72,7 @@ enum Pixel {
         let steps: [JSON] = switch style {
         case .raw: [touch] + others
         case .mix: [step("tap", ["at": point]), touch] + others
-        case .names, .listed: [
+        case .names, .listed, .quick: [
             step("tap_name", ["name": ["type": "string"] as JSON], "waits for the element with this name, scrolls down to it if needed, and taps it"),
             step("wait_for", ["name": ["type": "string"] as JSON], "waits until an element with this name is there"),
             step("tap", ["at": point]), touch] + others
@@ -469,10 +469,10 @@ enum Pixel {
     /// The screenshot in base64, and with the style listed also the names on the screen.
     static func look(_ style: Style, _ trace: Recorder?) async throws -> (image: String, names: String?) {
         let a = Date()
-        let (image, screen) = try await Agent.phone { style == .listed ? try Hand.look() : (try Hand.quickJpeg(), nil) }
-        trace?.did([style == .listed ? "screenshot and names" : "screenshot"], from: a)
+        let (image, screen) = try await Agent.phone { style.lists ? try Hand.look() : (try Hand.quickJpeg(), nil) }
+        trace?.did([style.lists ? "screenshot and names" : "screenshot"], from: a)
         let names = screen?.allNames ?? ""
-        Agent.record("screenshot in \(Int(-a.timeIntervalSinceNow * 1000)) ms" + (style == .listed ? ", \(screen?.elements.count ?? 0) elements, \(names.count) characters of names" : ""))
+        Agent.record("screenshot in \(Int(-a.timeIntervalSinceNow * 1000)) ms" + (style.lists ? ", \(screen?.elements.count ?? 0) elements, \(names.count) characters of names" : ""))
         return (image.base64EncodedString(), names.isEmpty ? nil : "Names on the screen: \(names)")
     }
 
@@ -488,6 +488,7 @@ enum Pixel {
         let model = Model(access: access, setup: setup) { Agent.record($0) }
         var input: [JSON] = [["role": "user", "content": "Task: \(task)\n\nScreenshot now:"]]
         if let block = stats.block, block(try await Agent.phone { try Hand.read() }) { throw PhoneError.failed("stopped: this screen must not be sent in this test") }
+        if setup.style == .quick, let did = try await Quick.go(stats.said ?? task, stats) { return (true, did) }
         input.append(try await shot(setup.style, stats.trace))
         for _ in 1...25 {
             if let block = stats.block, block(try await Agent.phone { try Hand.read() }) { throw PhoneError.failed("stopped: this screen must not be sent in this test") }
@@ -497,7 +498,7 @@ enum Pixel {
                 input.append(["role": "user", "content": Words.said(said)])
             }
             stats.turns += 1
-            let asked = Date(), runner = Runner(stats.trace, listed: setup.style == .listed)
+            let asked = Date(), runner = Runner(stats.trace, listed: setup.style.lists)
             stats.trace?.turn()
             var streamed = 0
             var reply = Model.Reply(), dropped = false

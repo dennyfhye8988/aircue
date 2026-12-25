@@ -8,6 +8,7 @@ struct SettingsPage: View {
     @AppStorage("sounds") private var sounds = true
     @AppStorage("details") private var details = false
     @AppStorage("byName") private var byName = false
+    @AppStorage("quick") private var quick = false
     /// Observed, so that the row changes with it. The same default as Voice.language.
     @AppStorage("language") private var language = "en-US"
 
@@ -35,8 +36,9 @@ struct SettingsPage: View {
             Section {
                 Toggle("Show task details", isOn: $details).tint(Look.toggle)
                 Toggle("Tap by name", isOn: $byName).tint(Look.toggle).onChange(of: byName) { if agent.usesClaude { Claude.shared.configure() } }
+                if byName, Key.load(.openai) != nil { Toggle("Quick commands", isOn: $quick).tint(Look.toggle) }
                 ShareLink(item: Agent.log) { Out("Share activity log") }
-            } header: { Text("Debug") } footer: { Foot("Details show the time, turns and tool calls of each task in the conversation. Tap by name is being tried out: tasks may need fewer turns. The log holds what you said and how tasks ended.") }
+            } header: { Text("Debug") } footer: { Foot("Details show the time, turns and tool calls of each task in the conversation. Tap by name is being tried out: tasks may need fewer turns. Quick commands lets a faster OpenAI model do short ones such as \"press plus\", billed to your key. The log holds what you said and how tasks ended.") }
             }.listRowBackground(Look.surface)
         }
         .rows().page("Settings")

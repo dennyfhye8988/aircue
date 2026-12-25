@@ -66,6 +66,7 @@ struct Question: Identifiable {
         // Not after the conversation was cleared.
         let recorder = Recorder(trace) { t in MainActor.assumeIsolated { if let i = self.traces.firstIndex(where: { $0.id == t.id }) { self.traces[i] = t } } }
         stats.trace = recorder
+        stats.said = text
         add(.user, text)
         Self.record("task started with \(setup.model) \(setup.effort), told about \(before.count) before it")
         task = Task.detached {
@@ -138,6 +139,8 @@ struct Question: Identifiable {
 
     final class Stats: @unchecked Sendable {
         var trace: Recorder?
+        /// The owner's own words, without what the model is told around them.
+        var said: String?
         var turns = 0, steps = 0, sent = 0, cached = 0, received = 0
         /// Only for tests: what must not be tapped, and a look at every screen.
         var forbid: ((Element) -> Bool)?
@@ -217,6 +220,8 @@ struct Question: Identifiable {
     }
 
     nonisolated func loop(_ task: String, _ access: Access, _ setup: Setup, _ stats: Stats) async throws -> (Bool, String) {
+        Eyes.hold(true)
+        defer { Eyes.hold(false) }
         if case .claude = access { return try await Claude.shared.run(task, stats.trace) }
         if case .anthropic(let key) = access { return try await Messages.loop(task, key: key, setup, stats) }
         if setup.style.isPixel { return try await Pixel.loop(task, access, setup, stats) }

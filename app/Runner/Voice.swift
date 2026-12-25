@@ -123,6 +123,7 @@ import Speech
             guard self.analyzer === analyzer else { return } // stopped meanwhile
             if let file { try feed(file, format: format) } else { try listen(format: format) }
             heardAt = Date()
+            if Agent.shared.provider?.setup.style == .quick { Eyes.start() }
             Self.play(1113)
             Self.record("listening (\(locale.identifier))")
             Task { await watch(analyzer) }
@@ -135,6 +136,7 @@ import Speech
     func stop() {
         guard on else { return }
         on = false
+        Eyes.stop()
         engine?.stop(); engine?.inputNode.removeTap(onBus: 0); engine = nil
         input?.finish(); input = nil
         reading?.cancel(); reading = nil

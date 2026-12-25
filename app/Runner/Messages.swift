@@ -131,7 +131,7 @@ struct Messages {
         var messages: [JSON] = [["role": "user", "content": [text("Task: \(task)\n\nScreenshot now:")] + (try await shot(setup.style, stats.trace))]]
         for _ in 1...25 {
             stats.turns += 1
-            let asked = Date(), runner = Pixel.Runner(stats.trace, listed: setup.style == .listed)
+            let asked = Date(), runner = Pixel.Runner(stats.trace, listed: setup.style.lists)
             stats.trace?.turn()
             var streamed = 0
             func run(_ raw: JSON) { if let s = Pixel.parse(raw) { runner.add(s) } else { Agent.record("not a step: \(raw)") } }

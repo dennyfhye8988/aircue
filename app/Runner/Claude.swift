@@ -168,7 +168,7 @@ import WebKit
         let trace = await trace
         // To airswipe, a turn is what Claude Code does between two calls.
         trace?.replied([name])
-        let runner = Pixel.Runner(trace, listed: Provider.claude.setup.style == .listed), began = Date()
+        let runner = Pixel.Runner(trace, listed: Provider.claude.setup.style.lists), began = Date()
         var bad = 0
         for raw in args["steps"] as? [JSON] ?? [] { if let s = Pixel.parse(raw) { runner.add(s) } else { bad += 1 } }
         if runner.count > 0 { await runner.finished() }
