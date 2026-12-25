@@ -192,7 +192,7 @@ import WebKit
         Tap with tap. For anything else, touch with pointer actions as in W3C WebDriver: each finger is a list of pointerMove (x, y, duration in ms), pointerDown, \
         pause (duration) and pointerUp. A pointerMove with a duration moves smoothly.
         Do as much as you can in each call, such as every key of a calculation or every wheel of a picker. \
-        \(Provider.byName ? Pixel.byName(Provider.claude.setup.style) : "After a step that opens or changes a page, add a wait of about 500 ms before touching the new page, or end the call and look first.")
+        \(Provider.byName ? Pixel.byName(Provider.claude.setup.style) : "After a step that opens or changes a page, end the call and look before you touch the new page.")
         Look at each screenshot to check what happened, and correct mistakes. Use tree only if you can't read something in it.
         Only finish after a screenshot shows the result, and take results from it, not from your own reasoning. Do only what the task asks. \
         To finish, answer with the result, or why it can't be done, in one or two plain sentences. Don't write anything before that.

@@ -5,8 +5,8 @@ import Foundation
 enum Pixel {
     /// How to use tap_name and wait_for.
     static func byName(_ style: Style) -> String { """
-        Prefer tap_name to tap. It finds the element by its name and waits until it is there and still, so it needs no wait step before it \
-        and works on pages you haven't seen yet. So plan ahead: in one reply, open an app and go through its pages by name as far as you are sure of the names. \
+        Prefer tap_name to tap. It finds the element by its name and waits until it is there and still, \
+        so it also works on pages you haven't seen yet. So plan ahead: in one reply, open an app and go through its pages by name as far as you are sure of the names. \
         Apps open where they were left, which may be another page than their first. \
         A name is what VoiceOver reads: usually the visible text, and a word for a symbol, such as Back, Search, Multiply or Equals. \
         This phone's language is \(Locale.preferredLanguages.first ?? "en"), and so are its names. Give the full name. \
@@ -35,7 +35,7 @@ enum Pixel {
         \(touch)
         Each step runs the moment you have written it, and nothing checks it. The phone runs touches about 0.3 s after they arrive, one batch at a time, \
         and steps that arrive while a batch runs go together in the next batch. Touches land as fast as you write them, faster than a person. \
-        \(style.byName ? byName(style) : "So after a step that opens or changes a page, add a wait of about 500 ms before touching the new page, or end your reply and look first.")
+        \(style.byName ? byName(style) : "So after a step that opens or changes a page, end your reply and look before you touch the new page.")
         Do as much as you can in each reply, such as every key of a calculation or every wheel of a picker. When your reply ends you get a new screenshot.
         Look at it to check what happened, and correct mistakes. Use tree only if you can't read something in the screenshot.
         Only finish after a screenshot shows the result, and take results from it, not from your own reasoning. Do only what the task asks.
@@ -64,7 +64,6 @@ enum Pixel {
         let touch = step("touch", ["fingers": ["type": "array", "items": ["type": "array", "items": action] as JSON] as JSON], "pointer actions, one list per finger")
         let others: [JSON] = [
             step("type", ["text": ["type": "string"] as JSON], "text into the focused field; end with \\n to press return"),
-            step("wait", ["ms": int]),
             step("open_app", ["bundle_id": ["type": "string"] as JSON]),
             step("home", [:]),
             step("tree", [:], "the elements on screen as text, with their frames"),
@@ -107,7 +106,7 @@ enum Pixel {
         /// W3C pointer actions, one list per finger.
         case fingers([[Action]])
         case double(CGPoint)
-        case type(String), wait(Double), open(String), home, tree
+        case type(String), open(String), home, tree
         /// Finds its target itself.
         case named(String), waitFor(String)
     }
@@ -140,7 +139,6 @@ enum Pixel {
             let paths = (s["paths"] as? [Any] ?? []).map { ($0 as? [Any] ?? []).compactMap(p) }.filter { !$0.isEmpty }
             return paths.isEmpty ? nil : .touch(paths, together: s["together"] as? Bool ?? false, hold: 0, seconds: nil)
         case "type": return .type(s["text"] as? String ?? "")
-        case "wait": return .wait(min(Double(s["ms"] as? Int ?? 300), 5000) / 1000)
         case "open_app": return .open(s["bundle_id"] as? String ?? "")
         case "home": return .home
         case "tree": return .tree
@@ -161,7 +159,6 @@ enum Pixel {
             return "touch " + fingers.map { way($0.compactMap { if case let .move(p, _) = $0 { p } else { nil } }) }.joined(separator: " and ")
         case .double(let p): return "double tap \(at(p))"
         case .type(let text): return "type “\(text.replacingOccurrences(of: "\n", with: "⏎"))”"
-        case .wait(let s): return "wait \(Trace.time(s))"
         case .open(let app): return "open \(app)"
         case .home: return "home"
         case .tree: return "tree"
@@ -391,7 +388,6 @@ enum Pixel {
                     await keyboard()
                     if stopped { return }
                     do { try await Agent.phone { try Hand.type(text) } } catch { problem = error.localizedDescription; note("typing failed: \(error.localizedDescription)") }
-                case .wait(let s): try? await Task.sleep(for: .seconds(s))
                 case .open(let app):
                     do { try await Agent.phone { try Hand.open(app) } } catch { problem = error.localizedDescription; lost = true; note("open_app failed: \(error.localizedDescription)") }
                 case .home: try? await Agent.phone { Hand.goHome() }
