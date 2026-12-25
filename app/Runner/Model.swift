@@ -62,7 +62,12 @@ enum Style: String {
     case raw
     /// raw, plus a tap shortcut.
     case mix
-    var isPixel: Bool { self == .pixel || self == .raw || self == .mix }
+    /// mix, plus taps by name that wait for their target. Being tried out.
+    case names
+    /// names, and the names on the screen come with each screenshot.
+    case listed
+    var isPixel: Bool { self == .pixel || self == .raw || self == .mix || byName }
+    var byName: Bool { self == .names || self == .listed }
 
     func show(_ s: Screen) -> String { self == .own ? s.text : s.xml }
 

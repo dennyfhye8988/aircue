@@ -114,9 +114,9 @@ globalThis.airswipe = {
     }
   },
   async logout() { end(); (await ready)?.p.kill("SIGKILL"); ready = undefined; await sh("/usr/bin/claude auth logout"); await save(); await state(); },
-  async configure(model, effort) {
-    if (cfg.model === model && cfg.effort === effort) return;
-    Object.assign(cfg, { model, effort });
+  async configure(model, effort, instructions) {
+    if (cfg.model === model && cfg.effort === effort && cfg.instructions === instructions) return;
+    Object.assign(cfg, { model, effort, instructions });
     const old = ready; if (!old) return;
     ready = undefined;
     const me = await old; if (me) { me.used = true; me.p.kill("SIGKILL"); }

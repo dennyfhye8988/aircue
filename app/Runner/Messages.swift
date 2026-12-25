@@ -114,11 +114,9 @@ struct Messages {
         fatalError()
     }
 
-    private static func shot(_ trace: Recorder?) async throws -> JSON {
-        let a = Date()
-        let image = try await Agent.phone { try Hand.quickJpeg() }
-        trace?.did(["screenshot"], from: a)
-        return ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": image.base64EncodedString()] as JSON]
+    private static func shot(_ style: Style, _ trace: Recorder?) async throws -> [JSON] {
+        let (image, names) = try await Pixel.look(style, trace)
+        return [["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": image] as JSON]] + (names.map { [text($0)] } ?? [])
     }
     private static func text(_ s: String) -> JSON { ["type": "text", "text": s] }
     private static func heard(_ s: [String]) -> JSON { text(Words.said(s)) }
@@ -130,10 +128,10 @@ struct Messages {
             if let block = stats.block, block(try await Agent.phone { try Hand.read() }) { throw PhoneError.failed("stopped: this screen must not be sent in this test") }
         }
         try await check()
-        var messages: [JSON] = [["role": "user", "content": [text("Task: \(task)\n\nScreenshot now:"), try await shot(stats.trace)]]]
+        var messages: [JSON] = [["role": "user", "content": [text("Task: \(task)\n\nScreenshot now:")] + (try await shot(setup.style, stats.trace))]]
         for _ in 1...25 {
             stats.turns += 1
-            let asked = Date(), runner = Pixel.Runner(stats.trace)
+            let asked = Date(), runner = Pixel.Runner(stats.trace, listed: setup.style == .listed)
             stats.trace?.turn()
             var streamed = 0
             func run(_ raw: JSON) { if let s = Pixel.parse(raw) { runner.add(s) } else { Agent.record("not a step: \(raw)") } }
@@ -187,7 +185,7 @@ struct Messages {
             stats.steps += runner.count
             Agent.record("turn \(stats.turns): \(runner.count) steps done after \(String(format: "%.2f", -asked.timeIntervalSinceNow)) s")
             try await check()
-            content += [text("Screenshot now:"), try await shot(stats.trace)]
+            content += [text("Screenshot now:")] + (try await shot(setup.style, stats.trace))
             messages.append(["role": "user", "content": content])
         }
         throw PhoneError.failed("stopped: not done after 25 turns")

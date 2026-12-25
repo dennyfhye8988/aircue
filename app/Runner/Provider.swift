@@ -72,7 +72,8 @@ enum Provider: String, CaseIterable, Identifiable {
         get { UserDefaults.standard.string(forKey: "effort") ?? "low" }
         set { UserDefaults.standard.set(newValue, forKey: "effort") }
     }
-    var setup: Setup { Setup(model: (picked ?? standard).id, effort: Self.effort) }
+    static var byName: Bool { UserDefaults.standard.bool(forKey: "byName") }
+    var setup: Setup { Setup(model: (picked ?? standard).id, effort: Self.effort, style: Self.byName ? .listed : .mix) }
 
     struct Choice: Codable, Hashable, Identifiable { var id: String; var name: String }
 

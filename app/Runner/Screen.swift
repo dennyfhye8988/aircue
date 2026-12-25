@@ -59,6 +59,49 @@ struct Screen {
         return "<XCUIElementTypeApplication label=\"\(q(app))\">\n\(lines.joined(separator: "\n"))\n</XCUIElementTypeApplication>"
     }
 
+    enum Found { case one(Element), several([Element]), none }
+
+    /// The element with this name, as VoiceOver reads it. Doesn't guess: a part of a name isn't enough, except what comes
+    /// before a comma, as in "Wi-Fi, connected".
+    func find(_ name: String) -> Found {
+        func plain(_ s: String) -> String {
+            String(String.UnicodeScalarView(s.unicodeScalars.filter { !$0.properties.isDefaultIgnorableCodePoint })).lowercased().replacingOccurrences(of: "’", with: "'")
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: "….: "))
+        }
+        let want = plain(name)
+        guard !want.isEmpty else { return .none }
+        let rules: [(Element) -> Bool] = [
+            { plain($0.label) == want || Self.fields.contains($0.type) && $0.type != 50 && plain($0.value) == want },
+            { plain($0.label).hasPrefix(want + ",") },
+            // As allNames shortens it.
+            { name.hasSuffix("…") && want.count >= 20 && plain($0.label).hasPrefix(want) },
+        ]
+        for rule in rules {
+            var all = elements.filter(rule)
+            // A title often has the name of the button next to it.
+            let touch = all.filter { Self.touchable.contains($0.type) || $0.type == 75 }
+            if !touch.isEmpty { all = touch }
+            // Of a row and the button in it, the button.
+            let inner = all.filter { e in !all.contains { $0.at != e.at && $0.at > e.at && $0.at <= nodes[e.at].end } }
+            if inner.count == 1 { return .one(inner[0]) }
+            if inner.count > 1 { return .several(inner) }
+        }
+        return .none
+    }
+
+    /// Whether both are keys of one keypad, which stays where it is while they are tapped.
+    func sameKeypad(_ a: Element, _ b: Element) -> Bool {
+        func like(_ e: Element) -> Bool { e.type == a.type && abs(e.frame.width - a.frame.width) < 3 && abs(e.frame.height - a.frame.height) < 3 }
+        return (a.type == 9 || a.type == 20) && like(b) && elements.filter(like).count >= 9
+    }
+
+    /// The names on the screen, for the model.
+    var allNames: String {
+        var seen = Set<String>()
+        let all = elements.map { $0.label.count > 60 ? $0.label.prefix(60) + "…" : $0.label }.filter { !$0.isEmpty && seen.insert($0).inserted }
+        return all.prefix(60).map { "\"\($0)\"" }.joined(separator: ", ") + (all.count > 60 ? " and more" : "")
+    }
+
     /// Where the keyboard begins, or nil without one.
     var keyboardTop: CGFloat? { nodes.filter { $0.type == 19 || $0.type == 20 }.map(\.frame.minY).min() }
 
@@ -67,7 +110,9 @@ struct Screen {
         let own = nodes[e.at]
         let covers = nodes.enumerated().filter { i, n in
             guard i < e.at || i > own.end, !(i < e.at && n.end >= own.end), n.frame != own.frame else { return false }
-            return Self.bars.contains(n.type) || (i > own.end && Self.touchable.contains(n.type))
+            // Some apps, such as Calculator, have a clear toolbar over the whole page.
+            let tall = n.type != 19 && n.frame.height > 200
+            return Self.bars.contains(n.type) && !tall || (i > own.end && Self.touchable.contains(n.type))
         }.map(\.element)
         // A floating search bar takes touches well outside the field itself.
         func takes(_ n: Node, _ p: CGPoint) -> Bool { let m: CGFloat = Self.fields.contains(n.type) ? -18 : -6; return n.frame.insetBy(dx: m, dy: m).contains(p) }
@@ -312,6 +357,15 @@ enum Hand {
         CGImageDestinationAddImage(dst, small, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
         CGImageDestinationFinalize(dst)
         return out as Data
+    }
+
+    /// A quick screenshot and the elements, read at the same time. That takes hardly longer than the elements alone.
+    static func look() throws -> (Data, Screen?) {
+        nonisolated(unsafe) var image: Result<Data, Error>?, screen: Screen?
+        DispatchQueue.concurrentPerform(iterations: 2) { i in
+            if i == 0 { image = Result { try quickJpeg() } } else { screen = try? read() }
+        }
+        return (try image!.get(), screen)
     }
 
     static func jpeg() throws -> Data {

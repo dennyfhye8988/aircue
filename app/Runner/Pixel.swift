@@ -3,6 +3,19 @@ import Foundation
 /// A test of a faster loop: the model sees screenshots and taps by coordinates. Steps run as soon as they are written,
 /// without any checks, and the model corrects itself from the next screenshot.
 enum Pixel {
+    /// How to use tap_name and wait_for.
+    static func byName(_ style: Style) -> String { """
+        Prefer tap_name to tap. It finds the element by its name and waits until it is there and still, so it needs no wait step before it \
+        and works on pages you haven't seen yet. So plan ahead: in one reply, open an app and go through its pages by name as far as you are sure of the names. \
+        Apps open where they were left, which may be another page than their first. \
+        A name is what VoiceOver reads: usually the visible text, and a word for a symbol, such as Back, Search, Multiply or Equals. \
+        This phone's language is \(Locale.preferredLanguages.first ?? "en"), and so are its names. Give the full name. \
+        \(style == .listed ? "With each screenshot you get the names on the screen. For what is on it, use one of those, exactly as written." : "")
+        If a name isn't found, or several elements have it, nothing is tapped, the rest of your steps are skipped\(style == .listed ? "" : ", and you get the names on the screen"). \
+        Use tap and touch, with coordinates, only for what has no name or shares it, and only on a page you see in the last screenshot. \
+        wait_for waits up to 4 s until something is there, without touching it, such as a page that loads. End your reply when you can't know what comes next.
+        """ }
+
     static func instructions(_ style: Style) -> String {
         let touch = switch style {
         case .raw: """
@@ -10,7 +23,7 @@ enum Pixel {
             Fingers in one touch step run at the same time; a step starts when the previous one ends. A tap is pointerMove, pointerDown, pause 30, pointerUp. \
             A pointerMove with a duration moves smoothly. Leave about 50 ms between taps.
             """
-        case .mix: """
+        case .mix, .names, .listed: """
             Tap with tap. For anything else, touch with pointer actions as in W3C WebDriver: each finger is a list of pointerMove (x, y, duration in ms), pointerDown, \
             pause (duration) and pointerUp. Fingers in one touch step run at the same time; a step starts when the previous one ends. A pointerMove with a duration moves smoothly.
             """
@@ -22,7 +35,7 @@ enum Pixel {
         \(touch)
         Each step runs the moment you have written it, and nothing checks it. The phone runs touches about 0.3 s after they arrive, one batch at a time, \
         and steps that arrive while a batch runs go together in the next batch. Touches land as fast as you write them, faster than a person. \
-        So after a step that opens or changes a page, add a wait of about 500 ms before touching the new page, or end your reply and look first.
+        \(style.byName ? byName(style) : "So after a step that opens or changes a page, add a wait of about 500 ms before touching the new page, or end your reply and look first.")
         Do as much as you can in each reply, such as every key of a calculation or every wheel of a picker. When your reply ends you get a new screenshot.
         Look at it to check what happened, and correct mistakes. Use tree only if you can't read something in the screenshot.
         Only finish after a screenshot shows the result, and take results from it, not from your own reasoning. Do only what the task asks.
@@ -59,6 +72,10 @@ enum Pixel {
         let steps: [JSON] = switch style {
         case .raw: [touch] + others
         case .mix: [step("tap", ["at": point]), touch] + others
+        case .names, .listed: [
+            step("tap_name", ["name": ["type": "string"] as JSON], "waits for the element with this name, and taps it"),
+            step("wait_for", ["name": ["type": "string"] as JSON], "waits until an element with this name is there"),
+            step("tap", ["at": point]), touch] + others
         default: [
             step("tap", ["at": point]),
             step("double_tap", ["at": point]),
@@ -91,6 +108,8 @@ enum Pixel {
         case fingers([[Action]])
         case double(CGPoint)
         case type(String), wait(Double), open(String), home, tree
+        /// Finds its target itself.
+        case named(String), waitFor(String)
     }
 
     static func parse(_ s: JSON) -> Step? {
@@ -125,6 +144,8 @@ enum Pixel {
         case "open_app": return .open(s["bundle_id"] as? String ?? "")
         case "home": return .home
         case "tree": return .tree
+        case "tap_name": return (s["name"] as? String).map { .named($0) }
+        case "wait_for": return (s["name"] as? String).map { .waitFor($0) }
         default: return nil
         }
     }
@@ -144,6 +165,8 @@ enum Pixel {
         case .open(let app): return "open \(app)"
         case .home: return "home"
         case .tree: return "tree"
+        case .named(let name): return "tap “\(name)”"
+        case .waitFor(let name): return "wait for “\(name)”"
         }
     }
 
@@ -154,7 +177,10 @@ enum Pixel {
         private(set) var said: [String] = []
         var count = 0
         private let trace: Recorder?
-        init(_ trace: Recorder? = nil) { self.trace = trace }
+        /// The names on the screen come with the next screenshot anyway.
+        private let listed: Bool
+        init(_ trace: Recorder? = nil, listed: Bool = false) { self.trace = trace; self.listed = listed }
+        private var onScreen: String { listed ? "" : " On the screen: \(seen?.allNames ?? "nothing readable")" }
 
         /// Goes up when the owner stops the task. Runners from before that do no more steps.
         private static var stops = 0
@@ -165,7 +191,10 @@ enum Pixel {
         private var stopped: Bool { Runner.now != born }
 
         func add(_ s: Step) {
-            lock.lock(); pending.append(s); count += 1
+            lock.lock()
+            count += 1
+            if failed { skipped += 1; lock.unlock(); return }
+            pending.append(s)
             let start = !running
             running = true
             lock.unlock()
@@ -181,8 +210,75 @@ enum Pixel {
             }
         }
 
-        func report() -> String { lock.lock(); defer { said = []; lock.unlock() }; return said.joined(separator: "\n") }
+        func report() -> String {
+            lock.lock(); defer { said = []; skipped = 0; lock.unlock() }
+            return (said + (skipped > 0 ? ["The \(skipped) steps after it were skipped."] : [])).joined(separator: "\n")
+        }
         private func note(_ s: String) { lock.lock(); said.append(s); lock.unlock() }
+
+        // MARK: By name. Only run uses these, so one thing at a time.
+
+        /// A name wasn't found. What comes after it was meant for another screen.
+        private var failed = false, skipped = 0
+        private func fail(_ why: String, rest: Int) {
+            lock.lock(); defer { lock.unlock() }
+            said.append(why); failed = true
+            skipped += rest + pending.count; pending = [] // also what came while it was looked for
+        }
+        /// An app didn't open, so names would be looked for in the wrong one.
+        private var lost = false
+        /// The last screen that was read, and what was tapped on it.
+        private var seen: Screen?, tapped: Element?
+        /// When something was done that can change the screen, until it was read again.
+        private var acted: Date?
+        /// The screen is surely another one since then, such as after opening an app.
+        private var moved = false
+
+        /// Waits until the element is there. If the screen may be changing, it must also be in the same place twice.
+        /// patient: something may still load. Otherwise gives up early on a screen that stays the same.
+        private func find(_ name: String, patient: Bool = false) async throws -> (Element, CGPoint) {
+            let began = Date(), before = seen?.text
+            var text = "", since = Date()
+            var last: Element?, twice = 0, reads = 0, why = "isn't on the screen"
+            while true {
+                if stopped { throw CancellationError() }
+                if let s = try? await Agent.phone({ try Hand.read() }) {
+                    reads += 1; seen = s
+                    if s.text != text { text = s.text; since = Date() }
+                    // Right after a touch, the old screen can still be there.
+                    let new = moved || acted.map { -$0.timeIntervalSinceNow > 0.4 } ?? true || before.map { $0 != s.text } ?? false
+                    switch s.find(name) {
+                    case .one(let e) where new:
+                        let (point, cover) = s.reach(e)
+                        if point == nil { why = "is behind \(cover)" }
+                        if let point, acted == nil || last?.isSame(as: e) == true {
+                            acted = nil; moved = false
+                            Agent.record("found by name in \(Int(-began.timeIntervalSinceNow * 1000)) ms, \(reads) reads")
+                            return (e, point)
+                        }
+                        last = e; twice = 0
+                    case .several(let all) where new:
+                        twice += 1; last = nil
+                        why = "is the name of \(all.count) elements, at " + all.prefix(6).map { "\(Int($0.center.x)), \(Int($0.center.y))" }.joined(separator: " and ")
+                        if twice == 2 { throw PhoneError.failed(why) }
+                    case .none: last = nil; twice = 0; why = "isn't on the screen"
+                    default: break
+                    }
+                }
+                if -began.timeIntervalSinceNow > 4 || !patient && -since.timeIntervalSinceNow > 1.2 { throw PhoneError.failed(why) }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+        }
+
+        /// After a tap on a field, the keyboard takes a moment to come.
+        private func keyboard() async {
+            guard let t = tapped, Screen.fields.contains(t.type) else { return }
+            let began = Date()
+            while !stopped, -began.timeIntervalSinceNow < 1.5 {
+                if let s = try? await Agent.phone({ try Hand.read() }), s.keyboardTop != nil { return }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+        }
 
         private func drain() async {
             while true {
@@ -209,13 +305,40 @@ enum Pixel {
                 let a = Date()
                 var problem: String?
                 do { try await Agent.phone { try Hand.touch(paths) } } catch { problem = error.localizedDescription; note("touches failed: \(error.localizedDescription)") }
+                acted = Date()
                 trace?.did(what, from: a, problem: problem)
                 Agent.record("ran \(k) touches in \(Int(-a.timeIntervalSinceNow * 1000)) ms")
             }
-            for s in batch {
+            for (i, s) in batch.enumerated() {
                 if stopped { return }
+                if case .named(let name) = s {
+                    // The next key of the same keypad goes into the same request.
+                    var hit: (Element, CGPoint)?
+                    if let seen, let tapped, case .one(let e) = seen.find(name), seen.sameKeypad(tapped, e), let p = seen.reach(e).point { hit = (e, p) }
+                    if hit == nil {
+                        await flush()
+                        if stopped { return }
+                        let from = Date()
+                        do {
+                            if lost { throw PhoneError.failed("wasn't looked for, as the app didn't open") }
+                            hit = try await find(name)
+                            trace?.did(["find “\(name)”"], from: from)
+                        } catch {
+                            if stopped { return }
+                            trace?.did(["find “\(name)”"], from: from, problem: error.localizedDescription)
+                            Agent.record("\"\(name)\" wasn't found by name")
+                            return fail("tap_name \"\(name)\" failed: it \(error.localizedDescription).\(onScreen)", rest: batch.count - i - 1)
+                        }
+                    }
+                    guard let (e, p) = hit else { return }
+                    let path = XCPointerEventPath(forTouchAt: p, offset: t)
+                    path.pressDown(atOffset: t); path.liftUp(atOffset: t + 0.03)
+                    touches.append(path); names.append(Pixel.words(s)); t += 0.08; n += 1
+                    tapped = e
+                    continue
+                }
                 switch s {
-                case .touch, .press, .fingers, .double: names.append(Pixel.words(s))
+                case .touch, .press, .fingers, .double: names.append(Pixel.words(s)); tapped = nil
                 default: await flush()
                 }
                 if stopped { return }
@@ -265,11 +388,21 @@ enum Pixel {
                     }
                     n += 1
                 case .type(let text):
+                    await keyboard()
+                    if stopped { return }
                     do { try await Agent.phone { try Hand.type(text) } } catch { problem = error.localizedDescription; note("typing failed: \(error.localizedDescription)") }
                 case .wait(let s): try? await Task.sleep(for: .seconds(s))
                 case .open(let app):
-                    do { try await Agent.phone { try Hand.open(app) } } catch { problem = error.localizedDescription; note("open_app failed: \(error.localizedDescription)") }
+                    do { try await Agent.phone { try Hand.open(app) } } catch { problem = error.localizedDescription; lost = true; note("open_app failed: \(error.localizedDescription)") }
                 case .home: try? await Agent.phone { Hand.goHome() }
+                case .waitFor(let name):
+                    tapped = nil
+                    do { _ = try await find(name, patient: true) } catch {
+                        if stopped { return }
+                        trace?.did([Pixel.words(s)], from: from, problem: error.localizedDescription)
+                        return fail("wait_for \"\(name)\" failed: it \(error.localizedDescription).\(onScreen)", rest: batch.count - i - 1)
+                    }
+                case .named: break // above
                 case .tree:
                     if let s = try? await Agent.phone({ try Hand.read() }) {
                         note("tree:\n" + s.elements.map { "\(Screen.names[$0.type] ?? "item") \"\($0.label.prefix(80))\"\($0.value.isEmpty || $0.value == $0.label ? "" : " = \"\($0.value.prefix(40))\"") at \(Int($0.frame.minX)),\(Int($0.frame.minY)) size \(Int($0.frame.width))x\(Int($0.frame.height))" }.joined(separator: "\n"))
@@ -279,17 +412,31 @@ enum Pixel {
                 case .touch, .press, .fingers, .double: break // when they run
                 default: trace?.did([Pixel.words(s)], from: from, problem: problem)
                 }
+                switch s {
+                case .type: acted = Date(); tapped = nil
+                case .open, .home: acted = Date(); moved = true; tapped = nil
+                default: break
+                }
             }
             await flush()
         }
     }
 
-    static func shot(_ trace: Recorder?) async throws -> JSON {
+    /// The screenshot in base64, and with the style listed also the names on the screen.
+    static func look(_ style: Style, _ trace: Recorder?) async throws -> (image: String, names: String?) {
         let a = Date()
-        let image = try await Agent.phone { try Hand.quickJpeg() }
-        trace?.did(["screenshot"], from: a)
-        Agent.record("screenshot in \(Int(-a.timeIntervalSinceNow * 1000)) ms")
-        return ["role": "user", "content": [["type": "input_image", "image_url": "data:image/jpeg;base64,\(image.base64EncodedString())", "detail": "original"]] as [JSON]]
+        let (image, screen) = try await Agent.phone { style == .listed ? try Hand.look() : (try Hand.quickJpeg(), nil) }
+        trace?.did([style == .listed ? "screenshot and names" : "screenshot"], from: a)
+        let names = screen?.allNames ?? ""
+        Agent.record("screenshot in \(Int(-a.timeIntervalSinceNow * 1000)) ms" + (style == .listed ? ", \(screen?.elements.count ?? 0) elements, \(names.count) characters of names" : ""))
+        return (image.base64EncodedString(), names.isEmpty ? nil : "Names on the screen: \(names)")
+    }
+
+    static func shot(_ style: Style, _ trace: Recorder?) async throws -> JSON {
+        let (image, names) = try await look(style, trace)
+        var content: [JSON] = [["type": "input_image", "image_url": "data:image/jpeg;base64,\(image)", "detail": "original"]]
+        if let names { content.append(["type": "input_text", "text": names]) }
+        return ["role": "user", "content": content]
     }
 
     static func loop(_ task: String, _ access: Access, _ setup: Setup, _ stats: Agent.Stats) async throws -> (Bool, String) {
@@ -297,7 +444,7 @@ enum Pixel {
         let model = Model(access: access, setup: setup) { Agent.record($0) }
         var input: [JSON] = [["role": "user", "content": "Task: \(task)\n\nScreenshot now:"]]
         if let block = stats.block, block(try await Agent.phone { try Hand.read() }) { throw PhoneError.failed("stopped: this screen must not be sent in this test") }
-        input.append(try await shot(stats.trace))
+        input.append(try await shot(setup.style, stats.trace))
         for _ in 1...25 {
             if let block = stats.block, block(try await Agent.phone { try Hand.read() }) { throw PhoneError.failed("stopped: this screen must not be sent in this test") }
             // What the owner said since the last turn.
@@ -306,7 +453,7 @@ enum Pixel {
                 input.append(["role": "user", "content": Words.said(said)])
             }
             stats.turns += 1
-            let asked = Date(), runner = Runner(stats.trace)
+            let asked = Date(), runner = Runner(stats.trace, listed: setup.style == .listed)
             stats.trace?.turn()
             var streamed = 0
             var reply = Model.Reply(), dropped = false
@@ -336,7 +483,7 @@ enum Pixel {
                 guard !late.isEmpty else { return (c.args["done"] as? Bool ?? false, c.args["result"] as? String ?? "") }
                 Voice.putBack(late)
                 for c in reply.calls { input.append(["type": "function_call_output", "call_id": c.id, "output": "Not finished: the owner said something while you were finishing."]) }
-                input.append(try await shot(stats.trace))
+                input.append(try await shot(setup.style, stats.trace))
                 continue
             }
             Agent.record("turn \(stats.turns): \(runner.count) steps done after \(String(format: "%.2f", -asked.timeIntervalSinceNow)) s")
@@ -351,7 +498,9 @@ enum Pixel {
             // Keep the last two screenshots, so the model can see what changed.
             let images = input.indices.filter { (input[$0]["content"] as? [JSON])?.first?["type"] as? String == "input_image" }
             for i in images.dropLast(1) { input[i]["content"] = "(an older screenshot)" }
-            input.append(try await shot(stats.trace))
+            // Only the names of the newest one can be tapped.
+            if let i = images.last, let c = input[i]["content"] as? [JSON] { input[i]["content"] = Array(c.prefix(1)) }
+            input.append(try await shot(setup.style, stats.trace))
         }
         throw PhoneError.failed("stopped: not done after 25 turns")
     }

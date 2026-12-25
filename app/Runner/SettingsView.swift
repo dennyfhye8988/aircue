@@ -7,6 +7,7 @@ struct SettingsPage: View {
     @AppStorage("listenOnOpen") private var listen = false
     @AppStorage("sounds") private var sounds = true
     @AppStorage("details") private var details = false
+    @AppStorage("byName") private var byName = false
     /// Observed, so that the row changes with it. The same default as Voice.language.
     @AppStorage("language") private var language = "en-US"
 
@@ -33,8 +34,9 @@ struct SettingsPage: View {
             } header: { Text("Action button and Siri") } footer: { Foot("Opens airswipe and starts listening.") }
             Section {
                 Toggle("Show task details", isOn: $details).tint(Look.toggle)
+                Toggle("Tap by name", isOn: $byName).tint(Look.toggle).onChange(of: byName) { if agent.usesClaude { Claude.shared.configure() } }
                 ShareLink(item: Agent.log) { Out("Share activity log") }
-            } header: { Text("Debug") } footer: { Foot("Details show the time, turns and tool calls of each task in the conversation. The log holds what you said and how tasks ended.") }
+            } header: { Text("Debug") } footer: { Foot("Details show the time, turns and tool calls of each task in the conversation. Tap by name is being tried out: tasks may need fewer turns. The log holds what you said and how tasks ended.") }
             }.listRowBackground(Look.surface)
         }
         .rows().page("Settings")

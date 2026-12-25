@@ -106,7 +106,7 @@ import WebKit
     /// The model or the effort changed. The next task uses it.
     func configure() {
         let s = Provider.claude.setup
-        Task { await js("void airswipe.configure(model, effort)", ["model": s.model, "effort": s.effort]) }
+        Task { await js("void airswipe.configure(model, effort, instructions)", ["model": s.model, "effort": s.effort, "instructions": Self.instructions]) }
     }
 
     // MARK: Full speed in the background
@@ -134,7 +134,7 @@ import WebKit
         guard state == .ready else { throw PhoneError.failed(state == .unsupported ? "Claude Code needs iOS 27." : problem.isEmpty ? Self.signedOutText : problem) }
         working = true; self.trace = trace
         defer { working = false; self.trace = nil; Task { await js("airswipe.end()") } }
-        var content: [JSON] = [["type": "text", "text": "Task: \(task)\n\nScreenshot now:"], try await Self.shot(["type": "image"], trace)]
+        var content: [JSON] = [["type": "text", "text": "Task: \(task)\n\nScreenshot now:"]] + (try await Self.shot(trace))
         var code = "void airswipe.start(content)"
         while true {
             trace?.turn()
@@ -149,19 +149,17 @@ import WebKit
             trace?.replied([ok ? "answer" : "problem"])
             let late = Voice.take() // said while it was finishing
             guard ok, !late.isEmpty else { return (ok, text) }
-            content = [["type": "text", "text": Words.said(late) + "\n\nScreenshot now:"], try await Self.shot(["type": "image"], trace)]
+            content = [["type": "text", "text": Words.said(late) + "\n\nScreenshot now:"]] + (try await Self.shot(trace))
             code = "airswipe.say(content)"
         }
     }
 
     private func finish(_ r: Result<(Bool, String), Error>) { waiting?.resume(with: r); waiting = nil }
 
-    /// base plus the screenshot, as Claude's API takes it in messages.
-    private nonisolated static func shot(_ base: JSON, _ trace: Recorder?) async throws -> JSON {
-        let a = Date()
-        let image = try await Agent.phone { try Hand.quickJpeg() }.base64EncodedString()
-        trace?.did(["screenshot"], from: a)
-        return base.merging(["source": ["type": "base64", "media_type": "image/jpeg", "data": image] as JSON]) { $1 }
+    /// The screenshot, as Claude's API takes it in messages.
+    private nonisolated static func shot(_ trace: Recorder?) async throws -> [JSON] {
+        let (image, names) = try await Pixel.look(Provider.claude.setup.style, trace)
+        return [["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": image] as JSON]] + (names.map { [["type": "text", "text": $0]] } ?? [])
     }
 
     /// The tool. Answers with what went wrong, what the owner said and a new screenshot.
@@ -170,7 +168,7 @@ import WebKit
         let trace = await trace
         // To airswipe, a turn is what Claude Code does between two calls.
         trace?.replied([name])
-        let runner = Pixel.Runner(trace), began = Date()
+        let runner = Pixel.Runner(trace, listed: Provider.claude.setup.style == .listed), began = Date()
         var bad = 0
         for raw in args["steps"] as? [JSON] ?? [] { if let s = Pixel.parse(raw) { runner.add(s) } else { bad += 1 } }
         if runner.count > 0 { await runner.finished() }
@@ -179,14 +177,12 @@ import WebKit
         let report = runner.report(), said = Voice.take()
         let text = [report.isEmpty ? "done" : report, bad > 0 ? "\(bad) steps were not understood" : "", said.isEmpty ? "" : Words.said(said), "Screenshot now:"].filter { !$0.isEmpty }.joined(separator: "\n\n")
         defer { trace?.turn() }
-        let asked = Date()
-        guard let image = try? await Agent.phone({ try Hand.quickJpeg() }) else { return [["type": "text", "text": "\(text) (it failed)"]] }
-        trace?.did(["screenshot"], from: asked)
-        return [["type": "text", "text": text], ["type": "image", "data": image.base64EncodedString(), "mimeType": "image/jpeg"]]
+        guard let (image, names) = try? await Pixel.look(Provider.claude.setup.style, trace) else { return [["type": "text", "text": "\(text) (it failed)"]] }
+        return [["type": "text", "text": text], ["type": "image", "data": image, "mimeType": "image/jpeg"]] + (names.map { [["type": "text", "text": $0]] } ?? [])
     }
 
     private nonisolated static var tools: [JSON] {
-        Pixel.tools(.mix).filter { $0["name"] as? String == "act" }.map { ["name": "act", "description": "Do steps on the phone, in order. Returns a new screenshot.", "inputSchema": $0["parameters"] ?? JSON()] }
+        Pixel.tools(Provider.claude.setup.style).filter { $0["name"] as? String == "act" }.map { ["name": "act", "description": "Do steps on the phone, in order. Returns a new screenshot.", "inputSchema": $0["parameters"] ?? JSON()] }
     }
 
     private static var instructions: String { """
@@ -196,7 +192,7 @@ import WebKit
         Tap with tap. For anything else, touch with pointer actions as in W3C WebDriver: each finger is a list of pointerMove (x, y, duration in ms), pointerDown, \
         pause (duration) and pointerUp. A pointerMove with a duration moves smoothly.
         Do as much as you can in each call, such as every key of a calculation or every wheel of a picker. \
-        After a step that opens or changes a page, add a wait of about 500 ms before touching the new page, or end the call and look first.
+        \(Provider.byName ? Pixel.byName(Provider.claude.setup.style) : "After a step that opens or changes a page, add a wait of about 500 ms before touching the new page, or end the call and look first.")
         Look at each screenshot to check what happened, and correct mistakes. Use tree only if you can't read something in it.
         Only finish after a screenshot shows the result, and take results from it, not from your own reasoning. Do only what the task asks. \
         To finish, answer with the result, or why it can't be done, in one or two plain sentences. Don't write anything before that.

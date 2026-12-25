@@ -70,6 +70,24 @@ enum Bench {
         }
     }
 
+    /// Runs steps as the model writes them, without a model: [{"do": "open_app", "bundle_id": …}, {"do": "tap_name", "name": "9"}]
+    /// {"later": 0.5} lets the next ones come later.
+    static func named(_ json: String) {
+        let steps = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [JSON] ?? []
+        Task.detached {
+            let runner = Pixel.Runner(), began = Date()
+            for raw in steps {
+                if let s = raw["later"] as? Double { try? await Task.sleep(for: .seconds(s)) } else if let s = Pixel.parse(raw) { runner.add(s) }
+            }
+            await runner.finished()
+            Agent.record("named: \(runner.count) steps in \(Int(-began.timeIntervalSinceNow * 1000)) ms: \(runner.report())")
+            let s = try? await Agent.phone { try Hand.read() }
+            Agent.record("named: then in front: \(s?.app ?? "?"): \(s?.allNames.prefix(300) ?? "")")
+            try? await Agent.phone { try Hand.open(Hand.me) }
+            Agent.record("finished")
+        }
+    }
+
     /// plan: "model effort style,…;repeats;job,…" (no jobs means all)
     static func run(_ plan: String) {
         if plan == "dry" {
