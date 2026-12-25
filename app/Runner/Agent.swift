@@ -88,7 +88,7 @@ struct Question: Identifiable {
         past = Past.recent(past + [Past(said: lines[first...].filter { $0.kind == .user }.map(\.text), how: how)])
     }
 
-    func stop() { task?.cancel(); question?.answer(nil); question = nil }
+    func stop() { task?.cancel(); Pixel.Runner.stop(); question?.answer(nil); question = nil }
 
     /// The Stop button: ends the task and forgets the conversation.
     func reset() {

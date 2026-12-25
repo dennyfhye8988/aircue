@@ -136,6 +136,14 @@ enum Pixel {
         private(set) var said: [String] = []
         var count = 0
 
+        /// Goes up when the owner stops the task. Runners from before that do no more steps.
+        private static var stops = 0
+        private static let stopLock = NSLock()
+        static func stop() { stopLock.lock(); stops += 1; stopLock.unlock() }
+        private static var now: Int { stopLock.lock(); defer { stopLock.unlock() }; return stops }
+        private let born = Runner.now
+        private var stopped: Bool { Runner.now != born }
+
         func add(_ s: Step) {
             lock.lock(); pending.append(s); count += 1
             let start = !running
@@ -175,7 +183,7 @@ enum Pixel {
         private func run(_ batch: [Step]) async {
             var touches: [XCPointerEventPath] = [], t = 0.0, n = 0
             func flush() async {
-                guard !touches.isEmpty else { return }
+                guard !touches.isEmpty, !stopped else { return }
                 let paths = touches, k = n
                 touches = []; t = 0; n = 0
                 let a = Date()
@@ -183,6 +191,7 @@ enum Pixel {
                 Agent.record("ran \(k) touches in \(Int(-a.timeIntervalSinceNow * 1000)) ms")
             }
             for s in batch {
+                if stopped { return }
                 switch s {
                 case let .touch(paths, together, hold, seconds):
                     let f = Hand.fingers(paths, together: together, hold: hold, seconds: seconds, from: t)
@@ -228,15 +237,18 @@ enum Pixel {
                     n += 1
                 case .type(let text):
                     await flush()
+                    if stopped { return }
                     do { try await Agent.phone { try Hand.type(text) } } catch { note("typing failed: \(error.localizedDescription)") }
                 case .wait(let s):
                     await flush()
                     try? await Task.sleep(for: .seconds(s))
                 case .open(let app):
                     await flush()
+                    if stopped { return }
                     do { try await Agent.phone { try Hand.open(app) } } catch { note("open_app failed: \(error.localizedDescription)") }
                 case .home:
                     await flush()
+                    if stopped { return }
                     try? await Agent.phone { Hand.goHome() }
                 case .tree:
                     await flush()
