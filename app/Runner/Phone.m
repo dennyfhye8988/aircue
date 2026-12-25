@@ -23,7 +23,7 @@ static id text(id node, NSString *name) {
 }
 
 // "end" is the index of the node's last descendant in out.
-static void collect(id node, NSInteger depth, CGRect view, NSMutableArray *out) {
+static void collect(id node, NSInteger depth, CGRect view, NSMutableArray *out, NSMutableArray *beyond) {
     if (!node || depth > 60 || out.count >= 1500) return;
     NSInteger type = 0;
     CGRect f = CGRectZero;
@@ -36,11 +36,14 @@ static void collect(id node, NSInteger depth, CGRect view, NSMutableArray *out) 
         entry = [@{@"type": @(type), @"label": text(node, @"label"), @"value": text(node, @"value"),
                    @"x": @(f.origin.x), @"y": @(f.origin.y), @"w": @(f.size.width), @"h": @(f.size.height)} mutableCopy];
         [out addObject:entry];
+    } else if (beyond && f.size.width > 0 && f.size.height > 0 && CGRectGetMidX(f) >= CGRectGetMinX(view) && CGRectGetMidX(f) < CGRectGetMaxX(view)) {
+        NSString *label = text(node, @"label");
+        if (label.length) [beyond addObject:@{@"type": @(type), @"label": label, @"x": @(f.origin.x), @"y": @(f.origin.y), @"w": @(f.size.width), @"h": @(f.size.height)}];
     }
     s = NSSelectorFromString(@"children");
     NSArray *kids = [node respondsToSelector:s] ? [node performSelector:s] : nil;
     if ([kids isKindOfClass:NSArray.class])
-        for (id k in kids) collect(k, depth + 1, view, out);
+        for (id k in kids) collect(k, depth + 1, view, out, beyond);
     entry[@"end"] = @(out.count - 1);
 }
 
@@ -114,7 +117,9 @@ static NSArray *active(void) {
     return ok;
 }
 
-+ (NSArray<NSDictionary<NSString *, id> *> *)elementsOf:(pid_t)pid screen:(CGRect)screen {
++ (NSArray<NSDictionary<NSString *, id> *> *)elementsOf:(pid_t)pid screen:(CGRect)screen { return [self elementsOf:pid screen:screen beyond:nil]; }
+
++ (NSArray<NSDictionary<NSString *, id> *> *)elementsOf:(pid_t)pid screen:(CGRect)screen beyond:(NSMutableArray *)beyond {
     __block NSMutableArray *out = nil;
     [self catching:^{
         id element = lastActive[@(pid)];
@@ -135,7 +140,7 @@ static NSArray *active(void) {
         id root = result ? [result performSelector:NSSelectorFromString(@"rootElementSnapshot")] : nil;
         if (!root) return;
         out = [NSMutableArray array];
-        collect(root, 0, screen, out);
+        collect(root, 0, screen, out, beyond);
     }];
     return out;
 }

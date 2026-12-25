@@ -26,6 +26,8 @@ NS_ASSUME_NONNULL_BEGIN
 + (nullable NSString *)bundleOfProcess:(pid_t)pid NS_SWIFT_NAME(bundle(ofProcess:));
 /// What an active app shows, depth first: {type, label, value, x, y, w, h, end}. Nil if it can't be read.
 + (nullable NSArray<NSDictionary<NSString *, id> *> *)elementsOf:(pid_t)pid screen:(CGRect)screen;
+/// What the app says is above or below the screen goes to beyond. A long list often only has the rows on the screen.
++ (nullable NSArray<NSDictionary<NSString *, id> *> *)elementsOf:(pid_t)pid screen:(CGRect)screen beyond:(nullable NSMutableArray<NSDictionary<NSString *, id> *> *)beyond;
 @end
 
 @class XCPointerEventPath;

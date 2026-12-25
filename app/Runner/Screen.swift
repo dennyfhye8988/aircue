@@ -27,6 +27,8 @@ struct Screen {
     let pid: pid_t
     let elements: [Element]
     var nodes: [Node] = []
+    /// Above or below the screen, as far as the app tells. Only to know where to scroll.
+    var beyond: [Element] = []
 
     static let names: [Int: String] = [
         7: "alert", 9: "button", 20: "key", 33: "slider", 37: "segments", 39: "wheel", 40: "switch", 41: "toggle", 42: "link", 43: "image",
@@ -61,22 +63,26 @@ struct Screen {
 
     enum Found { case one(Element), several([Element]), none }
 
-    /// The element with this name, as VoiceOver reads it. Doesn't guess: a part of a name isn't enough, except what comes
-    /// before a comma, as in "Wi-Fi, connected".
-    func find(_ name: String) -> Found {
+    /// What makes an element have this name, best first.
+    private static func rules(_ name: String) -> [(Element) -> Bool] {
         func plain(_ s: String) -> String {
             String(String.UnicodeScalarView(s.unicodeScalars.filter { !$0.properties.isDefaultIgnorableCodePoint })).lowercased().replacingOccurrences(of: "’", with: "'")
                 .split(whereSeparator: \.isWhitespace).joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: "….: "))
         }
         let want = plain(name)
-        guard !want.isEmpty else { return .none }
-        let rules: [(Element) -> Bool] = [
-            { plain($0.label) == want || Self.fields.contains($0.type) && $0.type != 50 && plain($0.value) == want },
+        guard !want.isEmpty else { return [] }
+        return [
+            { plain($0.label) == want || fields.contains($0.type) && $0.type != 50 && plain($0.value) == want },
             { plain($0.label).hasPrefix(want + ",") },
             // As allNames shortens it.
             { name.hasSuffix("…") && want.count >= 20 && plain($0.label).hasPrefix(want) },
         ]
-        for rule in rules {
+    }
+
+    /// The element with this name, as VoiceOver reads it. Doesn't guess: a part of a name isn't enough, except what comes
+    /// before a comma, as in "Wi-Fi, connected".
+    func find(_ name: String) -> Found {
+        for rule in Self.rules(name) {
             var all = elements.filter(rule)
             // A title often has the name of the button next to it.
             let touch = all.filter { Self.touchable.contains($0.type) || $0.type == 75 }
@@ -87,6 +93,54 @@ struct Screen {
             if inner.count > 1 { return .several(inner) }
         }
         return .none
+    }
+
+    // MARK: Scrolling
+
+    /// The element with this name that is nearest to the screen, but not on it.
+    func findBeyond(_ name: String) -> Element? {
+        for rule in Self.rules(name) {
+            var all = beyond.filter(rule)
+            let touch = all.filter { Self.touchable.contains($0.type) || $0.type == 75 }
+            if !touch.isEmpty { all = touch }
+            if let e = all.min(by: { abs($0.center.y - Hand.size.height / 2) < abs($1.center.y - Hand.size.height / 2) }) { return e }
+        }
+        return nil
+    }
+
+    /// Where a finger can scroll the page: the visible part of its list, and an x that isn't on a wheel, slider or map.
+    /// nil if there is nothing to scroll. On the Home Screen a swipe down would open the search.
+    var scroller: (x: CGFloat, top: CGFloat, bottom: CGFloat)? {
+        guard !still, let list = nodes.filter({ [26, 32, 46, 58].contains($0.type) && $0.frame.width > Hand.size.width / 2 })
+            .max(by: { $0.frame.height < $1.frame.height }) else { return nil }
+        let height = Hand.size.height
+        var top = max(list.frame.minY, 60), bottom = min(list.frame.maxY, height - 60)
+        for n in nodes where n.frame.height < 200 || n.type == 19 {
+            if n.type == 21, n.frame.minY < height / 3 { top = max(top, n.frame.maxY) }
+            if [19, 20, 22, 24, 45].contains(n.type), n.frame.minY > height / 2 { bottom = min(bottom, n.frame.minY) }
+        }
+        // Floating bars also take touches around them.
+        top += 15; bottom -= 40
+        guard bottom - top > 150 else { return nil }
+        let keep = nodes.filter { [33, 38, 39, 51, 57].contains($0.type) }.map(\.frame)
+        for part in [0.5, 0.12, 0.88] {
+            let x = list.frame.minX + list.frame.width * part
+            if !keep.contains(where: { $0.insetBy(dx: -8, dy: -8).contains(CGPoint(x: x, y: bottom)) || $0.insetBy(dx: -8, dy: -8).contains(CGPoint(x: x, y: top)) }) { return (x, top, bottom) }
+        }
+        return nil
+    }
+    private var still: Bool { app == "Home Screen" || app == "a system alert" }
+
+    /// How far the page has moved up since an earlier read. nil if nothing on it is the same.
+    func moved(since old: Screen) -> CGFloat? {
+        func places(_ s: Screen) -> [String: CGFloat] {
+            Dictionary((s.elements + s.beyond).filter { !$0.label.isEmpty }.map { ("\($0.type) \($0.label)", $0.frame.midY) }) { _, _ in .nan }.filter { !$0.value.isNaN }
+        }
+        let now = places(self)
+        let all = places(old).compactMap { k, y in now[k].map { y - $0 } }
+        // Bars stay where they are.
+        let far = all.filter { abs($0) > 5 }.sorted()
+        return all.isEmpty ? nil : far.isEmpty ? 0 : far[far.count / 2]
     }
 
     /// Whether both are keys of one keypad, which stays where it is while they are tapped.
@@ -175,9 +229,14 @@ enum Hand {
         if now.alert, let all = Phone.elements(of: homePID, screen: area), let at = all.firstIndex(where: { ($0["type"] as? Int) == 7 }) {
             return Screen(app: "a system alert", pid: homePID, elements: clean(all, from: at).0, nodes: clean(all).1)
         }
-        guard let raw = Phone.elements(of: now.pid, screen: area) else { throw PhoneError.failed("can't read the screen") }
+        let beyond = NSMutableArray()
+        guard let raw = Phone.elements(of: now.pid, screen: area, beyond: beyond) else { throw PhoneError.failed("can't read the screen") }
         let name = raw.first?["label"] as? String ?? ""
-        return Screen(app: now.pid == homePID ? "Home Screen" : name.isEmpty ? bundle(now.pid) ?? "unknown" : name, pid: now.pid, elements: clean(raw).0, nodes: clean(raw).1)
+        return Screen(app: now.pid == homePID ? "Home Screen" : name.isEmpty ? bundle(now.pid) ?? "unknown" : name, pid: now.pid, elements: clean(raw).0, nodes: clean(raw).1,
+                      beyond: (beyond as? [[String: Any]] ?? []).map { r in
+                          func n(_ k: String) -> Double { (r[k] as? NSNumber)?.doubleValue ?? 0 }
+                          return Element(type: Int(n("type")), label: (r["label"] as? String ?? "").replacingOccurrences(of: "\n", with: " "), value: "", frame: CGRect(x: n("x"), y: n("y"), width: n("w"), height: n("h")), at: -1)
+                      })
     }
 
     /// Parts of the last screen that show who the owner is. Never sent to the model.
@@ -252,6 +311,21 @@ enum Hand {
         for i in 1..<max(2, Int(pause / 0.04)) { path.move(to: CGPoint(x: b.x, y: b.y + (i % 2 == 0 ? 0.3 : 0)), atOffset: 0.3 + Double(i) * 0.04) }
         path.liftUp(atOffset: 0.35 + pause)
         try perform("swipe", path)
+    }
+
+    /// Drags the page by these distances, one after another in one request. It stops where the finger does. Positive shows what is further down.
+    static func scroll(_ by: [CGFloat], x: CGFloat, top: CGFloat, bottom: CGFloat) throws {
+        var t = 0.0
+        try perform("scroll", by.map { d in
+            let far = min(abs(d), bottom - top), from = d > 0 ? bottom : top, to = d > 0 ? bottom - far : top + far
+            let path = XCPointerEventPath(forTouchAt: CGPoint(x: x, y: from), offset: t)
+            path.pressDown(atOffset: t)
+            path.move(to: CGPoint(x: x, y: to), atOffset: t + 0.3)
+            for i in 1..<5 { path.move(to: CGPoint(x: x, y: to + (i % 2 == 0 ? 0.3 : 0)), atOffset: t + 0.3 + Double(i) * 0.04) }
+            path.liftUp(atOffset: t + 0.5)
+            t += 0.6
+            return path
+        })
     }
 
     static func doubleTap(_ p: CGPoint) throws {

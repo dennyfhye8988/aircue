@@ -10,10 +10,11 @@ enum Pixel {
         Apps open where they were left, which may be another page than their first. \
         A name is what VoiceOver reads: usually the visible text, and a word for a symbol, such as Back, Search, Multiply or Equals. \
         This phone's language is \(Locale.preferredLanguages.first ?? "en"), and so are its names. Give the full name. \
+        If it isn't on the screen, tap_name scrolls down to look for it, so don't scroll first. It doesn't look further up or sideways. \
         \(style == .listed ? "With each screenshot you get the names on the screen. For what is on it, use one of those, exactly as written." : "")
         If a name isn't found, or several elements have it, nothing is tapped, the rest of your steps are skipped\(style == .listed ? "" : ", and you get the names on the screen"). \
         Use tap and touch, with coordinates, only for what has no name or shares it, and only on a page you see in the last screenshot. \
-        wait_for waits up to 4 s until something is there, without touching it, such as a page that loads. End your reply when you can't know what comes next.
+        wait_for waits up to 4 s until something is there, without touching it or scrolling, such as a page that loads. End your reply when you can't know what comes next.
         """ }
 
     static func instructions(_ style: Style) -> String {
@@ -72,7 +73,7 @@ enum Pixel {
         case .raw: [touch] + others
         case .mix: [step("tap", ["at": point]), touch] + others
         case .names, .listed: [
-            step("tap_name", ["name": ["type": "string"] as JSON], "waits for the element with this name, and taps it"),
+            step("tap_name", ["name": ["type": "string"] as JSON], "waits for the element with this name, scrolls down to it if needed, and taps it"),
             step("wait_for", ["name": ["type": "string"] as JSON], "waits until an element with this name is there"),
             step("tap", ["at": point]), touch] + others
         default: [
@@ -230,6 +231,8 @@ enum Pixel {
         private var acted: Date?
         /// The screen is surely another one since then, such as after opening an app.
         private var moved = false
+        /// How often the last find scrolled.
+        private var swipes = 0
 
         /// Waits until the element is there. If the screen may be changing, it must also be in the same place twice.
         /// patient: something may still load. Otherwise gives up early on a screen that stays the same.
@@ -237,10 +240,14 @@ enum Pixel {
             let began = Date(), before = seen?.text
             var text = "", since = Date()
             var last: Element?, twice = 0, reads = 0, why = "isn't on the screen"
+            // How far each swipe moved the page, and whether it can't go on.
+            var went: [CGFloat] = [], ended = patient, blind = 0, missing = false
+            swipes = 0
             while true {
                 if stopped { throw CancellationError() }
                 if let s = try? await Agent.phone({ try Hand.read() }) {
                     reads += 1; seen = s
+                    let same = s.text == text
                     if s.text != text { text = s.text; since = Date() }
                     // Right after a touch, the old screen can still be there.
                     let new = moved || acted.map { -$0.timeIntervalSinceNow > 0.4 } ?? true || before.map { $0 != s.text } ?? false
@@ -250,7 +257,7 @@ enum Pixel {
                         if point == nil { why = "is behind \(cover)" }
                         if let point, acted == nil || last?.isSame(as: e) == true {
                             acted = nil; moved = false
-                            Agent.record("found by name in \(Int(-began.timeIntervalSinceNow * 1000)) ms, \(reads) reads")
+                            Agent.record("found by name in \(Int(-began.timeIntervalSinceNow * 1000)) ms, \(reads) reads" + (swipes > 0 ? ", \(swipes) swipes" : ""))
                             return (e, point)
                         }
                         last = e; twice = 0
@@ -261,8 +268,49 @@ enum Pixel {
                     case .none: last = nil; twice = 0; why = "isn't on the screen"
                     default: break
                     }
+                    // Not there, or under a bar: scroll to it, or further down to look for it.
+                    var target: CGFloat?
+                    missing = false
+                    switch s.find(name) {
+                    case .none: missing = true; target = s.findBeyond(name)?.center.y
+                    case .one(let e): if s.reach(e).point == nil { missing = true; target = e.center.y }
+                    case .several: break
+                    }
+                    if !ended, new, missing, swipes > 0 || same && (target != nil || -since.timeIntervalSinceNow > 0.5) {
+                        if let place = s.scroller, blind < 4 || target != nil, swipes < 10 {
+                            let page = place.bottom - place.top
+                            var by = target.map { $0 - (place.top + place.bottom) / 2 } ?? page
+                            // Under a bar, but in the middle: there is something else over the page.
+                            if abs(by) < 30 { ended = true; continue }
+                            by = min(max(by, -page), page)
+                            if target == nil { blind += 1 }
+                            swipes += 1
+                            try await Agent.phone { try Hand.scroll([by], x: place.x, top: place.top, bottom: place.bottom) }
+                            acted = Date(); moved = true; last = nil; twice = 0
+                            guard let after = try? await Agent.phone({ try Hand.read() }) else { continue }
+                            reads += 1; seen = after; text = after.text; since = Date()
+                            let far = after.moved(since: s) ?? by
+                            went.append(far)
+                            if abs(far) < 20 { ended = true }
+                            if case .one(let e) = after.find(name) { last = e }
+                            continue
+                        }
+                        ended = true
+                    }
                 }
-                if -began.timeIntervalSinceNow > 4 || !patient && -since.timeIntervalSinceNow > 1.2 { throw PhoneError.failed(why) }
+                if ended, missing, !went.isEmpty {
+                    // Back to where it was, as the model planned for that.
+                    let back = went.reduce(0, +)
+                    if abs(back) > 20, let place = seen?.scroller {
+                        let page = place.bottom - place.top, n = Int((abs(back) / page).rounded(.up))
+                        let by = -back / CGFloat(n)
+                        try? await Agent.phone { try Hand.scroll(Array(repeating: by, count: n), x: place.x, top: place.top, bottom: place.bottom) }
+                        seen = try? await Agent.phone { try Hand.read() }
+                    }
+                    Agent.record("scrolled \(went.map { Int($0) }) and back" + (seen?.scroller.map { ", between \(Int($0.top)) and \(Int($0.bottom))" } ?? ""))
+                    throw PhoneError.failed(why == "isn't on the screen" && back > 20 ? "isn't on the screen or in the \(Int(back)) points below it" : why)
+                }
+                if -began.timeIntervalSinceNow > (swipes > 0 ? 20 : 4) || !patient && -since.timeIntervalSinceNow > 1.2 { throw PhoneError.failed(why) }
                 try? await Task.sleep(for: .milliseconds(40))
             }
         }
@@ -319,7 +367,7 @@ enum Pixel {
                         do {
                             if lost { throw PhoneError.failed("wasn't looked for, as the app didn't open") }
                             hit = try await find(name)
-                            trace?.did(["find “\(name)”"], from: from)
+                            trace?.did(["find “\(name)”" + (swipes > 0 ? ", scrolled \(swipes)×" : "")], from: from)
                         } catch {
                             if stopped { return }
                             trace?.did(["find “\(name)”"], from: from, problem: error.localizedDescription)
