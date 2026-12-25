@@ -14,6 +14,7 @@
 		37CB35CCABD2AB0B14956A7E /* Bench.swift in Sources */ = {isa = PBXBuildFile; fileRef = A09A7AE99251142C147999BC /* Bench.swift */; };
 		37E4793FC677DDDBC2477563 /* Login.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA9E0B44145F5E47DF4E258F /* Login.swift */; };
 		579E52B3C594FBFACC1FD899 /* Main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58B27A20AAEF7AAD211792BA /* Main.swift */; };
+		5917E4DA2373A2BF065CD4C1 /* Trace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 914962B7078353B259560BA8 /* Trace.swift */; };
 		65FDCDFA85BA9D5F5C22A12A /* Phone.m in Sources */ = {isa = PBXBuildFile; fileRef = 623EA44626BCE03D68A7B2EA /* Phone.m */; };
 		6A059DA2CC40672E7E1112D4 /* Local.swift in Sources */ = {isa = PBXBuildFile; fileRef = 116D79BB19D4D2662830B76C /* Local.swift */; };
 		720F92E501AE185E34731565 /* Voice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3044CD092DBFED46B66C0CF2 /* Voice.swift */; };
@@ -26,6 +27,7 @@
 		BC7DD096E3E8CA430E769A14 /* Provider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 061EF5FDB89345B3A5A2213B /* Provider.swift */; };
 		C132414C8F1B628F6B3C9DB9 /* Claude.swift in Sources */ = {isa = PBXBuildFile; fileRef = F893BF4DD7314AB70D8163FD /* Claude.swift */; };
 		C4FF4711F1A34F4539B079DD /* Chat.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5993C65258376C0E1EDC4E8 /* Chat.swift */; };
+		D23AC6D44ECAAE5969B7CBC7 /* Conversation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7075F73C4A9054C6234BCAFC /* Conversation.swift */; };
 		DCA9EED530CD44F91861DAF6 /* web in Resources */ = {isa = PBXBuildFile; fileRef = 2062BC3482351A1CE635B0FA /* web */; };
 		E5BE740665A9F47C659FFE8C /* SignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2550BE076FA11893E67112 /* SignIn.swift */; };
 		F25C1443694D9B7A44F872E6 /* Vocabulary.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0BEBE5843243926664D41B3 /* Vocabulary.swift */; };
@@ -46,6 +48,8 @@
 		58B27A20AAEF7AAD211792BA /* Main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Main.swift; sourceTree = "<group>"; };
 		623EA44626BCE03D68A7B2EA /* Phone.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Phone.m; sourceTree = "<group>"; };
 		700954B05E710BA0E16B2126 /* Words.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Words.swift; sourceTree = "<group>"; };
+		7075F73C4A9054C6234BCAFC /* Conversation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Conversation.swift; sourceTree = "<group>"; };
+		914962B7078353B259560BA8 /* Trace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Trace.swift; sourceTree = "<group>"; };
 		9330B4291BB5677EA3305918 /* Screen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Screen.swift; sourceTree = "<group>"; };
 		A09A7AE99251142C147999BC /* Bench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bench.swift; sourceTree = "<group>"; };
 		AA3721F6C0AE8B91F03CA4B4 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -67,6 +71,7 @@
 				B972A8697A2FAA7C1761089F /* Bright.swift */,
 				E5993C65258376C0E1EDC4E8 /* Chat.swift */,
 				F893BF4DD7314AB70D8163FD /* Claude.swift */,
+				7075F73C4A9054C6234BCAFC /* Conversation.swift */,
 				116D79BB19D4D2662830B76C /* Local.swift */,
 				BA9E0B44145F5E47DF4E258F /* Login.swift */,
 				1D3757F5E4655A98D96A8E1B /* Look.swift */,
@@ -81,6 +86,7 @@
 				562F86516821BC1993EEDE66 /* Server.swift */,
 				AA3721F6C0AE8B91F03CA4B4 /* SettingsView.swift */,
 				FA2550BE076FA11893E67112 /* SignIn.swift */,
+				914962B7078353B259560BA8 /* Trace.swift */,
 				F0BEBE5843243926664D41B3 /* Vocabulary.swift */,
 				3044CD092DBFED46B66C0CF2 /* Voice.swift */,
 				700954B05E710BA0E16B2126 /* Words.swift */,
@@ -180,6 +186,7 @@
 				8CD86019A312F84B99D95F55 /* Bright.swift in Sources */,
 				C4FF4711F1A34F4539B079DD /* Chat.swift in Sources */,
 				C132414C8F1B628F6B3C9DB9 /* Claude.swift in Sources */,
+				D23AC6D44ECAAE5969B7CBC7 /* Conversation.swift in Sources */,
 				6A059DA2CC40672E7E1112D4 /* Local.swift in Sources */,
 				37E4793FC677DDDBC2477563 /* Login.swift in Sources */,
 				0FCBBE00A288382E829F740F /* Look.swift in Sources */,
@@ -193,6 +200,7 @@
 				23A18270E58175A5A8BEDCA1 /* Server.swift in Sources */,
 				2577011D9FA4FCC69BDC35C5 /* SettingsView.swift in Sources */,
 				E5BE740665A9F47C659FFE8C /* SignIn.swift in Sources */,
+				5917E4DA2373A2BF065CD4C1 /* Trace.swift in Sources */,
 				F25C1443694D9B7A44F872E6 /* Vocabulary.swift in Sources */,
 				720F92E501AE185E34731565 /* Voice.swift in Sources */,
 				783134D4A7277BBFD26F86F5 /* Words.swift in Sources */,

@@ -129,12 +129,32 @@ enum Pixel {
         }
     }
 
+    /// For the trace.
+    static func words(_ s: Step) -> String {
+        func at(_ p: CGPoint) -> String { "\(Int(p.x)), \(Int(p.y))" }
+        func way(_ p: [CGPoint]) -> String { p.count < 2 || p[0] == p[p.count - 1] ? at(p.first ?? .zero) : "\(at(p[0])) → \(at(p[p.count - 1]))" }
+        switch s {
+        case let .touch(paths, _, _, _): return "touch " + paths.map(way).joined(separator: " and ")
+        case let .press(p, hold): return "\(hold < 0.5 ? "tap" : "long press") \(at(p))"
+        case .fingers(let fingers):
+            return "touch " + fingers.map { way($0.compactMap { if case let .move(p, _) = $0 { p } else { nil } }) }.joined(separator: " and ")
+        case .double(let p): return "double tap \(at(p))"
+        case .type(let text): return "type “\(text.replacingOccurrences(of: "\n", with: "⏎"))”"
+        case .wait(let s): return "wait \(Trace.time(s))"
+        case .open(let app): return "open \(app)"
+        case .home: return "home"
+        case .tree: return "tree"
+        }
+    }
+
     /// Runs steps in the order they come. Touches that pile up while a request runs go together in the next one.
     final class Runner: @unchecked Sendable {
         private let lock = NSLock()
         private var pending: [Step] = [], running = false, idle: [CheckedContinuation<Void, Never>] = []
         private(set) var said: [String] = []
         var count = 0
+        private let trace: Recorder?
+        init(_ trace: Recorder? = nil) { self.trace = trace }
 
         /// Goes up when the owner stops the task. Runners from before that do no more steps.
         private static var stops = 0
@@ -181,17 +201,26 @@ enum Pixel {
         }
 
         private func run(_ batch: [Step]) async {
-            var touches: [XCPointerEventPath] = [], t = 0.0, n = 0
+            var touches: [XCPointerEventPath] = [], names: [String] = [], t = 0.0, n = 0
             func flush() async {
                 guard !touches.isEmpty, !stopped else { return }
-                let paths = touches, k = n
-                touches = []; t = 0; n = 0
+                let paths = touches, k = n, what = names
+                touches = []; names = []; t = 0; n = 0
                 let a = Date()
-                do { try await Agent.phone { try Hand.touch(paths) } } catch { note("touches failed: \(error.localizedDescription)") }
+                var problem: String?
+                do { try await Agent.phone { try Hand.touch(paths) } } catch { problem = error.localizedDescription; note("touches failed: \(error.localizedDescription)") }
+                trace?.did(what, from: a, problem: problem)
                 Agent.record("ran \(k) touches in \(Int(-a.timeIntervalSinceNow * 1000)) ms")
             }
             for s in batch {
                 if stopped { return }
+                switch s {
+                case .touch, .press, .fingers, .double: names.append(Pixel.words(s))
+                default: await flush()
+                }
+                if stopped { return }
+                let from = Date()
+                var problem: String?
                 switch s {
                 case let .touch(paths, together, hold, seconds):
                     let f = Hand.fingers(paths, together: together, hold: hold, seconds: seconds, from: t)
@@ -236,34 +265,29 @@ enum Pixel {
                     }
                     n += 1
                 case .type(let text):
-                    await flush()
-                    if stopped { return }
-                    do { try await Agent.phone { try Hand.type(text) } } catch { note("typing failed: \(error.localizedDescription)") }
-                case .wait(let s):
-                    await flush()
-                    try? await Task.sleep(for: .seconds(s))
+                    do { try await Agent.phone { try Hand.type(text) } } catch { problem = error.localizedDescription; note("typing failed: \(error.localizedDescription)") }
+                case .wait(let s): try? await Task.sleep(for: .seconds(s))
                 case .open(let app):
-                    await flush()
-                    if stopped { return }
-                    do { try await Agent.phone { try Hand.open(app) } } catch { note("open_app failed: \(error.localizedDescription)") }
-                case .home:
-                    await flush()
-                    if stopped { return }
-                    try? await Agent.phone { Hand.goHome() }
+                    do { try await Agent.phone { try Hand.open(app) } } catch { problem = error.localizedDescription; note("open_app failed: \(error.localizedDescription)") }
+                case .home: try? await Agent.phone { Hand.goHome() }
                 case .tree:
-                    await flush()
                     if let s = try? await Agent.phone({ try Hand.read() }) {
                         note("tree:\n" + s.elements.map { "\(Screen.names[$0.type] ?? "item") \"\($0.label.prefix(80))\"\($0.value.isEmpty || $0.value == $0.label ? "" : " = \"\($0.value.prefix(40))\"") at \(Int($0.frame.minX)),\(Int($0.frame.minY)) size \(Int($0.frame.width))x\(Int($0.frame.height))" }.joined(separator: "\n"))
                     }
+                }
+                switch s {
+                case .touch, .press, .fingers, .double: break // when they run
+                default: trace?.did([Pixel.words(s)], from: from, problem: problem)
                 }
             }
             await flush()
         }
     }
 
-    static func shot() async throws -> JSON {
+    static func shot(_ trace: Recorder?) async throws -> JSON {
         let a = Date()
         let image = try await Agent.phone { try Hand.quickJpeg() }
+        trace?.did(["screenshot"], from: a)
         Agent.record("screenshot in \(Int(-a.timeIntervalSinceNow * 1000)) ms")
         return ["role": "user", "content": [["type": "input_image", "image_url": "data:image/jpeg;base64,\(image.base64EncodedString())", "detail": "original"]] as [JSON]]
     }
@@ -273,7 +297,7 @@ enum Pixel {
         let model = Model(access: access, setup: setup) { Agent.record($0) }
         var input: [JSON] = [["role": "user", "content": "Task: \(task)\n\nScreenshot now:"]]
         if let block = stats.block, block(try await Agent.phone { try Hand.read() }) { throw PhoneError.failed("stopped: this screen must not be sent in this test") }
-        input.append(try await shot())
+        input.append(try await shot(stats.trace))
         for _ in 1...25 {
             if let block = stats.block, block(try await Agent.phone { try Hand.read() }) { throw PhoneError.failed("stopped: this screen must not be sent in this test") }
             // What the owner said since the last turn.
@@ -282,16 +306,19 @@ enum Pixel {
                 input.append(["role": "user", "content": Words.said(said)])
             }
             stats.turns += 1
-            let asked = Date(), runner = Runner()
+            let asked = Date(), runner = Runner(stats.trace)
+            stats.trace?.turn()
             var streamed = 0
             var reply = Model.Reply(), dropped = false
             do {
                 reply = try await model.next(input) { raw in
                     if streamed == 0 { Agent.record("turn \(stats.turns): first step after \(String(format: "%.2f", -asked.timeIntervalSinceNow)) s") }
                     streamed += 1
+                    stats.trace?.firstStep()
                     if let s = parse(raw) { runner.add(s) } else { Agent.record("not a step: \(raw)") }
                 }
             } catch is Model.Dropped { dropped = true; Agent.record("reply broke off") }
+            stats.trace?.replied(dropped ? ["broke off"] : reply.calls.isEmpty ? ["answer"] : reply.calls.map(\.name), sent: reply.sent, cached: reply.cached, received: reply.received)
             stats.sent += reply.sent; stats.cached += reply.cached; stats.received += reply.received
             input += reply.items
             // A reply that broke off has no calls either, but the task isn't done.
@@ -309,7 +336,7 @@ enum Pixel {
                 guard !late.isEmpty else { return (c.args["done"] as? Bool ?? false, c.args["result"] as? String ?? "") }
                 Voice.putBack(late)
                 for c in reply.calls { input.append(["type": "function_call_output", "call_id": c.id, "output": "Not finished: the owner said something while you were finishing."]) }
-                input.append(try await shot())
+                input.append(try await shot(stats.trace))
                 continue
             }
             Agent.record("turn \(stats.turns): \(runner.count) steps done after \(String(format: "%.2f", -asked.timeIntervalSinceNow)) s")
@@ -324,7 +351,7 @@ enum Pixel {
             // Keep the last two screenshots, so the model can see what changed.
             let images = input.indices.filter { (input[$0]["content"] as? [JSON])?.first?["type"] as? String == "input_image" }
             for i in images.dropLast(1) { input[i]["content"] = "(an older screenshot)" }
-            input.append(try await shot())
+            input.append(try await shot(stats.trace))
         }
         throw PhoneError.failed("stopped: not done after 25 turns")
     }

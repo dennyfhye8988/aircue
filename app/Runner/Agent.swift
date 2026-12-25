@@ -5,6 +5,8 @@ struct Line: Identifiable {
     let id = UUID()
     let kind: Kind
     let text: String
+    /// The trace of the task it belongs to.
+    var task: UUID?
 }
 
 struct Question: Identifiable {
@@ -17,6 +19,9 @@ struct Question: Identifiable {
 @MainActor final class Agent: ObservableObject {
     static let shared = Agent()
     @Published var lines: [Line] = []
+    /// How each task in lines went.
+    @Published var traces: [Trace] = []
+    private var current: UUID?
     @Published var running = false
     @Published var question: Question?
     /// What the owner chose to pay with.
@@ -45,7 +50,7 @@ struct Question: Identifiable {
         if let h = try? FileHandle(forWritingTo: log) { h.seekToEndOfFile(); h.write(line); try? h.close() } else { try? line.write(to: log) }
     }
 
-    func add(_ kind: Line.Kind, _ text: String) { if !wiped { lines.append(Line(kind: kind, text: text)) } }
+    func add(_ kind: Line.Kind, _ text: String) { if !wiped { lines.append(Line(kind: kind, text: text, task: current)) } }
 
     private func end(_ kind: Line.Kind, _ text: String) { add(kind, text); outcome = lines.last }
 
@@ -56,17 +61,24 @@ struct Question: Identifiable {
         running = true
         limited = false; outcome = nil
         let first = lines.count, before = Past.recent(past)
+        let trace = Trace(model: "\(setup.model) · \(setup.effort)"), stats = Stats()
+        traces.append(trace); current = trace.id
+        // Not after the conversation was cleared.
+        let recorder = Recorder(trace) { t in MainActor.assumeIsolated { if let i = self.traces.firstIndex(where: { $0.id == t.id }) { self.traces[i] = t } } }
+        stats.trace = recorder
         add(.user, text)
         Self.record("task started with \(setup.model) \(setup.effort), told about \(before.count) before it")
         task = Task.detached {
             let began = Date()
             let how: String
             do {
-                let (done, result) = try await self.loop(Words.task(text, language, byVoice: byVoice, after: before), access, setup, Stats())
+                let (done, result) = try await self.loop(Words.task(text, language, byVoice: byVoice, after: before), access, setup, stats)
+                recorder.end()
                 Self.record("finished done=\(done) in \(String(format: "%.1f", -began.timeIntervalSinceNow)) s: \(result)")
                 await self.end(done ? .agent : .problem, result)
                 how = done ? result : "Not done: \(result)"
             } catch {
+                recorder.end()
                 let why = Task.isCancelled || error is CancellationError ? "Stopped." : error.localizedDescription
                 Self.record("ended: \(why)")
                 if why == "Stopped." { await self.add(.problem, why) } else { await self.end(.problem, why) }
@@ -78,7 +90,7 @@ struct Question: Identifiable {
             await self.remember(from: first, how, provider)
             // Asked by voice, you are in the app it worked in, so stay there.
             if !byVoice { try? await Self.phone { try Hand.open(Hand.me) } }
-            await MainActor.run { self.running = false; self.question = nil; self.wiped = false }
+            await MainActor.run { self.running = false; self.current = nil; self.question = nil; self.wiped = false }
         }
     }
 
@@ -94,7 +106,7 @@ struct Question: Identifiable {
     func reset() {
         stop()
         wiped = running
-        lines = []; past = []; outcome = nil; limited = false
+        lines = []; traces = []; past = []; outcome = nil; limited = false
         _ = Voice.take() // said to the stopped task, not to the next
     }
     /// A stopped task takes a moment to end. What it still says is dropped.
@@ -125,6 +137,7 @@ struct Question: Identifiable {
     }
 
     final class Stats: @unchecked Sendable {
+        var trace: Recorder?
         var turns = 0, steps = 0, sent = 0, cached = 0, received = 0
         /// Only for tests: what must not be tapped, and a look at every screen.
         var forbid: ((Element) -> Bool)?
@@ -204,7 +217,7 @@ struct Question: Identifiable {
     }
 
     nonisolated func loop(_ task: String, _ access: Access, _ setup: Setup, _ stats: Stats) async throws -> (Bool, String) {
-        if case .claude = access { return try await Claude.shared.run(task) }
+        if case .claude = access { return try await Claude.shared.run(task, stats.trace) }
         if case .anthropic(let key) = access { return try await Messages.loop(task, key: key, setup, stats) }
         if setup.style.isPixel { return try await Pixel.loop(task, access, setup, stats) }
         let note: @Sendable (String) -> Void = { s in Self.record(s); Task { @MainActor in self.add(.step, s) } }

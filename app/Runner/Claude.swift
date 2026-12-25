@@ -26,6 +26,7 @@ import WebKit
     private var waiting: CheckedContinuation<(Bool, String), Error>?
     /// Only a running task may use the phone.
     private var working = false
+    private var trace: Recorder?
 
     private lazy var local = Local(root: Bundle(for: Claude.self).resourceURL!.appendingPathComponent("web"),
                                    refused: { Agent.record("claude: Linux may not reach \($0)") }) { m in
@@ -124,18 +125,19 @@ import WebKit
 
     // MARK: Tasks
 
-    func run(_ task: String) async throws -> (Bool, String) {
+    func run(_ task: String, _ trace: Recorder? = nil) async throws -> (Bool, String) {
         open()
         // If voice mode is on already, this interrupts it, and it takes its microphone back. See Voice.recover.
         if !recording { await record() }
         defer { if !Voice.shared.on { quiet() } }
         for _ in 0..<300 where state == .starting { try await Task.sleep(for: .milliseconds(100)) }
         guard state == .ready else { throw PhoneError.failed(state == .unsupported ? "Claude Code needs iOS 27." : problem.isEmpty ? Self.signedOutText : problem) }
-        working = true
-        defer { working = false; Task { await js("airswipe.end()") } }
-        var content: [JSON] = [["type": "text", "text": "Task: \(task)\n\nScreenshot now:"], try await Self.shot(["type": "image"])]
+        working = true; self.trace = trace
+        defer { working = false; self.trace = nil; Task { await js("airswipe.end()") } }
+        var content: [JSON] = [["type": "text", "text": "Task: \(task)\n\nScreenshot now:"], try await Self.shot(["type": "image"], trace)]
         var code = "void airswipe.start(content)"
         while true {
+            trace?.turn()
             let (ok, text) = try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { c in
                     waiting = c
@@ -144,9 +146,10 @@ import WebKit
                     Task { await js(now, ["content": what]) }
                 }
             } onCancel: { Task { @MainActor in self.finish(.failure(CancellationError())) } }
+            trace?.replied([ok ? "answer" : "problem"])
             let late = Voice.take() // said while it was finishing
             guard ok, !late.isEmpty else { return (ok, text) }
-            content = [["type": "text", "text": Words.said(late) + "\n\nScreenshot now:"], try await Self.shot(["type": "image"])]
+            content = [["type": "text", "text": Words.said(late) + "\n\nScreenshot now:"], try await Self.shot(["type": "image"], trace)]
             code = "airswipe.say(content)"
         }
     }
@@ -154,15 +157,20 @@ import WebKit
     private func finish(_ r: Result<(Bool, String), Error>) { waiting?.resume(with: r); waiting = nil }
 
     /// base plus the screenshot, as Claude's API takes it in messages.
-    private nonisolated static func shot(_ base: JSON) async throws -> JSON {
+    private nonisolated static func shot(_ base: JSON, _ trace: Recorder?) async throws -> JSON {
+        let a = Date()
         let image = try await Agent.phone { try Hand.quickJpeg() }.base64EncodedString()
+        trace?.did(["screenshot"], from: a)
         return base.merging(["source": ["type": "base64", "media_type": "image/jpeg", "data": image] as JSON]) { $1 }
     }
 
     /// The tool. Answers with what went wrong, what the owner said and a new screenshot.
     private nonisolated func act(_ name: String, _ args: JSON) async -> [JSON] {
         guard await working, name == "act" else { return [["type": "text", "text": "There is no task now."]] }
-        let runner = Pixel.Runner(), began = Date()
+        let trace = await trace
+        // To airswipe, a turn is what Claude Code does between two calls.
+        trace?.replied([name])
+        let runner = Pixel.Runner(trace), began = Date()
         var bad = 0
         for raw in args["steps"] as? [JSON] ?? [] { if let s = Pixel.parse(raw) { runner.add(s) } else { bad += 1 } }
         if runner.count > 0 { await runner.finished() }
@@ -170,7 +178,10 @@ import WebKit
         try? await Task.sleep(for: .milliseconds(150)) // the effect of the last touch shows a moment after it
         let report = runner.report(), said = Voice.take()
         let text = [report.isEmpty ? "done" : report, bad > 0 ? "\(bad) steps were not understood" : "", said.isEmpty ? "" : Words.said(said), "Screenshot now:"].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        defer { trace?.turn() }
+        let asked = Date()
         guard let image = try? await Agent.phone({ try Hand.quickJpeg() }) else { return [["type": "text", "text": "\(text) (it failed)"]] }
+        trace?.did(["screenshot"], from: asked)
         return [["type": "text", "text": text], ["type": "image", "data": image.base64EncodedString(), "mimeType": "image/jpeg"]]
     }
 
