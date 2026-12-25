@@ -156,6 +156,7 @@ struct Conversation: View {
     @ObservedObject var agent = Agent.shared
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
+    @FocusState private var writing: Bool
     private var task: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
@@ -163,6 +164,8 @@ struct Conversation: View {
             HStack {
                 Text("Conversation").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
+                // Without the microphone there is no Stop button after a task, which otherwise does this.
+                if !agent.lines.isEmpty { Button("Clear") { agent.reset() }.frame(minHeight: 44).padding(.trailing, 16).accessibilityLabel("Clear the conversation") }
                 Button("Done") { dismiss() }.font(.headline).frame(minHeight: 44)
             }
             .padding(.horizontal, 24).padding(.top, 16)
@@ -175,8 +178,9 @@ struct Conversation: View {
             }
             .defaultScrollAnchor(.bottom, for: .sizeChanges).defaultScrollAnchor(.bottom, for: .initialOffset)
             HStack(alignment: .bottom, spacing: 8) {
-                TextField("Type a task", text: $text, axis: .vertical).lineLimit(1...4).padding(.vertical, 11)
-                Button { agent.start(task); text = ""; dismiss() } label: {
+                TextField("Type a task", text: $text, axis: .vertical).focused($writing).lineLimit(1...4).padding(.vertical, 11)
+                // Stays open, so that the answer is here when airswipe comes back after the task.
+                Button { agent.start(task); text = ""; writing = false } label: {
                     Image(systemName: "arrow.up").font(.headline).foregroundStyle(Look.onInk).frame(width: 44, height: 44).background(Look.ink, in: .circle)
                 }
                 .accessibilityLabel("Start").disabled(agent.running || task.isEmpty).opacity(agent.running || task.isEmpty ? 0.4 : 1)
