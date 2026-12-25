@@ -146,7 +146,8 @@ struct Screen {
     /// Whether both are keys of one keypad, which stays where it is while they are tapped.
     func sameKeypad(_ a: Element, _ b: Element) -> Bool {
         func like(_ e: Element) -> Bool { e.type == a.type && abs(e.frame.width - a.frame.width) < 3 && abs(e.frame.height - a.frame.height) < 3 }
-        return (a.type == 9 || a.type == 20) && like(b) && elements.filter(like).count >= 9
+        // The rows of a list are alike too, but as wide as the page.
+        return (a.type == 9 || a.type == 20) && a.frame.width < Hand.size.width / 3 && like(b) && elements.filter(like).count >= 9
     }
 
     /// The names on the screen, for the model.
