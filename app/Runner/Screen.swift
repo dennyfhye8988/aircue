@@ -289,7 +289,10 @@ enum Hand {
     }
 
     private static func perform(_ name: String, _ paths: XCPointerEventPath...) throws { try perform(name, paths) }
+    /// When the last touch or opening of an app ended. For tests.
+    nonisolated(unsafe) static var acted = Date.distantPast
     private static func perform(_ name: String, _ paths: [XCPointerEventPath]) throws {
+        defer { acted = Date() }
         let record = XCSynthesizedEventRecord(name: name)
         paths.forEach { record.add($0) }
         var thrown: Error?
@@ -410,7 +413,7 @@ enum Hand {
         for i in 0..<40 {
             if i > 0 { usleep(100_000) }
             let pid = Phone.process(of: app)
-            if pid > 0, front()?.pid == pid { opened[pid] = app; return }
+            if pid > 0, front()?.pid == pid { opened[pid] = app; acted = Date(); return }
         }
         throw PhoneError.failed("\(app) didn't come to the front")
     }

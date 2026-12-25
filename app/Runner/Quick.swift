@@ -1,11 +1,11 @@
 import Foundation
 
-/// Does the simple steps before the model is asked: opens the app, taps by name and scrolls down, as long as OpenAI's Decisions API
-/// is sure. It answers in about 0.2 s, but only picks from a list. It gets the names on the screen, no screenshot.
+/// Does short commands such as "press plus" or "open calculator" without the model, if OpenAI's Decisions API is sure.
+/// It answers in about 0.2 s, but only picks from a list: the names on the screen and some apps. It gets no screenshot.
 /// https://developers.openai.com/api/docs/guides/decisions   Needs an OpenAI key, also when the model runs on a ChatGPT plan.
 enum Quick {
-    static let sure = 0.8
-    private static let scroll = "(scroll down)", done = "(the task is done)", other = "(none of these)", stay = "(stay in this app)"
+    /// Set from tries with about 40 commands: those for the model were below 0.1, or meant a switch or a risky button.
+    static let sure = 0.6, single = 0.3
 
     private static let apps = ["Settings": "com.apple.Preferences", "Clock": "com.apple.mobiletimer", "Calculator": "com.apple.calculator", "Notes": "com.apple.mobilenotes",
         "Reminders": "com.apple.reminders", "Calendar": "com.apple.mobilecal", "Safari": "com.apple.mobilesafari", "Messages": "com.apple.MobileSMS", "Mail": "com.apple.mobilemail",
@@ -13,99 +13,102 @@ enum Quick {
         "Contacts": "com.apple.MobileAddressBook", "Phone": "com.apple.mobilephone", "Music": "com.apple.Music", "Files": "com.apple.DocumentsApp", "Health": "com.apple.Health",
         "Podcasts": "com.apple.podcasts", "Shortcuts": "com.apple.shortcuts", "Wallet": "com.apple.Passbook", "Find My": "com.apple.findmy", "Voice Memos": "com.apple.VoiceMemos"]
 
-    private struct Choice { let value: String, confidence: Double, ms: Int }
-
-    private static func ask(_ key: String, _ text: String, _ question: String, _ choices: [(String, String?)]) async throws -> Choice {
+    /// Three questions in one request take no longer than one: whether one tap does it, whether it only opens an app, and which element or app.
+    private static func ask(_ key: String, _ text: String, _ tap: String, _ open: String, _ which: String, _ choices: [(String, String?)]) async throws -> (tap: Double, open: Double, value: String, chance: Double, sent: Int, cached: Int) {
         var req = URLRequest(url: URL(string: "https://api.openai.com/v1/decisions")!, timeoutInterval: 3)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         let list: [JSON] = choices.map { v, about in about.map { ["value": v, "description": $0] } ?? ["value": v] }
-        req.httpBody = try JSONSerialization.data(withJSONObject: ["model": "gpt-6-luna", "input": text,
-            "questions": [["type": "choice", "name": "next", "instructions": question, "choices": list] as JSON]] as JSON, options: .sortedKeys)
-        let began = Date()
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["model": "gpt-6-luna", "input": text, "questions": [
+            ["type": "predicate", "name": "tap", "instructions": tap] as JSON, ["type": "predicate", "name": "open", "instructions": open] as JSON, ["type": "choice", "name": "which", "instructions": which, "choices": list] as JSON]] as JSON, options: .sortedKeys)
         let (data, res) = try await URLSession.shared.data(for: req)
         let json = (try? JSONSerialization.jsonObject(with: data)) as? JSON ?? [:], code = (res as? HTTPURLResponse)?.statusCode ?? 0
-        guard code == 200, let a = (json["answers"] as? [JSON])?.first, let v = a["choice"] as? String else {
+        let all = json["answers"] as? [JSON] ?? []
+        guard code == 200, case let p = all.compactMap({ $0["probability"] as? Double }), p.count == 2, let a = all.first(where: { $0["choice"] != nil }), let v = a["choice"] as? String else {
             throw PhoneError.failed("Decisions gave no answer (HTTP \(code)): \(((json["error"] as? JSON)?["message"] as? String ?? "").prefix(200))")
         }
-        return Choice(value: v, confidence: a["confidence"] as? Double ?? 0, ms: Int(-began.timeIntervalSinceNow * 1000))
+        // Its "confidence" is lower: it says how spread out the chances are.
+        let chance = (a["probabilities"] as? [JSON])?.first { $0["value"] as? String == v }?["probability"] as? Double
+        let used = json["usage"] as? JSON
+        return (p[0], p[1], v, chance ?? 0, used?["input_tokens"] as? Int ?? 0, (used?["input_tokens_details"] as? JSON)?["cached_tokens"] as? Int ?? 0)
     }
 
-    /// What may be tapped without the model: no switches, and nothing that sends, buys or deletes.
-    private static func names(_ s: Screen) -> [String] {
-        var seen = Set<String>()
-        return Array(s.elements.filter { [9, 20, 37, 42, 44, 45, 75].contains($0.type) && !$0.label.isEmpty && !Agent.dangerous($0.label) }
-            .map(\.label).filter { seen.insert($0).inserted }.prefix(100))
-    }
+    enum Move { case tap(String), open(String), scroll, model(String) }
 
-    /// Goes on until it isn't sure, the task seems done, or the owner says something. Returns what it did, for the model.
-    static func go(_ task: String, _ stats: Agent.Stats) async throws -> [String] {
-        guard let key = Key.load(.openai) else { return [] }
-        var did: [String] = [], before = ""
-        func note(_ s: String, _ from: Date) { stats.trace?.did(["quick: \(s)"], from: from) }
-        func end(_ why: String) -> [String] { Agent.record("quick: \(did.count) steps, then the model: \(why)"); return did }
+    /// What it would do for these words on this screen, and how sure it is. No touch.
+    static func choose(_ said: String, _ s: Screen?, _ trace: Recorder? = nil) async throws -> (move: Move, about: String) {
+        trace?.turn(quick: true)
         do {
-            do {
-                let from = Date(), here = Hand.selfInFront ? nil : try await Agent.phone { try Hand.read() }
-                let a = try await ask(key, "Task for an iPhone: \(task)\nApp in front: \(here?.app ?? "none")", "Which app must be open to do this task? Settings of the phone and of its apps are in Settings.",
-                                      apps.keys.sorted().map { ($0, nil) } + [(other, "The task needs another app, or it isn't clear which.")] + (here == nil ? [] : [(stay, "The app in front is the right one.")]))
-                Agent.record("quick: \(a.value) \(String(format: "%.2f", a.confidence)) in \(a.ms) ms")
-                guard a.confidence >= sure, a.value != other else { return end("unsure of the app") }
-                if let id = apps[a.value] {
-                    try await Agent.phone { try Hand.open(id) }
-                    did.append("opened \(a.value)"); note("open \(a.value)", from)
-                }
+            let a = try await weigh(said, s)
+            let why: String? = if case .model(let w) = a.move { w } else { nil }
+            trace?.replied(["Decisions" + (why.map { ": \($0)" } ?? "")], sent: a.sent, cached: a.cached)
+            return (a.move, a.about)
+        } catch { trace?.replied(["Decisions: no answer"]); throw error }
+    }
+
+    private static func weigh(_ said: String, _ s: Screen?) async throws -> (move: Move, about: String, sent: Int, cached: Int) {
+        guard let key = Key.load(.openai) else { throw PhoneError.failed("no OpenAI key") }
+        var seen = Set<String>()
+        // Switches and risky buttons are in the list too, or it would take the next best. go leaves them to the model.
+        let names = (s?.elements ?? []).filter { [9, 20, 37, 40, 42, 44, 45, 75].contains($0.type) && !$0.label.isEmpty }.map(\.label).filter { seen.insert($0).inserted }.prefix(100)
+        let began = Date(), down = "(scroll down)", none = "(none of these)"
+        let a = try await ask(key, "The owner of an iPhone gives a command: \"\(said)\"\n\(s.map { "The screen now:\n\($0.text)" } ?? "No app is open.")",
+                              "The command is completely done after one single action on this screen: one tap on one element, opening one app, or scrolling down once. It is not a question, and needs no typing and no second tap.",
+                              "The command is only to open or go to an app, and to do nothing in it.",
+                              "Which element does the command mean, or which app should open?",
+                              names.map { ($0, nil) } + apps.keys.sorted().map { ("open app \($0)", nil) } + [(down, nil), (none, "It means something that isn't in this list, or no single thing.")])
+        let opens = a.value.hasPrefix("open app "), one = opens ? a.open : a.tap
+        let about = "\(a.value.prefix(40)) \(String(format: "%.2f", a.chance)), one action \(String(format: "%.2f", one)), in \(Int(-began.timeIntervalSinceNow * 1000)) ms"
+        if a.value == none { return (.model("nothing fits"), about, a.sent, a.cached) }
+        guard one >= single else { return (.model("maybe more than one action"), about, a.sent, a.cached) }
+        guard a.chance >= sure else { return (.model("unsure"), about, a.sent, a.cached) }
+        if a.value == down { return (.scroll, about, a.sent, a.cached) }
+        if opens, apps[String(a.value.dropFirst(9))] != nil { return (.open(String(a.value.dropFirst(9))), about, a.sent, a.cached) }
+        return (.tap(a.value), about, a.sent, a.cached)
+    }
+
+    /// Does a short command such as "press plus" itself. Returns what it did, or nil if it is one for the model.
+    static func go(_ said: String, _ stats: Agent.Stats) async throws -> String? {
+        let from = Date()
+        func leave(_ why: String) -> String? { Agent.record("quick: left to the model: \(why)"); return nil }
+        do {
+            // The reading from while the owner spoke. Without one, such as right after a tap, it reads now.
+            let seen = Hand.selfInFront ? nil : Eyes.latest
+            var s = seen?.screen
+            if s == nil, !Hand.selfInFront {
+                s = try await Agent.phone { try Hand.read() }
+                stats.trace?.did(["read the names"], from: from)
             }
-            var scrolls = 0
-            steps: for _ in 0..<15 {
-                let from = Date()
-                var s = try await Agent.phone { try Hand.read() }
-                var picked: (Choice, Screen)?
-                // It picks while the screen is read again. The answer counts if the screen stayed the same.
-                while picked == nil {
-                    try Task.checkCancellation()
-                    if -from.timeIntervalSinceNow > 2.5 { return end("the screen didn't change or settle") }
-                    let now = s, all = names(now), past = did
-                    if now.text == before || all.isEmpty { try await Task.sleep(for: .milliseconds(40)); s = try await Agent.phone { try Hand.read() }; continue }
-                    async let answer = ask(key, "Task for the phone: \(task)\nDone so far: \(past.isEmpty ? "nothing" : past.joined(separator: ", then "))\n\(now.text)",
-                                           "Which element must be tapped next on this screen to do the task? Don't repeat what was done.", all.map { ($0, nil) } + [
-                        (scroll, "What is needed is not in the list, but probably further down this page."),
-                        (done, "The screen already shows what the task asks for, or its result."),
-                        (other, "The task needs something else than one tap, such as going back, typing, a switch or several keys.")])
-                    async let again = Agent.phone { try Hand.read() }
-                    let next = try await again
-                    if next.text == now.text { picked = (try await answer, next) } else { _ = try? await answer }
-                    s = next
-                }
-                guard let (a, screen) = picked else { break }
-                Agent.record("quick: \(a.value.prefix(40)) \(String(format: "%.2f", a.confidence)) in \(a.ms) ms")
-                let late = Voice.take()
-                if !late.isEmpty { Voice.putBack(late); return end("the owner said something") }
-                if a.value == done { return end("it seems done") }
-                guard a.confidence >= sure, a.value != other else { return end("unsure") }
-                before = screen.text
-                if a.value == scroll {
-                    scrolls += 1
-                    guard scrolls <= 4, let p = screen.scroller else { return end("can't scroll further") }
-                    try await Agent.phone { try Hand.scroll([p.bottom - p.top], x: p.x, top: p.top, bottom: p.bottom) }
-                    did.append("scrolled down")
-                } else {
-                    scrolls = 0
-                    guard case .one(let e) = screen.find(a.value), let p = screen.reach(e).point else { return end("\(a.value.prefix(40)) can't be tapped by name") }
-                    // Several keys go faster in one reply of the model.
-                    if screen.sameKeypad(e, e) { return end("it is a keypad") }
-                    if stats.forbid?(e) == true { return end("not in this test") }
-                    try Task.checkCancellation()
-                    try await Agent.phone { try Hand.tap(p, hold: 0.03) }
-                    did.append("tapped \(a.value)")
-                }
-                note(did.last!, from)
+            let a = try await choose(said, s, stats.trace)
+            // A reading that ended meanwhile has the newer positions.
+            if seen != nil, let newer = Eyes.latest { s = newer.screen }
+            let ready = -from.timeIntervalSinceNow
+            Agent.record("quick: \(a.about)")
+            try Task.checkCancellation()
+            let did: String, acts = Date()
+            switch a.move {
+            case .model(let why): return leave(why)
+            case .scroll:
+                guard let p = s?.scroller else { return leave("can't scroll") }
+                try await Agent.phone { try Hand.scroll([p.bottom - p.top], x: p.x, top: p.top, bottom: p.bottom) }
+                did = "Scrolled down."
+            case .open(let name):
+                try await Agent.phone { try Hand.open(apps[name]!) }
+                did = "Opened \(name)."
+            case .tap(let name):
+                guard let s, case .one(let e) = s.find(name), let p = s.reach(e).point else { return leave("can't be tapped by name") }
+                guard e.type != 40, !Agent.dangerous(e.label), stats.forbid?(e) != true else { return leave("not without the model") }
+                try await Agent.phone { try Hand.tap(p, hold: 0.03) }
+                did = "Tapped \(name)."
             }
-            return end("enough steps")
-        } catch is CancellationError { throw CancellationError() } catch {
-            if Task.isCancelled { throw CancellationError() }
-            return end(error.localizedDescription)
+            Agent.record("quick: \(did) \(seen.map { "reading \(Int($0.age * 1000)) ms old" } ?? "no reading"), chosen after \(Int(ready * 1000)) ms, done after \(Int(-from.timeIntervalSinceNow * 1000)) ms")
+            stats.steps += 1
+            stats.trace?.did([did], from: acts)
+            return did
+        } catch {
+            if Task.isCancelled || error is CancellationError { throw CancellationError() }
+            return leave(error.localizedDescription)
         }
     }
 }

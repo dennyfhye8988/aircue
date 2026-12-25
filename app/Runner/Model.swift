@@ -66,7 +66,7 @@ enum Style: String {
     case names
     /// names, and the names on the screen come with each screenshot.
     case listed
-    /// listed, but Quick does the simple steps first.
+    /// listed, but Quick does short commands.
     case quick
     var isPixel: Bool { self == .pixel || self == .raw || self == .mix || byName }
     var byName: Bool { self == .names || lists }

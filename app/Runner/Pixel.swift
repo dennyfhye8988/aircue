@@ -488,10 +488,7 @@ enum Pixel {
         let model = Model(access: access, setup: setup) { Agent.record($0) }
         var input: [JSON] = [["role": "user", "content": "Task: \(task)\n\nScreenshot now:"]]
         if let block = stats.block, block(try await Agent.phone { try Hand.read() }) { throw PhoneError.failed("stopped: this screen must not be sent in this test") }
-        if setup.style == .quick {
-            let past = try await Quick.go(task, stats)
-            if !past.isEmpty { input = [["role": "user", "content": "Task: \(task)\n\nAlready done for you: \(past.joined(separator: ", then ")).\n\nScreenshot now:"]] }
-        }
+        if setup.style == .quick, let did = try await Quick.go(stats.said ?? task, stats) { return (true, did) }
         input.append(try await shot(setup.style, stats.trace))
         for _ in 1...25 {
             if let block = stats.block, block(try await Agent.phone { try Hand.read() }) { throw PhoneError.failed("stopped: this screen must not be sent in this test") }

@@ -36,9 +36,9 @@ struct SettingsPage: View {
             Section {
                 Toggle("Show task details", isOn: $details).tint(Look.toggle)
                 Toggle("Tap by name", isOn: $byName).tint(Look.toggle).onChange(of: byName) { if agent.usesClaude { Claude.shared.configure() } }
-                if byName, Key.load(.openai) != nil { Toggle("Quick steps", isOn: $quick).tint(Look.toggle) }
+                if byName, Key.load(.openai) != nil { Toggle("Quick commands", isOn: $quick).tint(Look.toggle) }
                 ShareLink(item: Agent.log) { Out("Share activity log") }
-            } header: { Text("Debug") } footer: { Foot("Details show the time, turns and tool calls of each task in the conversation. Tap by name is being tried out: tasks may need fewer turns. Quick steps lets a faster OpenAI model do simple taps first, billed to your key. The log holds what you said and how tasks ended.") }
+            } header: { Text("Debug") } footer: { Foot("Details show the time, turns and tool calls of each task in the conversation. Tap by name is being tried out: tasks may need fewer turns. Quick commands lets a faster OpenAI model do short ones such as \"press plus\", billed to your key. The log holds what you said and how tasks ended.") }
             }.listRowBackground(Look.surface)
         }
         .rows().page("Settings")

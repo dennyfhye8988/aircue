@@ -51,6 +51,9 @@ enum Decide {
         guard let key = Key.load(.openai) else { return Agent.record("ended: no OpenAI key") }
         Task.detached {
             do {
+                if plan.contains("judge") { await judge() }
+                if plan.contains("eyes") { for p in [1.2, 0.3] { Agent.record("PAUSE \(p)"); await talk(3, [.quick], pause: p) } }
+                if plan.contains("talk") { await talk(plan.contains("once") ? 1 : 3) }
                 if plan.contains("same") { try await same(key) }
                 if plan.contains("loop") { for round in 1...2 { for t in tasks { await loop(key, t, round) } } }
             } catch { Agent.record("decide: ended: \(error.localizedDescription)") }
@@ -163,5 +166,82 @@ enum Decide {
             let right = s.text.contains(job.end)
             Agent.record("LOOP \(round) \(job.name) | \(why), \(right ? "right" : "WRONG") screen | \(String(format: "%.1f", -began.timeIntervalSinceNow)) s, \(String(format: "%.1f", Double(waited) / 1000)) s of it Decisions | \(log.joined(separator: "; "))")
         } catch { Agent.record("LOOP \(round) \(job.name) | error: \(error.localizedDescription)") }
+    }
+}
+
+/// Short commands, one at a time.
+extension Decide {
+    /// What Quick would do for each sentence. Touches nothing. "model" stands for anything it leaves to the model.
+    static func judge() async {
+        let calc = "com.apple.calculator", settings = "com.apple.Preferences", clock = "com.apple.mobiletimer"
+        let all: [(String, [(String, [String])])] = [
+            (calc, [("press 1", ["1"]), ("press plus", ["Add"]), ("press equals", ["Equals"]), ("hit the divide button", ["Divide"]), ("times", ["Multiply"]), ("seven", ["7"]),
+                    ("clear it", ["All Clear", "Clear"]), ("open settings", ["open app Settings"]), ("what is 15% of 240", ["model"]), ("press 1 and then plus", ["model"]), ("type 125", ["model"]),
+                    ("send a message to mom", ["model"]), ("set a timer for 3 minutes", ["model"]), ("what does the display show", ["model"]), ("never mind", ["model"]),
+                    ("NEW", []), ("minus", ["Subtract"]), ("nine please", ["9"]), ("tap the decimal point", ["Point", "Decimal", "Decimal Separator"]), ("percent", ["Percent"]), ("add 5 and 6", ["model"]), ("start the camera", ["open app Camera"]), ("delete the last digit", ["model"]), ("play some music", ["model", "open app Music"]),
+                    ("FRESH", []), ("push four", ["4"]), ("multiply", ["Multiply"]), ("equals", ["Equals"]), ("start over", ["All Clear", "Clear", "model"]), ("open photos", ["open app Photos"]), ("switch to safari", ["open app Safari"]), ("work out 8 times 9", ["model"]), ("call dad", ["model"]), ("open notes and write milk", ["model"]), ("take a picture", ["model"]), ("one two three", ["model"]), ("thank you", ["model"])]),
+            (settings, [("general", ["General"]), ("open the camera settings", ["Camera"]), ("scroll down", ["(scroll down)"]), ("go to the calculator", ["open app Calculator"]),
+                        ("is auto-capitalization on", ["model"]), ("turn on airplane mode", ["model"]), ("open general and then keyboard", ["model"]), ("go back", ["model"]), ("open keyboard settings", ["model", "General"]),
+                        ("NEW", []), ("show me accessibility", ["Accessibility"]), ("further down", ["(scroll down)"]), ("make the text bigger", ["model"]), ("which iOS version do I have", ["model"]), ("turn off bluetooth", ["model"]),
+                        ("FRESH", []), ("tap on camera", ["Camera"]), ("go into general", ["General"]), ("how much battery is left", ["model"]), ("turn on dark mode", ["model"]), ("change my wallpaper", ["model"]), ("search", ["Search"])]),
+            (clock, [("go to the timer tab", ["Timers"]), ("stopwatch", ["Stopwatch"]), ("open alarms", ["Alarms"]), ("start the stopwatch", ["model"]), ("wake me up at 7", ["model"]), ("open notes", ["open app Notes"]),
+                     ("FRESH", []), ("alarm", ["Alarms"]), ("show the stopwatch", ["Stopwatch"]), ("start the timer", ["model"]), ("stop the alarm", ["model"]), ("time in Tokyo", ["model"]), ("back to settings", ["open app Settings"])]),
+        ]
+        var good = 0, n = 0, took: [Int] = []
+        for (app, list) in all {
+            do {
+                try await Agent.phone { try Bench.reset(app); try Hand.open(app) }
+                let s = try await Agent.phone { try Hand.settled() }
+                for (said, right) in list {
+                    if right.isEmpty { Agent.record("JUDGE \(said)"); continue }
+                    let from = Date(), a = try await Quick.choose(said, s), ms = Int(-from.timeIntervalSinceNow * 1000)
+                    let got: String
+                    switch a.move {
+                    case .model: got = "model"
+                    case .scroll: got = "(scroll down)"
+                    case .open(let n): got = "open app \(n)"
+                    case .tap(let n): if case .one(let e) = s.find(n), e.type != 40, !Agent.dangerous(e.label) { got = n } else { got = "model" }
+                    }
+                    let model = got == "model", ok = right.contains(got)
+                    n += 1; if ok { good += 1 }; took.append(ms)
+                    Agent.record("JUDGE \(ok ? "ok   " : model ? "asks " : "WRONG") \(said) -> \(a.about)")
+                }
+            } catch { Agent.record("JUDGE error: \(error.localizedDescription)") }
+        }
+        Agent.record("JUDGE \(good) of \(n), median \(took.sorted()[max(0, took.count / 2)]) ms")
+    }
+
+    /// The same commands with pauses, as if spoken, with the model alone and with Quick.
+    static func talk(_ rounds: Int, _ styles: [Style] = [.listed, .quick], pause: Double = 1.2) async {
+        guard let key = Key.load(.openai) else { return }
+        Eyes.start()
+        defer { Eyes.stop() }
+        let sets: [(String, String, [String])] = [
+            ("sum", "com.apple.calculator", ["open calculator", "press 1", "press plus", "press 1", "press equals"]),
+            ("page", "com.apple.Preferences", ["open settings", "open general", "open about"]),
+        ]
+        for round in 1...rounds {
+            for (name, app, list) in sets {
+                for style in round % 2 == 1 ? styles : styles.reversed() {
+                    do { try await Agent.phone { try Bench.reset(app) } } catch { Agent.record("SKIPPED \(name): \(error.localizedDescription)"); continue }
+                    var past: [Past] = []
+                    for said in list {
+                        try? await Task.sleep(for: .seconds(pause))
+                        let stats = Agent.Stats(), began = Date()
+                        stats.said = said
+                        stats.forbid = { $0.type == 40 || $0.type == 41 && app != "com.apple.calculator" }
+                        var how: String
+                        do { how = try await Agent.shared.loop(Words.task(said, "en-US", byVoice: true, after: past), .key(key), Setup(model: "gpt-6.1-terra", effort: "low", style: style), stats).1 } catch { how = "error: \(error.localizedDescription)" }
+                        let all = -began.timeIntervalSinceNow, touch = Hand.acted.timeIntervalSince(began)
+                        past = Past.recent(past + [Past(said: [said], how: how)])
+                        Agent.record("TALK " + String(decoding: try! JSONSerialization.data(withJSONObject: ["set": name, "style": style.rawValue, "round": round, "said": said, "touch": touch, "all": all, "turns": stats.turns, "how": how.prefix(80).description] as JSON), as: UTF8.self))
+                    }
+                    let s = try? await Agent.phone { try Hand.settled() }
+                    if name == "sum" { Agent.record("SUM " + (s?.elements.filter { ![9, 20].contains($0.type) }.map { "\($0.type) [\($0.label)] [\($0.value)]" }.joined(separator: " | ") ?? "")); try? await Agent.phone { try Hand.jpeg() }.write(to: Agent.log.deletingLastPathComponent().appendingPathComponent("sum.jpg")) }
+                    let right = name == "sum" ? s?.elements.contains { $0.type == 1 && $0.value == "2" } == true : s?.elements.contains { $0.label.hasPrefix("iOS Version") || $0.label == "Model Name" } == true
+                    Agent.record("END \(name) \(style.rawValue) \(round) right=\(right)")
+                }
+            }
+        }
     }
 }

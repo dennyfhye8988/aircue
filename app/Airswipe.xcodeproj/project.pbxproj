@@ -24,6 +24,7 @@
 		783134D4A7277BBFD26F86F5 /* Words.swift in Sources */ = {isa = PBXBuildFile; fileRef = 700954B05E710BA0E16B2126 /* Words.swift */; };
 		7FB2A0D0666254A002DCEB1A /* Screen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9330B4291BB5677EA3305918 /* Screen.swift */; };
 		8CD86019A312F84B99D95F55 /* Bright.swift in Sources */ = {isa = PBXBuildFile; fileRef = B972A8697A2FAA7C1761089F /* Bright.swift */; };
+		A905CA7E0C6810EB3FE2C56A /* Eyes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E14B4BAEB627802FD9A808ED /* Eyes.swift */; };
 		ABF214C95CAD0C5799B53C9C /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1063101D27A24E3D83468D78 /* Model.swift */; };
 		BAAB1513373793C826BFD69F /* Pixel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 084641DCBE3614F9518B3AFF /* Pixel.swift */; };
 		BC7DD096E3E8CA430E769A14 /* Provider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 061EF5FDB89345B3A5A2213B /* Provider.swift */; };
@@ -60,6 +61,7 @@
 		AA7E114F4E1BE80199187B5E /* Airswipe.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = Airswipe.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B972A8697A2FAA7C1761089F /* Bright.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bright.swift; sourceTree = "<group>"; };
 		BA9E0B44145F5E47DF4E258F /* Login.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Login.swift; sourceTree = "<group>"; };
+		E14B4BAEB627802FD9A808ED /* Eyes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Eyes.swift; sourceTree = "<group>"; };
 		E5993C65258376C0E1EDC4E8 /* Chat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chat.swift; sourceTree = "<group>"; };
 		F0BEBE5843243926664D41B3 /* Vocabulary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vocabulary.swift; sourceTree = "<group>"; };
 		F893BF4DD7314AB70D8163FD /* Claude.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Claude.swift; sourceTree = "<group>"; };
@@ -77,6 +79,7 @@
 				F893BF4DD7314AB70D8163FD /* Claude.swift */,
 				7075F73C4A9054C6234BCAFC /* Conversation.swift */,
 				716060C37E4DE1BC578B6F45 /* Decide.swift */,
+				E14B4BAEB627802FD9A808ED /* Eyes.swift */,
 				116D79BB19D4D2662830B76C /* Local.swift */,
 				BA9E0B44145F5E47DF4E258F /* Login.swift */,
 				1D3757F5E4655A98D96A8E1B /* Look.swift */,
@@ -194,6 +197,7 @@
 				C132414C8F1B628F6B3C9DB9 /* Claude.swift in Sources */,
 				D23AC6D44ECAAE5969B7CBC7 /* Conversation.swift in Sources */,
 				1981F816516B97F82A27F2F3 /* Decide.swift in Sources */,
+				A905CA7E0C6810EB3FE2C56A /* Eyes.swift in Sources */,
 				6A059DA2CC40672E7E1112D4 /* Local.swift in Sources */,
 				37E4793FC677DDDBC2477563 /* Login.swift in Sources */,
 				0FCBBE00A288382E829F740F /* Look.swift in Sources */,

@@ -96,7 +96,7 @@ private struct Details: View {
                 .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityHint(open ? "Hides the turns" : "Shows the turns")
                 if open {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(trace.model)
+                        Text(trace.models)
                         if trace.both(now) >= 0.05 { Text("Saved by overlapping: \(Trace.time(trace.both(now)))") }
                         Text("Starting and waiting: \(Trace.time(trace.other(now)))")
                     }

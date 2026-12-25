@@ -19,6 +19,8 @@ struct Trace: Identifiable {
         var calls: [String] = []
         var actions: [Action] = []
         var sent = 0, cached = 0, received = 0
+        /// Asked of Decisions. See Quick.
+        var quick = false
 
         func model(_ now: Date) -> Double { (replied ?? now).timeIntervalSince(asked) }
         var tools: Double { actions.reduce(0) { $0 + $1.seconds } }
@@ -35,6 +37,12 @@ struct Trace: Identifiable {
     /// Before the first turn.
     var start: [Action] = []
     var turns: [Turn] = []
+
+    /// Who answered: Decisions, the model, or both.
+    var models: String {
+        let quick = turns.contains(where: \.quick), own = turns.isEmpty || turns.contains { !$0.quick }
+        return ((quick ? ["gpt-6-luna · Decisions"] : []) + (own ? [model] : [])).joined(separator: ", then ")
+    }
 
     func total(_ now: Date) -> Double { (ended ?? now).timeIntervalSince(began) }
     func thinking(_ now: Date) -> Double { turns.reduce(0) { $0 + $1.model(ended ?? now) } }
@@ -66,7 +74,7 @@ final class Recorder: @unchecked Sendable {
     private func last(_ f: @escaping (inout Trace.Turn) -> Void) { change { if !$0.turns.isEmpty { f(&$0.turns[$0.turns.count - 1]) } } }
 
     /// The model is asked.
-    func turn() { change { $0.turns.append(.init(asked: Date())) } }
+    func turn(quick: Bool = false) { change { $0.turns.append(.init(asked: Date(), quick: quick)) } }
     func firstStep() { last { if $0.first == nil { $0.first = Date() } } }
     /// Its reply is complete, or broke off.
     func replied(_ calls: [String], sent: Int = 0, cached: Int = 0, received: Int = 0) {
