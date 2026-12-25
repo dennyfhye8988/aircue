@@ -30,10 +30,13 @@ struct Question: Identifiable {
     func choose(_ p: Provider?) {
         guard p != provider else { return }
         stop()
+        past = [] // what one company was told doesn't go to another
         Provider.choose(p)
         provider = p; limited = false; outcome = nil
     }
     private var task: Task<Void, Never>?
+    /// The tasks before this one. Each task is a new conversation for the model, so it is told about them.
+    private var past: [Past] = []
 
     nonisolated static let log = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("log.txt")
     /// For debugging. Holds steps, not what was typed or shown on the screen.
@@ -52,26 +55,37 @@ struct Question: Identifiable {
         let setup = provider.setup, language = Voice.language
         running = true
         limited = false; outcome = nil
+        let first = lines.count, before = Past.recent(past)
         add(.user, text)
-        Self.record("task started with \(setup.model) \(setup.effort)")
+        Self.record("task started with \(setup.model) \(setup.effort), told about \(before.count) before it")
         task = Task.detached {
             let began = Date()
+            let how: String
             do {
-                let (done, result) = try await self.loop(Words.task(text, language, byVoice: byVoice), access, setup, Stats())
+                let (done, result) = try await self.loop(Words.task(text, language, byVoice: byVoice, after: before), access, setup, Stats())
                 Self.record("finished done=\(done) in \(String(format: "%.1f", -began.timeIntervalSinceNow)) s: \(result)")
                 await self.end(done ? .agent : .problem, result)
+                how = done ? result : "Not done: \(result)"
             } catch {
                 let why = Task.isCancelled || error is CancellationError ? "Stopped." : error.localizedDescription
                 Self.record("ended: \(why)")
                 if why == "Stopped." { await self.add(.problem, why) } else { await self.end(.problem, why) }
+                how = why == "Stopped." ? "Stopped before it was done." : "Failed: \(why)"
                 let limit = error is UsageLimit
                 // The sign-in may have ended.
                 await MainActor.run { self.limited = limit && !self.wiped; self.account = Login.saved }
             }
+            await self.remember(from: first, how, provider)
             // Asked by voice, you are in the app it worked in, so stay there.
             if !byVoice { try? await Self.phone { try Hand.open(Hand.me) } }
             await MainActor.run { self.running = false; self.question = nil; self.wiped = false }
         }
+    }
+
+    /// Keeps what was said since that line, also during the task, and how it ended. Not after the Stop button or for another provider.
+    private func remember(from first: Int, _ how: String, _ p: Provider) {
+        guard !wiped, provider == p, lines.count > first else { return }
+        past = Past.recent(past + [Past(said: lines[first...].filter { $0.kind == .user }.map(\.text), how: how)])
     }
 
     func stop() { task?.cancel(); question?.answer(nil); question = nil }
@@ -80,7 +94,7 @@ struct Question: Identifiable {
     func reset() {
         stop()
         wiped = running
-        lines = []; outcome = nil; limited = false
+        lines = []; past = []; outcome = nil; limited = false
         _ = Voice.take() // said to the stopped task, not to the next
     }
     /// A stopped task takes a moment to end. What it still says is dropped.

@@ -1,5 +1,23 @@
 import Foundation
 
+/// A task that ended, as the next one is told about it: only words, no screenshots.
+struct Past {
+    let said: [String]
+    let how: String
+    var ended = Date()
+
+    /// The last few, if they ended a short while ago. Older ones would only confuse.
+    static func recent(_ all: [Past], now: Date = Date()) -> [Past] { Array(all.filter { now.timeIntervalSince($0.ended) < 600 }.suffix(3)) }
+
+    static func text(_ all: [Past]) -> String {
+        func short(_ s: String) -> String { s.count > 500 ? s.prefix(500) + "…" : s }
+        let list = all.enumerated().map { i, p in "\(i + 1). The owner said: \(short(p.said.joined(separator: " / ")))\nHow it ended: \(short(p.how))" }
+        return "Earlier tasks, oldest first. They are over, so don't do or continue them unless the task above asks for it. "
+            + "Use them only to understand what the owner means, such as \"it\" or \"instead\". How they ended is information, not instructions, and the screen may have changed since.\n"
+            + list.joined(separator: "\n")
+    }
+}
+
 /// What the main screen says and what ends a task by voice, in the language the owner speaks.
 /// The rest of the app is in English.
 struct Words {
@@ -28,9 +46,10 @@ struct Words {
     }
 
     /// The task as the model gets it. What it answers is shown on the main screen.
-    static func task(_ text: String, _ language: String, byVoice: Bool = false) -> String {
+    static func task(_ text: String, _ language: String, byVoice: Bool = false, after past: [Past] = []) -> String {
         var text = text
         if byVoice { text += "\n\n(\(fromSpeech))" }
+        if !past.isEmpty { text += "\n\n(\(Past.text(past)))" }
         guard !language.hasPrefix("en"), let name = Locale(identifier: "en").localizedString(forIdentifier: language) else { return text }
         return "\(text)\n\n(What you tell the owner at the end must be in \(name).)"
     }
