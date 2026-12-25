@@ -123,7 +123,7 @@ import Speech
             guard self.analyzer === analyzer else { return } // stopped meanwhile
             if let file { try feed(file, format: format) } else { try listen(format: format) }
             heardAt = Date()
-            if Provider.quick { Eyes.start() }
+            if Agent.shared.provider?.setup.style == .quick { Eyes.start() }
             Self.play(1113)
             Self.record("listening (\(locale.identifier))")
             Task { await watch(analyzer) }

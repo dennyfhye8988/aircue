@@ -96,7 +96,6 @@ private struct Details: View {
                 .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityHint(open ? "Hides the turns" : "Shows the turns")
                 if open {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(trace.models)
                         if trace.both(now) >= 0.05 { Text("Saved by overlapping: \(Trace.time(trace.both(now)))") }
                         Text("Starting and waiting: \(Trace.time(trace.other(now)))")
                     }
@@ -104,7 +103,7 @@ private struct Details: View {
                     if !trace.start.isEmpty { part("Before turn 1", "") { actions(trace.start) } }
                     ForEach(Array(trace.turns.enumerated()), id: \.offset) { i, t in
                         part("Turn \(i + 1)", t.calls.joined(separator: ", ")) {
-                            line("model", t.model(now))
+                            line(t.by ?? trace.model, t.model(now))
                             if let first = t.first { line("first step after", first.timeIntervalSince(t.asked), soft: true) }
                             if t.sent > 0 { Text("\(Trace.count(t.sent)) tokens in (\(Trace.count(t.cached)) cached), \(Trace.count(t.received)) out").foregroundStyle(Look.soft) }
                             actions(t.actions)

@@ -38,13 +38,13 @@ enum Quick {
 
     /// What it would do for these words on this screen, and how sure it is. No touch.
     static func choose(_ said: String, _ s: Screen?, _ trace: Recorder? = nil) async throws -> (move: Move, about: String) {
-        trace?.turn(quick: true)
+        trace?.turn(by: "Decisions")
         do {
             let a = try await weigh(said, s)
             let why: String? = if case .model(let w) = a.move { w } else { nil }
-            trace?.replied(["Decisions" + (why.map { ": \($0)" } ?? "")], sent: a.sent, cached: a.cached)
+            trace?.replied(why.map { ["handed over: \($0)"] } ?? [], sent: a.sent, cached: a.cached)
             return (a.move, a.about)
-        } catch { trace?.replied(["Decisions: no answer"]); throw error }
+        } catch { trace?.replied(["handed over: no answer"]); throw error }
     }
 
     private static func weigh(_ said: String, _ s: Screen?) async throws -> (move: Move, about: String, sent: Int, cached: Int) {
