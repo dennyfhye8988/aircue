@@ -135,6 +135,12 @@ Only if a computer or a personal agent should use the phone without the cable. T
 
 </details>
 
+## Contributing
+
+Contributions are welcome. [Open an issue](https://github.com/nicorobinreal/airswipe/issues) or send a pull request.
+
+Did an agent set up Airswipe for you? Ask it to tell us how it went. What was slow, unclear or failed helps us the most.
+
 ## More
 
 - [Set up a computer](docs/guides/master.md) and [add more computers](docs/guides/runner.md), written for agents
