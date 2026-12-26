@@ -260,21 +260,10 @@ private struct MicrophonePage<Words: View, Buttons: View>: View {
 }
 
 extension View {
-    /// A page with a way back. orb: with the logo next to the title.
-    func page(_ title: String, large: Bool = true, orb: Bool = false) -> some View {
+    /// A page with a way back.
+    /// iOS draws the title, so that it moves with its page. A view in the bar would stay until the next page is in.
+    func page(_ title: String, large: Bool = true) -> some View {
         foregroundStyle(Look.ink).frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.ground.ignoresSafeArea())
             .navigationTitle(title).navigationBarTitleDisplayMode(large ? .large : .inline)
-            .toolbar {
-                if large {
-                    ToolbarItem(placement: .largeTitle) {
-                        HStack {
-                            Text(title).font(.largeTitle.weight(.semibold)).tracking(-0.8).foregroundStyle(Look.ink).accessibilityAddTraits(.isHeader)
-                            Spacer()
-                            if orb { Orb().frame(width: 44, height: 44) }
-                        }
-                        .padding(.horizontal, 8)
-                    }
-                }
-            }
     }
 }

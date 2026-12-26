@@ -11,6 +11,9 @@ struct SettingsPage: View {
     @AppStorage("quick") private var quick = false
     /// Observed, so that the row changes with it. The same default as Voice.language.
     @AppStorage("language") private var language = "en-US"
+    /// Where the list is, and the room above it: now, and with the large title.
+    @State private var at = CGPoint.zero
+    @State private var room: CGFloat = 0
 
     var body: some View {
         Form {
@@ -41,7 +44,11 @@ struct SettingsPage: View {
             } header: { Head("Debug") } footer: { Foot("Details show the time, turns and tool calls of each task in the conversation. Tap by name is being tried out: tasks may need fewer turns. Quick commands lets a faster OpenAI model do short ones such as \"press plus\", billed to your key. The log holds what you said and how tasks ended.") }
             }.listRowBackground(Look.surface).listRowSeparatorTint(Look.line)
         }
-        .toggleStyle(Switch()).rows().page("Settings", orb: true)
+        .toggleStyle(Switch()).rows()
+        // Next to the title, and scrolls and fades away with it. In the page and not in the bar: see page.
+        .onScrollGeometryChange(for: CGPoint.self) { CGPoint(x: $0.contentInsets.top, y: $0.contentOffset.y) } action: { at = $1; room = max(room, $1.x) }
+        .overlay(alignment: .topTrailing) { Orb().frame(width: 44, height: 44).padding(.trailing, 24).offset(y: -48 - at.y - at.x).opacity(1.0 - Double(at.y + room) / 44).allowsHitTesting(false).accessibilityHidden(true) }
+        .page("Settings")
     }
 }
 

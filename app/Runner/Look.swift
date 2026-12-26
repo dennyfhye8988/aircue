@@ -23,6 +23,12 @@ enum Look {
     /// A switch that is off.
     static let off = color(0x7C8C91, 0x71848A)
     static let danger = color(0xB8300B, 0xFF8D69)
+
+    /// The titles of pages, which iOS draws.
+    @MainActor static func titles() {
+        let size = UIFont.preferredFont(forTextStyle: .largeTitle).pointSize
+        UINavigationBar.appearance().largeTitleTextAttributes = [.font: UIFont.systemFont(ofSize: size, weight: .semibold), .kern: -0.8, .foregroundColor: UIColor(ink)]
+    }
 }
 
 struct Filled: ButtonStyle {

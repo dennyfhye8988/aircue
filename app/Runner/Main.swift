@@ -106,6 +106,7 @@ final class Main: XCTestCase {
 
     @MainActor private func show() {
         guard window == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        Look.titles()
         let w = ChatWindow(windowScene: scene)
         w.rootViewController = UIHostingController(rootView: Root())
         w.windowLevel = .normal + 1
