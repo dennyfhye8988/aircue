@@ -1,6 +1,6 @@
-# airswipe — remote iPhone automation over Tailscale: implementation plan
+# How airswipe works
 
-Dec 15, 2026 · @Albin · revised after feasibility tests on a real phone
+For people who work on it. This is about control from a computer; the app's own assistant is in `app/Runner`.
 
 ## Summary
 
@@ -10,43 +10,26 @@ How it works:
 
 1. Your main computer (the **master**) pairs with the phone, signs the control app and shares both with your other computers (the **runners**).
 2. A small background program (the **daemon**) on each computer opens an encrypted tunnel to the phone over Tailscale.
-3. The daemon starts **WebDriverAgent (WDA)** on the phone. WDA performs the taps, screenshots and typing.
+3. The daemon starts the airswipe app on the phone. It answers the requests of **WebDriverAgent (WDA)**, and does the taps, screenshots and typing. Below, "WDA" means this app.
 4. A lock on the phone stops two computers from using it at the same time.
 
 **Main use:** the owner asks an agent for something from the phone itself, for example in a chat app, and the agent then carries it out on that same phone. It's a personal phone with a passcode, and the owner is usually holding it.
 
-**Status:** setup, signing, the daemon and the CLI work on an iPhone 15 Pro with iOS 26.5.2 (milestones M0 to M5, except changes to the Apple account). The daemon also works on Linux. Packaging is next.
+Numbers on this page were measured in December 2026 with an iPhone 15 Pro on iOS 26.5.2. The notes from those tests are in `docs/m0.md` to `docs/m5.md`; some describe parts that have changed since.
 
-## Feasibility results
-
-Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rights.
+## What the phone allows
 
 | Question | Result |
 | --- | --- |
-| Connect to the phone over Tailscale | Works, about 0.5 s from the Mac and 1.2 s from a Linux VM |
+| Connect over Tailscale | About 0.5 s from a Mac and 1.2 s from a Linux VM. Also through Tailscale's SOCKS5 proxy alone |
 | Two tunnels with the same identity | Both keep working, including when opened at the same moment |
 | Copy the pairing record to another computer | Fails with the key alone. Works when the original computer's host identifier is included |
 | Phone lock (AFC `FILE_LOCK`) between two computers | Works both ways; a normal release is seen in under 0.5 s |
-| Lock release after `kill -9` of the holder | 31 s (three runs) |
-| Lock release after the holder loses its network | 30 s (one run) |
-| Mount the developer disk image through the tunnel | Works, about 6 s the first time |
-| Start WDA through the tunnel | Works, ready in about 1 s |
-| Control through the tunnel | Works: home, screenshot (0.16 s), find element (0.4 s), tap (1.4 s) |
-| Hold WDA for 60 s, with 20 s idle | 36 of 36 requests succeeded |
-| Connect using only Tailscale's SOCKS5 proxy | Works (VM with no Tailscale interface). WDA itself was not run this way |
+| Lock release after the holder is killed or loses its network | About 30 s |
 
-**Surprises that changed the plan**
-
-- **WDA needs a recent version.** The older WDA on the phone (a 9.8.0-era fork) couldn't bind to the tunnel's IPv6 address and aborted. Appium's 16.15.3 uses different networking code and binds to it without a patch (gate G2).
-- **WDA has no password.** When the older version was listening on every interface, it accepted direct connections on the phone's Tailscale address with no pairing key.
-- **`tailscale ping` is not a health check.** It failed from the Mac while connections worked, and succeeded from a VM whose connections were blocked by access rules. Always test with a TCP connection to the pairing port.
-
-**Known from earlier testing**
-
-- **The phone must be on Wi-Fi with internet access.** On mobile data alone, the phone is reachable but refuses the pairing port. See [Wi-Fi requirement](#wi-fi-requirement).
-- **iOS asks for the passcode** ("Enable UI Automation") before the first WDA start. Later starts that day didn't ask again. Developers report that it returns after hours or days. Whether a restart always brings it back is untested.
-
-**Not tested:** WDA from Go (the tests above used Python; G1 then confirmed the connection in Go), iOS versions other than 26.5.2, a locked or restarted phone, real containers, sessions over one minute.
+- **WDA has no password.** Whoever reaches its ports controls the phone, so it only listens inside the tunnel.
+- **`tailscale ping` is not a health check.** It can fail while connections work, and succeed while access rules block them. Test with a TCP connection to the pairing port.
+- **iOS asks for the passcode** ("Enable UI Automation") before the first start. Developers report that it comes back after hours or days.
 
 ## Decisions
 
@@ -57,12 +40,12 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 | Signing | airswipe signs a prebuilt app itself, without Xcode. `airswipe install` and `wda up` get a new profile from Apple when needed, on runners too. Only `airswipe login` can make a certificate |
 | WDA | Our own app, `app/`, answers WDA's HTTP API |
 | Locking | The AFC lock on the phone, between computers. No central lock and no lease file |
-| Several agents on one computer | Allowed, but not coordinated in v1. The user makes sure they don't use one phone at once |
+| Several agents on one computer | Allowed, but not coordinated. The user makes sure they don't use one phone at once |
 | Phone | The owner's personal phone, with its passcode kept. The owner is present to unlock it and approve prompts |
 | Phone state during a task | Unlocked, joined to a Wi-Fi network and connected to Tailscale. Anything else gives a clear error |
 | Network | The phone must be on Wi-Fi with internet. When travelling, use a hotspot from a second device. Mobile data alone isn't supported |
-| iOS versions | 26.4 or later. Only 26.5.2 is tested so far |
-| pymobiledevice3 | Reference for behaviour only. It is GPLv3: do not copy or translate its code |
+| iOS versions | 26.4 or later |
+| pymobiledevice3 | Reference for behaviour only. It is GPLv3: don't copy or translate its code |
 
 ## Scope
 
@@ -71,7 +54,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 - One-time setup over the cable: trust, Developer Mode, pairing, Tailscale link, WDA signing and install.
 - Tunnels over Tailscale without admin rights, on demand, with idle shutdown.
 - Syncing pairing records, the Apple login and the signing key from the master to runners.
-- A Bun CLI with `--json` output for agents, and a Go daemon built on a fork of go-ios.
+- A Bun CLI with `--json` output for agents, and a Go daemon built on go-ios with a patch.
 - macOS and Linux, arm64 and x64, for runners and the master.
 
 **Not in scope**
@@ -88,7 +71,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 - **Phone:** reached on two TCP ports at its Tailscale IP: the pairing port (usually 49152) and a tunnel port chosen per connection. Everything else runs inside the tunnel.
 - **Master:** a Mac or a Linux computer. Does onboarding and the Apple login, and serves records with `airswipe sync serve`.
 
-**Network listeners:** by default, the master's sync port is the only TCP port `airswipe` opens. `airswipe wda forward` opens a localhost port when the user asks for one. go-ios's userspace tunnel also opens a localhost port, with no authentication; the fork must replace that with in-process dialing (see M1).
+**Network listeners:** by default, the master's sync port is the only TCP port `airswipe` opens. `airswipe wda forward` opens a localhost port when the user asks for one. go-ios's own tunnel opens another one without authentication, so our patch connects inside the process instead.
 
 **Repo layout**
 
@@ -98,11 +81,13 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 /go-ios   our patch for go-ios, and the script that fetches it
 /app      the airswipe app for the phone. Building it needs Xcode
 /apple    airswipe-apple, which talks to Apple (Rust)
-/spikes   throwaway test scripts
-/docs     design and protocol notes, M0 findings
+/site     the website
+/skills   the skill that `airswipe skill` prints
+/docs     setup guides, and notes from tests
+/spikes   small programs from the first tests
 ```
 
-**go-ios fork:** keep patches small and suitable for upstream. go-ios already has pair-verify, the TCP listener request, the TLS-PSK tunnel, the gVisor network stack, disk image mounting and XCUITest launch. `internal/apple` uses its signing.
+**go-ios patch:** keep it small and suitable for upstream. go-ios already has pair-verify, the TCP listener request, the TLS-PSK tunnel, the gVisor network stack, disk image mounting and XCUITest launch. `internal/apple` uses its signing.
 
 ## Protocol
 
@@ -118,7 +103,7 @@ Tested Dec 15, 2026 with pymobiledevice3 11.77.1, with no cable and no admin rig
 8. A gVisor stack per tunnel turns the packets into TCP connections.
 9. The RSD handshake at `serverRSDPort` lists the phone's services and ports.
 
-If pair-verify fails, the daemon must stop with an error. go-ios falls back to a new pairing; disable that everywhere except the onboarding step.
+If pair-verify fails, the daemon stops with an error. go-ios would fall back to a new pairing, which our patch only allows during onboarding.
 
 **Pairing record** (`pairing/<udid>.json`, mode 0600)
 
@@ -142,7 +127,7 @@ Anyone with this file has developer access to the phone. All runners share one i
 
 - **Taking over the screen:** WDA leaves the app the owner is in. By default the phone stays where the task ended. With `--return`, `wda up` records the app in front before it starts WDA, and `wda down` or the idle timeout returns to it, or goes to the Home Screen if that app is blocked.
 - **Passcode prompt:** WDA waits up to 60 s for approval. If it isn't ready after 5 s, send a progress event saying "If the phone asks, enter the passcode to allow UI Automation". If it times out, return `needs_human`.
-- **Locking:** if the phone is locked during a task, stop sending input and return `needs_human`. Check whether WDA can keep the screen awake without changing the owner's Auto-Lock setting.
+- **Locking:** if the phone is locked during a task, stop sending input and return `needs_human`.
 - **Stopping:** `wda down` on the runner that holds the session stops it at once. Locking the phone must also stop input.
 - **Blocked apps:** `apps.blocked` is a list of bundle IDs, such as banking, e-ID and authenticator apps. The daemon refuses to launch them, and refuses input, screenshots and video while one is in front. Two sources are checked before each request, iOS's own app reports and WDA, and either can refuse; so does a failed check. A running video stream is checked every second. Screen recording is off while any app is blocked. It prevents mistakes. It doesn't stop someone who has the pairing record, and opening an app between the check and the action can slip past it.
 
@@ -150,7 +135,7 @@ Anyone with this file has developer access to the phone. All runners share one i
 
 The phone must be on Wi-Fi with internet access. The pairing service doesn't listen when the phone uses only mobile data. When travelling, use a hotspot from a second device or a small 4G/5G router (expected to work, not tested). The phone's own hotspot isn't enough.
 
-Results from Dec 15:
+Results:
 
 | Phone's network | Tailscale | Pairing service |
 | --- | --- | --- |
@@ -162,13 +147,13 @@ Results from Dec 15:
 | Same USB network, then its internet was cut | Not reachable | Still running |
 | Sharing its own mobile data with the Mac | Works | Not running |
 
-An ESP32 giving the phone a network without internet was considered and dropped. In no test did the pairing service run while Tailscale used mobile data. With the USB network's internet cut, the phone didn't switch to mobile data.
+In no test did the pairing service run while Tailscale used mobile data. With the USB network's internet cut, the phone didn't switch to mobile data.
 
 ## The app and signing
 
-The daemon passes `USE_IP=<serverAddress>` at launch; the main server (port 8100) and the video stream (port 9100) both bind to that tunnel address. After every change to the servers in the app, repeat the G2 port checks. They have no password, so binding to the tunnel is what keeps them private.
+The daemon passes `USE_IP=<serverAddress>` at launch; the main server (port 8100) and the video stream (port 9100) both bind to that tunnel address. After every change to the servers in the app, check that both ports are refused on the phone's Tailscale and Wi-Fi addresses. They have no password, so binding to the tunnel is what keeps them private.
 
-`airswipe login` and `airswipe install` sign a prebuilt app with any Apple account, also a free one. At first the master built and signed the app with Xcode, and a companion app started it after a restart; both are gone. Their apps stay on the phone until its owner deletes them.
+`airswipe login` and `airswipe install` sign a prebuilt app with any Apple account, also a free one.
 
 - `app/package.sh` builds `airswipe.ipa`, signed only ad hoc. `app/PIN` is its version; every change to the app must raise it. A phone with a newer version is left alone.
 - `apple/` is `airswipe-apple`, a small Rust program that talks to Apple with the isideload library. The service runs it; the login and the key are in `apple/` in the data folder. The password is never saved.
@@ -180,7 +165,7 @@ The daemon passes `USE_IP=<serverAddress>` at launch; the main server (port 8100
 - Sync shares the login, the "Mac" it belongs to, the certificate with its key, the profile and the signed app. Runners get new profiles themselves, and keep their own if it lasts longer than the master's. They can't make a certificate. A runner with an older app than the master must be updated first. Whoever may sync can therefore sign as the account.
 - After every start of the app's test, the service ends iOS's AutomationModeUI once. iOS never removes that app's touch listeners from earlier tests, and about 30 of them made scrolling lag. `airswipe device fix-lag` does the same at any time.
 
-**Tested:** getting a profile, signing, installing, and renewing with only a new profile, with a free account. **Not tested:** a paid account, a new certificate after the old one expired, and a real second computer.
+**Tested:** getting a profile, signing, installing, and renewing with only a new profile, with a free account. **Not tested:** a paid account, and a new certificate after the old one expired.
 
 ## Commands
 
@@ -267,7 +252,7 @@ HTTP/1.1 on one Unix socket per user.
 - A second `up` for the same phone waits for the one in progress, then reports that it's already up.
 - If the client disconnects during `up`, the start is cancelled and the phone released. Stopping the command must give the phone back.
 - `down` during `up` cancels it and releases everything.
-- v1 doesn't track which agent started a session: any local client can run `down`. This is a known limitation.
+- It doesn't track which agent started a session: any local client can run `down`. This is a known limitation.
 
 ## Onboarding
 
@@ -381,106 +366,30 @@ All secrets are mode 0600 in 0700 folders. Logs must never contain keys, pairing
 
 Environment variables override these (`AIRSWIPE_MASTER`, `AIRSWIPE_NETWORK`, …). The daemon refuses to start with an unknown setting, so a misspelled `apps.blocked` can't go unnoticed.
 
-## Milestones
+## Releases
 
-Build in order. Each ends with something that runs on the real phone. Record results in `/docs`.
-
-**M0 — Remaining gates**
-
-| Gate | Pass | If it fails |
-| --- | --- | --- |
-| **G1: Go connection. Passed Dec 15** (see `docs/m0.md`). go-ios opens the tunnel directly to the phone's Tailscale IP and lists services | 10 of 10 attempts connect within 5 s | Compare with pymobiledevice3's messages; fix the fork before continuing |
-| **G2: Private WDA. Passed Dec 15** (see `docs/m0.md`). Unmodified WDA 16.15.3 binds to the tunnel address | `/status` and the video stream work in the tunnel; 8100 and 9100 are refused on the phone's Tailscale and Wi-Fi addresses | Bind to every interface, require the access rule above, and document the Wi-Fi risk. Ask the user first |
-| **G3: go-ios signing. Passed Dec 15** (see `docs/m0.md`). Sign Appium's ready-made WDA, including its nested test bundle, with the API key, and install it through the tunnel | WDA starts and answers `/status` | If the ready-made build is the problem, use our Xcode build. If signing is, sign with `codesign` on the Mac master, still using go-ios for the profile |
-
-G1 to G3 must pass before the rest is built.
-
-**M1 — go-ios fork. Done Dec 15** (see `docs/m1.md`)
-
-- [x] `RPPairing` framing for a direct TCP connection to a known address. go-ios currently uses RemoteXPC here. Start from the G1 patch.
-- [x] Replace the localhost forwarder with in-process dialing through gVisor. This changes how every go-ios service connects.
-- [x] Replaceable dialer for the outer connections.
-- [x] Test it with SOCKS5 (a small local proxy, see `docs/m2.md`).
-- [x] Test it on Linux.
-- [x] Our pairing record format, with `host_identifier`; no automatic pairing.
-- [x] AFC `FILE_LOCK`.
-- [x] Done when: a Go test program connects, locks, starts WDA and takes a screenshot, with no local TCP port open.
-
-**M2 — Daemon. Done Dec 15** (see `docs/m2.md`)
-
-- [x] Socket server, router, start lock, idle exit. The CLI does the version check (M3).
-- [x] Device actor with all `wda up` steps except signing; proxy; progress events; error codes.
-- [x] Lock retry, 15 s self-stop, idle timers.
-- [x] Return to the previous app, passcode hint, blocked apps, stop when the phone is locked.
-- [x] Done when: a script controls the phone through the socket, and the phone is released when idle. Use a hand-written device record and a WDA signed in M0.
-
-**M3 — CLI. Done Dec 15** (see `docs/m3.md`)
-
-- [x] Commands, JSON output, exit codes, daemon start, settings, `doctor`, `status`, `logs`, `wda forward`.
-- [x] Done when: `wda up` and `wda down` work from a new shell, and a standard WebDriver library works through `wda forward`.
-
-**M4 — Signing and onboarding. Done Dec 15, except the open items** (see `docs/m4.md`)
-
-- [x] `signing renew` with Xcode; expiry warnings and errors; the onboarding steps, with resume.
-- [ ] Test `--allow-account-changes`. Ask the user first.
-- [x] Test `--new-key`: the old key must stop working.
-- [x] Done when: a person sets up a phone from start to finish in one session.
-
-**M5 — Sync and runners. Done Dec 15** (see `docs/m5.md`)
-
-- [x] Server, access check, pull, removals.
-- [x] Done when: a Linux VM that never saw the cable runs `wda up`, and a second computer gets `busy`.
-
-**M6 — Packaging**
-
-- [x] A version tag makes GitHub Actions test, build and publish a release: Mac arm64, Linux arm64 and x64. The two programs stay separate files.
-- [x] `install.sh`, and `airswipe update`, which downloads and runs the same script from the new release (up to 0.1.4: a copy inside the program). The script only replaces `airswipe` and `airswiped`: everything else is inside them, and the service changes older data itself when it starts (the number in `schema` in the data folder). Both download from `airswipe.dev/releases`, which redirects to GitHub's releases; `AIRSWIPE_RELEASES` points them elsewhere. Updates are never automatic; `doctor` says when there is a newer release.
-- [ ] Only if others will use it: public repo, licences, macOS notarization, npm.
-- [x] Name: `airswipe`. It was free on npm on Dec 15.
-- [ ] Done when: a clean machine runs `doctor` with nothing else installed except Tailscale.
+- A version tag makes GitHub Actions test, build and publish a release: Mac arm64, Linux arm64 and x64. See `cli/README.md`.
+- `airswipe update` downloads `install.sh` from the new release and runs it. The script only replaces `airswipe` and `airswiped`: everything else is inside them, and the service changes older data itself when it starts (the number in `schema` in the data folder).
+- Both download from `airswipe.dev/releases`, which redirects to GitHub's releases; `AIRSWIPE_RELEASES` points them elsewhere. Updates are never automatic; `doctor` says when there is a newer release.
+- `cli/licenses.mjs` collects the licenses of everything inside the programs into `LICENSES.txt`.
 
 **For agents:** `airswipe --help` has enough for normal use, and each command's own `--help` has the details. The skill in `skills/airswipe` only says when to be careful and points to the CLI.
 
-**Later:** per-agent session ownership, embedded Tailscale (`tsnet`), one process per phone.
+## Known risks
 
-## Working without interruptions
-
-**Needed from the user before starting**
-
-- A Mac with Xcode signed in to the paid Apple account (for M4).
-- The iPhone on, unlocked, on Wi-Fi and connected to Tailscale, with someone nearby to enter the passcode.
-- The stopped Lima VM `airswipe-test`, as the second computer. It's signed in as the user, so stop it when it isn't needed.
-
-**Allowed without asking:** edit code in this repo, run tests, connect to the test phone, take and release the lock, mount the disk image, install and start our own WDA, take screenshots for tests (delete them afterwards). This is a personal phone: during tests, only use the Home Screen, Settings and our own test apps.
-
-**Always ask first:** creating a certificate or changing anything else on the Apple account, changing Tailscale rules, removing apps or other data from the phone, pairing again, making WDA reachable outside the tunnel, publishing anything. **Never** revoke certificates.
-
-**Needs a person at the phone:** Trust, Developer Mode, unlocking after a restart, and plugging in the cable for M4.
-
-## Testing
-
-- **Without a phone:** message framing, pair-verify with fixed test keys, settings, exit codes, sync, and a fake device for actor timers, `busy` and `lost`.
-- **With a phone (`make hw-test DEVICE=…`):** `up` → status, session, screenshot, tap → `down`; a second computer gets `busy`; kill the holder and check release within 45 s; cut the holder's network and check that it stops itself within 15 s; confirm 8100 and 9100 are closed outside the tunnel.
-- **Networks:** direct, SOCKS5 in a real container with WDA running, phone on a different Wi-Fi network.
-- **Long session:** one hour of use with idle gaps.
-- **By hand:** lock the phone during a task. Restart it, unlock it, and check whether the passcode prompt returns.
-
-## Open risks
-
-| Risk | Plan |
+| Risk | What happens |
 | --- | --- |
-| An iOS update changes the pairing protocol | Keep automatic updates off; follow go-ios and pymobiledevice3 |
-| The lock release time differs on other iOS versions | Measure it in the hardware tests; keep the 15 s self-stop |
-| The certificate exists but its private key isn't on this Mac | Stop and explain. The user can export it from the Mac that has it, for `airswipe login --key`, or choose `--new-certificate`. An agent never revokes it |
-| Keychain is locked or asks for permission during signing | Signing is always run by a person at the Mac |
-| A runner is compromised | Its pairing record gives full developer access. Pair again and sync. Keep runners few and trusted |
-| One daemon serves every phone, so a crash for one phone stops all | Accepted for v1. The phones free their locks after about 30 s |
+| An iOS update changes the pairing protocol | Control from a computer stops until airswipe is updated. Follow go-ios and pymobiledevice3 |
+| The lock release time differs on other iOS versions | The daemon stops itself after 15 s without the lock, well before the 30 s measured |
+| The certificate exists but its private key isn't on this computer | `airswipe login` stops and explains. Export it from the computer that has it, for `--key`, or choose `--new-certificate`. An agent never revokes it |
+| A runner is compromised | Its pairing record gives full developer access, and it has the Apple login. Pair again with `--new-key`. Keep runners few and trusted |
+| One daemon serves every phone, so a crash for one phone stops all | The phones free their locks after about 30 s |
 
 ## References
 
 - [Deploying to an iPhone over Tailscale](https://dev.to/kvnpt/how-to-remotely-iterate-deploy-your-sideloaded-ios-apps-over-tailnet-jak): the Wi-Fi requirement
 - [Appium troubleshooting](https://appium.github.io/appium-xcuitest-driver/7.21/guides/troubleshooting): the UI Automation passcode prompt
-- [go-ios](https://github.com/danielpaulus/go-ios) (MIT), read at `ce32dae`: `ios/tunnel/`, `ios/signing/`, `ios/testmanagerd/`, `ios/imagemounter/`, `ios/afc/`
+- [go-ios](https://github.com/danielpaulus/go-ios) (MIT), pinned in `go-ios/setup.sh`: `ios/tunnel/`, `ios/signing/`, `ios/testmanagerd/`, `ios/imagemounter/`, `ios/afc/`
 - [pymobiledevice3](https://github.com/doronz88/pymobiledevice3) (GPLv3, behaviour reference only), read at `63d5494`: `remote/tunnel_service.py`, `services/afc.py`
 - [Appium WebDriverAgent](https://github.com/appium/WebDriverAgent): `WebDriverAgentLib/Routing/FBWebServer.m`, `FBTCPSocket.m`, `Vendor/CocoaAsyncSocket/GCDAsyncSocket.m`
 - [Tailscale userspace networking](https://tailscale.com/kb/1112/userspace-networking)
