@@ -185,6 +185,9 @@ struct Messages {
             stats.steps += runner.count
             Agent.record("turn \(stats.turns): \(runner.count) steps done after \(String(format: "%.2f", -asked.timeIntervalSinceNow)) s")
             try await check()
+            for p in runner.photos {
+                content += [text(Pixel.seen), ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": p.base64EncodedString()] as JSON]]
+            }
             content += [text("Screenshot now:")] + (try await shot(setup.style, stats.trace))
             messages.append(["role": "user", "content": content])
         }

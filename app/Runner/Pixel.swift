@@ -17,6 +17,14 @@ enum Pixel {
         wait_for waits up to 4 s until something is there, without touching it or scrolling, such as a page that loads. End your reply when you can't know what comes next.
         """ }
 
+    /// When to use the camera. See Camera.
+    static let looking = """
+        look shows you what is in front of the owner, through the phone's back camera. Use it only when they mean something there, \
+        such as "look at this", or "what is this" with nothing fitting on the screen. You get the picture with the next screenshot, so end with it.
+        """
+    /// Before the picture.
+    static let seen = "What the phone's camera sees, from your look step. It is not the screen."
+
     static func instructions(_ style: Style) -> String {
         let touch = switch style {
         case .raw: """
@@ -37,6 +45,7 @@ enum Pixel {
         Each step runs the moment you have written it, and nothing checks it. The phone runs touches about 0.3 s after they arrive, one batch at a time, \
         and steps that arrive while a batch runs go together in the next batch. Touches land as fast as you write them, faster than a person. \
         \(style.byName ? byName(style) : "So after a step that opens or changes a page, end your reply and look before you touch the new page.")
+        \(looking)
         Do as much as you can in each reply, such as every key of a calculation or every wheel of a picker. When your reply ends you get a new screenshot.
         Look at it to check what happened, and correct mistakes. Use tree only if you can't read something in the screenshot.
         Only finish after a screenshot shows the result, and take results from it, not from your own reasoning. Do only what the task asks.
@@ -68,6 +77,7 @@ enum Pixel {
             step("open_app", ["bundle_id": ["type": "string"] as JSON]),
             step("home", [:]),
             step("tree", [:], "the elements on screen as text, with their frames"),
+            step("look", [:], "takes a picture with the phone's back camera"),
         ]
         let steps: [JSON] = switch style {
         case .raw: [touch] + others
@@ -107,7 +117,7 @@ enum Pixel {
         /// W3C pointer actions, one list per finger.
         case fingers([[Action]])
         case double(CGPoint)
-        case type(String), open(String), home, tree
+        case type(String), open(String), home, tree, look
         /// Finds its target itself.
         case named(String), waitFor(String)
     }
@@ -143,6 +153,7 @@ enum Pixel {
         case "open_app": return .open(s["bundle_id"] as? String ?? "")
         case "home": return .home
         case "tree": return .tree
+        case "look": return .look
         case "tap_name": return (s["name"] as? String).map { .named($0) }
         case "wait_for": return (s["name"] as? String).map { .waitFor($0) }
         default: return nil
@@ -163,6 +174,7 @@ enum Pixel {
         case .open(let app): return "open \(app)"
         case .home: return "home"
         case .tree: return "tree"
+        case .look: return "look with the camera"
         case .named(let name): return "tap “\(name)”"
         case .waitFor(let name): return "wait for “\(name)”"
         }
@@ -173,6 +185,8 @@ enum Pixel {
         private let lock = NSLock()
         private var pending: [Step] = [], running = false, idle: [CheckedContinuation<Void, Never>] = []
         private(set) var said: [String] = []
+        /// What the camera saw, for the next turn.
+        private(set) var photos: [Data] = []
         var count = 0
         private let trace: Recorder?
         /// The names on the screen come with the next screenshot anyway.
@@ -447,6 +461,8 @@ enum Pixel {
                         return fail("wait_for \"\(name)\" failed: it \(error.localizedDescription).\(onScreen)", rest: batch.count - i - 1)
                     }
                 case .named: break // above
+                case .look:
+                    do { photos.append(try await Camera.shared.photo()) } catch { problem = error.localizedDescription; note("look failed: \(error.localizedDescription)") }
                 case .tree:
                     if let s = try? await Agent.phone({ try Hand.read() }) {
                         note("tree:\n" + s.elements.map { "\(Screen.names[$0.type] ?? "item") \"\($0.label.prefix(80))\"\($0.value.isEmpty || $0.value == $0.label ? "" : " = \"\($0.value.prefix(40))\"") at \(Int($0.frame.minX)),\(Int($0.frame.minY)) size \(Int($0.frame.width))x\(Int($0.frame.height))" }.joined(separator: "\n"))
@@ -458,7 +474,7 @@ enum Pixel {
                 }
                 switch s {
                 case .type: acted = Date(); tapped = nil
-                case .open, .home: acted = Date(); moved = true; tapped = nil
+                case .open, .home, .look: acted = Date(); moved = true; tapped = nil
                 default: break
                 }
             }
@@ -539,6 +555,9 @@ enum Pixel {
             for c in reply.calls {
                 let out = c.name == "finish" ? "not done: look at the new screenshot first" : (report.isEmpty ? "done" : report) + "\n\nScreenshot now:"
                 input.append(["type": "function_call_output", "call_id": c.id, "output": out])
+            }
+            for p in runner.photos {
+                input.append(["role": "user", "content": [["type": "input_text", "text": seen] as JSON, ["type": "input_image", "image_url": "data:image/jpeg;base64,\(p.base64EncodedString())", "detail": "original"] as JSON]])
             }
             // Keep the last two screenshots, so the model can see what changed.
             let images = input.indices.filter { (input[$0]["content"] as? [JSON])?.first?["type"] as? String == "input_image" }

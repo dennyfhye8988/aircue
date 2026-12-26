@@ -28,6 +28,8 @@ final class Main: XCTestCase {
         Voice.shared.serve()
         // For a computer, in place of WebDriverAgent.
         Server.shared.start()
+        // Switches that are on for this run, such as "byName,quick". Not saved.
+        if let on = ProcessInfo.processInfo.environment["AIRSWIPE_ON"] { UserDefaults.standard.register(defaults: Dictionary(on.split(separator: ",").map { (String($0), true) }) { a, _ in a }) }
         let task = ProcessInfo.processInfo.environment["AIRSWIPE_TASK"]
         var started = false, shot = false // for testing from a computer
         // XCTest starts the app in the background.
@@ -108,6 +110,7 @@ final class Main: XCTestCase {
         w.rootViewController = UIHostingController(rootView: Root())
         w.windowLevel = .normal + 1
         w.makeKeyAndVisible()
+        Camera.shared.attach(to: w)
         window = w
         Bright.shared.start(scene)
         Agent.record("chat shown")

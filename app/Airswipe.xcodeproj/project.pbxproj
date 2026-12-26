@@ -27,6 +27,7 @@
 		A905CA7E0C6810EB3FE2C56A /* Eyes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E14B4BAEB627802FD9A808ED /* Eyes.swift */; };
 		ABF214C95CAD0C5799B53C9C /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1063101D27A24E3D83468D78 /* Model.swift */; };
 		BAAB1513373793C826BFD69F /* Pixel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 084641DCBE3614F9518B3AFF /* Pixel.swift */; };
+		BC2864D3604A099D6983F671 /* Camera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85624026ABB9BAD96FB6A301 /* Camera.swift */; };
 		BC7DD096E3E8CA430E769A14 /* Provider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 061EF5FDB89345B3A5A2213B /* Provider.swift */; };
 		C132414C8F1B628F6B3C9DB9 /* Claude.swift in Sources */ = {isa = PBXBuildFile; fileRef = F893BF4DD7314AB70D8163FD /* Claude.swift */; };
 		C4FF4711F1A34F4539B079DD /* Chat.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5993C65258376C0E1EDC4E8 /* Chat.swift */; };
@@ -54,6 +55,7 @@
 		700954B05E710BA0E16B2126 /* Words.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Words.swift; sourceTree = "<group>"; };
 		7075F73C4A9054C6234BCAFC /* Conversation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Conversation.swift; sourceTree = "<group>"; };
 		716060C37E4DE1BC578B6F45 /* Decide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Decide.swift; sourceTree = "<group>"; };
+		85624026ABB9BAD96FB6A301 /* Camera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Camera.swift; sourceTree = "<group>"; };
 		914962B7078353B259560BA8 /* Trace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Trace.swift; sourceTree = "<group>"; };
 		9330B4291BB5677EA3305918 /* Screen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Screen.swift; sourceTree = "<group>"; };
 		A09A7AE99251142C147999BC /* Bench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bench.swift; sourceTree = "<group>"; };
@@ -75,6 +77,7 @@
 				09ACAA6A04A5AC8E6C54EF42 /* Agent.swift */,
 				A09A7AE99251142C147999BC /* Bench.swift */,
 				B972A8697A2FAA7C1761089F /* Bright.swift */,
+				85624026ABB9BAD96FB6A301 /* Camera.swift */,
 				E5993C65258376C0E1EDC4E8 /* Chat.swift */,
 				F893BF4DD7314AB70D8163FD /* Claude.swift */,
 				7075F73C4A9054C6234BCAFC /* Conversation.swift */,
@@ -193,6 +196,7 @@
 				770F65808AB84DCD3FFEB3BD /* Agent.swift in Sources */,
 				37CB35CCABD2AB0B14956A7E /* Bench.swift in Sources */,
 				8CD86019A312F84B99D95F55 /* Bright.swift in Sources */,
+				BC2864D3604A099D6983F671 /* Camera.swift in Sources */,
 				C4FF4711F1A34F4539B079DD /* Chat.swift in Sources */,
 				C132414C8F1B628F6B3C9DB9 /* Claude.swift in Sources */,
 				D23AC6D44ECAAE5969B7CBC7 /* Conversation.swift in Sources */,
