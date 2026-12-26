@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="#features">Features</a> · <a href="#install">Install</a> · <a href="#set-up-the-app">Set up</a> · <a href="#control-the-iphone-from-your-computer">From your computer</a> · <a href="#faq">FAQ</a>
+  <a href="#features">Features</a> · <a href="#install">Install</a> · <a href="#set-up">Set up</a> · <a href="#faq">FAQ</a>
 </p>
 
 | “Find me this band<br>on Apple Music” | “Add these items<br>to my grocery list” | “What plant is this?<br>Remind me to water it” | “Find me the top rated<br>ramen place in Odenplan” |
@@ -29,7 +29,7 @@
 - **Sees what you see.** Ask about something in front of you, and it looks through the camera.
 - **Asks first.** It is made to ask you before it sends, buys or deletes something.
 - **Runs on the AI you choose.** Sign in with ChatGPT or Claude Code, or use a key from OpenAI or Anthropic.
-- **Works from your computer too.** With the `airswipe` command, Claude Code, Codex or another agent there can use the phone.
+- **Works for your agents too.** With the `airswipe` command, an agent on your computer can see and use the phone.
 - **Stays up to date.** Grok Bot, Hermes or any personal agent that supports Tailscale can renew and update it for you.
 
 ## Install
@@ -67,7 +67,7 @@ Each step says what to do on the phone, and it continues when you have done it.
 
 </details>
 
-## Set up the app
+## Set up
 
 1. Open Airswipe on the iPhone and sign in with ChatGPT, Claude Code or an API key. Claude Code needs iOS 27.
 2. In Airswipe's settings, tap **Add the shortcut**.
@@ -75,18 +75,16 @@ Each step says what to do on the phone, and it continues when you have done it.
 
 Then press the Action button and say what you want. Say "stop" to end a task.
 
-## Control the iPhone from your computer
+## Let an agent on your computer use the phone
 
-This is optional, and separate from talking to the app. It lets Claude Code, Codex or another agent on your computer see
-and use the iPhone, with the `airswipe` command. With [Tailscale](https://tailscale.com) on both, it works without the
-cable:
+With [Tailscale](https://tailscale.com) on both, Claude Code, Codex or another agent on your computer can use the phone without the cable:
 
 ```sh
 airswipe device onboard --remote     # once, with the cable
 airswipe wda up                      # connect
 airswipe wda screenshot screen.png   # see the screen
 airswipe wda down                    # release the phone
-airswipe skill                       # print a skill that teaches your agent this
+airswipe skill                       # a skill that tells agents how
 ```
 
 ## FAQ
