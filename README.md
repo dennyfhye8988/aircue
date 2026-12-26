@@ -98,14 +98,6 @@ becomes text on the phone. The camera is only used when you ask about something 
 </details>
 
 <details>
-<summary><b>Can it buy or send something by mistake?</b></summary>
-
-It is made to ask you before it taps something that sends, buys or deletes, and it is told never to type passwords or
-payment details. It is still an AI and can get things wrong, so keep an eye on it with things that matter.
-
-</details>
-
-<details>
 <summary><b>Does it need a jailbreak?</b></summary>
 
 No. Airswipe is installed as a developer app, signed with your own Apple account. That is why you turn on Developer
@@ -116,20 +108,15 @@ Mode.
 <details>
 <summary><b>Why do I have to renew it every 7 days?</b></summary>
 
-That is Apple's limit for apps signed with a free account. Run `airswipe install` to renew it, over the cable or
-Tailscale.
-
-Or let a personal agent, such as Grok Bot or Hermes, renew and update it on a schedule. Ask it to follow the
-[guide for more computers](docs/guides/runner.md). It gets full access to the iPhone and your Apple login, so only use
-one that you trust with those.
+That is Apple's limit for apps signed with a free account, but a personal agent you trust, such as Hermes or Grok Bot, can
+[renew it for you](docs/guides/runner.md) over Tailscale.
 
 </details>
 
 <details>
 <summary><b>Which iPhones does it work on?</b></summary>
 
-Those with iOS 26.4 or later. It is tested on an iPhone 15 Pro. Without an Action button, open the app or ask Siri to run
-the shortcut.
+Those with iOS 26.4 or later. Claude Code needs iOS 27.
 
 </details>
 
