@@ -1,16 +1,11 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: only light;
   --bg: #edf2f2; --line: #d3dddf; --ink: #0d1b20; --sub: #4a5a60; --dim: #7c8c91; --on: #fff; --onsub: #c9d5d8; --live: #f2481b; --surface: #fff;
   --on-disk: #0d1b20; --end: #ff9038;
 
   /* Wide screens. The narrow ones are at the end of this file, and player.ts has the same limit. */
   --side: 40px; --head: 76px; --lead: 21px; --title: 60px; --top: 88px; --gap: 56px; --rise: 420px;
   --s: 0.82; /* The size of the phones, which are drawn 455 by 950. */
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0b1417; --line: #2a3b41; --ink: #eaf1f1; --sub: #a3b4b9; --dim: #66787e; --on: #0b1417; --onsub: #43545a; --live: #ff6a3d; --surface: #17262b;
-  }
 }
 
 * { box-sizing: border-box; }
@@ -44,7 +39,7 @@ dd { margin-top: 8px; color: var(--sub); text-wrap: pretty; }
 /* The demos */
 .demos { padding: 16px var(--side) 88px; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto; column-gap: 150px; }
 .words { grid-area: 1 / 1; position: relative; z-index: 2; pointer-events: none; }
-.say { position: absolute; left: 0; top: 196px; width: 100%; line-height: 1.12; font-size: 84px; font-weight: 600; letter-spacing: -0.035em; transform-origin: 0 0; }
+.say { text-wrap: balance; position: absolute; left: 0; top: 196px; width: 100%; line-height: 1.12; font-size: 84px; font-weight: 600; letter-spacing: -0.035em; transform-origin: 0 0; }
 .word { position: relative; display: inline-block; color: var(--dim); }
 .flies { position: absolute; left: 0; top: 0; color: var(--ink); }
 .note { position: absolute; left: 0; top: 196px; width: 100%; font-size: 25px; line-height: 1.45; text-wrap: pretty; }
@@ -111,9 +106,9 @@ dd { margin-top: 8px; color: var(--sub); text-wrap: pretty; }
 .install > div { position: relative; max-width: 800px; margin: 0 auto; }
 .install .lead { max-width: 600px; margin-top: 16px; font-size: var(--lead); line-height: 1.45; color: var(--sub); text-wrap: pretty; }
 .card { margin-top: 40px; padding: 28px; border-radius: 32px; background: var(--surface); box-shadow: 0 0 0 1px var(--line), 0 24px 64px rgb(13 27 32 / 0.14); font-size: 17px; line-height: 1.45; }
-.prompt { min-height: 80px; padding: 14px 14px 14px 24px; border-radius: 28px; box-shadow: inset 0 0 0 1.5px var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-.prompt code { font-family: inherit; font-size: 25px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; }
-.copy { flex-shrink: 0; min-width: 112px; height: 52px; padding: 0 24px; border-radius: 26px; }
+.prompt { padding: 7px 7px 7px 20px; border-radius: 29px; box-shadow: inset 0 0 0 1.5px var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.prompt code { font-family: inherit; font-size: 19px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; }
+.copy { flex-shrink: 0; min-width: 84px; height: 44px; padding: 0 16px; border-radius: 22px; font-size: 15px; }
 .steps { margin: 28px -28px 0; padding: 28px 28px 0; border-top: 1px solid var(--line); }
 .asks { font-weight: 600; }
 .steps ol { margin-top: 14px; padding-left: 24px; }
@@ -143,11 +138,9 @@ footer a { display: inline-block; padding: 10px 0; text-decoration: underline; t
   .install { padding-bottom: 210px; }
 }
 @media (max-width: 719.98px) {
-  /* The line always fits: it is less than 19 times as wide as its text is high. */
   .card { margin-top: 28px; padding: 24px 20px; }
-  .prompt { min-height: 0; padding: 0; border-radius: 0; box-shadow: none; flex-direction: column; align-items: stretch; gap: 20px; }
-  .prompt code { font-size: min(17px, (100vw - 80px) / 19); }
-  .copy { width: 100%; height: 56px; border-radius: 28px; }
+  .prompt { padding-left: 16px; }
+  .prompt code { font-size: min(16px, 4.3vw); }
   .steps { margin: 20px -20px 0; padding: 20px 20px 0; }
 }
 @media (max-width: 480px) {

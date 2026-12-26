@@ -82,19 +82,21 @@ export class Player {
 
   /** For tests. */
   get now() {
-    return { demo: this.index, t: this.t, playing: this.playing, begun: this.begun, paused: this.film.paused, rate: this.film.playbackRate };
+    return { demo: this.index, t: this.t, clock: this.clock, playing: this.playing, begun: this.begun, paused: this.film.paused, rate: this.film.playbackRate };
   }
 
   private get demo() { return DEMOS[this.index]!; }
+  /** Just before the Action button is pressed. The recordings show the home screen for longer. */
+  private get start() { return this.demo.press - 0.3; }
 
   /** Shows the current demo from its start. */
   private load() {
-    this.t = 0;
+    this.t = this.start;
     this.lost = false;
     this.first.src = this.demo.first;
     this.film.setAttribute('aria-label', this.demo.about);
     this.film.preload = this.playing ? 'auto' : 'metadata';
-    this.film.src = this.demo.film;
+    this.film.src = `${this.demo.film}#t=${this.start.toFixed(2)}`;
     this.write();
   }
 
@@ -173,7 +175,7 @@ export class Player {
 
   private draw(dt: number) {
     const t = this.t, d = this.demo, calm = this.still.matches, s = this.phone.offsetWidth / 455;
-    const fresh = this.playing && this.turned ? part(t, 0, 0.4) : 1;
+    const fresh = this.playing && this.turned ? part(t, this.start, this.start + 0.4) : 1;
     for (const { el, say, low, height, ways } of this.blocks) {
       const come = say.come ? soft(part(t, say.come, say.come + 0.5)) : fresh, up = say.up ? soft(part(t, say.up, say.up + 0.6)) : 0;
       const y = low + (say.come && !calm ? 28 * (1 - come) : 0) - up * (height * 0.42 + 20);
@@ -207,7 +209,7 @@ export class Player {
     this.ear.style.opacity = String(h < 1 ? 1 - h : 0);
     this.ear.style.transform = `scale(${(calm ? 1 : 0.7 + 0.9 * h).toFixed(3)})`;
 
-    this.bars.forEach((el, i) => { el.style.transform = `scaleX(${(i < this.index ? 1 : i > this.index ? 0 : clamp(t / d.end)).toFixed(4)})`; });
+    this.bars.forEach((el, i) => { el.style.transform = `scaleX(${(i < this.index ? 1 : i > this.index ? 0 : clamp((t - this.start) / (d.end - this.start))).toFixed(4)})`; });
     const rate = this.rate(), text = rate > 1 ? `${rate}× speed` : 'Real speed';
     if (this.speed.textContent !== text) this.speed.textContent = text;
     const mode = this.mode();
@@ -219,7 +221,6 @@ export class Player {
     if (this.frame || !this.seen) return;
     let last = performance.now();
     const tick = (now: number) => {
-      this.frame = 0;
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
       this.clock += dt;
@@ -227,7 +228,8 @@ export class Player {
       this.draw(dt);
       // Pause also stops the rings.
       const busy = this.playing || (!this.still.matches && !this.begun);
-      if (this.seen && busy) this.frame = requestAnimationFrame(tick);
+      // Set only here: the next demo starts during a tick, and calls wake. That must not start a second loop.
+      this.frame = this.seen && busy ? requestAnimationFrame(tick) : 0;
     };
     this.frame = requestAnimationFrame(tick);
   }
@@ -237,7 +239,7 @@ export class Player {
     // The recording sets the time. After it, and without it, the clock does.
     if (!this.lost && this.t < d.stop) {
       if (film.playbackRate !== rate) film.playbackRate = rate;
-      if (film.readyState > 0) this.t = film.ended || film.currentTime >= d.stop - 0.05 ? d.stop : film.currentTime;
+      if (film.readyState > 0) this.t = film.ended || film.currentTime >= d.stop - 0.05 ? d.stop : Math.max(this.t, film.currentTime);
     } else this.t += dt * rate;
     if (this.t >= d.end) this.pick((this.index + 1) % DEMOS.length);
   }
@@ -275,7 +277,7 @@ export class Player {
         // Some browsers don't let a video start by itself, for example to save power. Then the Action button asks to be pressed.
         if (!(e instanceof DOMException) || e.name !== 'NotAllowedError') return;
         this.playing = false;
-        this.begun = this.t > 0;
+        this.begun = this.t > this.start + 0.05;
         this.show();
         this.draw(0);
       });

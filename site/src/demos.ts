@@ -50,7 +50,7 @@ export const DEMOS: Demo[] = [
   {
     film: band, first: bandFirst,
     about: 'Screen recording: Airswipe finds the band Lordi in Apple Music and plays its top song',
-    stop: 26.5, end: 28.5, size: [84, 42], press: 1.42,
+    stop: 26.5, end: 28.5, size: [66, 36], press: 1.42,
     says: [
       { text: 'Find me this band on Apple Music', up: 18.3, at: [[3.8, 319, 271], [3.8, 408, 271], [4.3, 446, 271], [4.5, 487, 271], [5.0, 538, 271], [5.3, 576, 271], [5.4, 425, 330]] },
       { text: 'Start playing the top song', come: 18.6, at: mic(20.1, 20.45, 20.8, 20.95, 21.2) },
@@ -60,7 +60,7 @@ export const DEMOS: Demo[] = [
   {
     film: groceries, first: groceriesFirst,
     about: 'Screen recording: Airswipe looks at groceries through the camera and adds them to the Groceries list',
-    stop: 24.9, end: 27, size: [84, 42], press: 1.42,
+    stop: 24.9, end: 27, size: [66, 36], press: 1.42,
     says: [
       { text: 'Add these items to my grocery list', at: [[3.5, 360, 271], [3.8, 403, 271], [4.0, 461, 271], [4.2, 526, 271], [4.5, 547, 271], [4.7, 583, 271], [5.0, 442, 330]] },
     ],
@@ -69,7 +69,7 @@ export const DEMOS: Demo[] = [
   {
     film: plant, first: plantFirst,
     about: 'Screen recording: Airswipe looks at a plant through the camera and adds a weekly reminder to check it',
-    stop: 32.5, end: 34.5, size: [72, 38], press: 1.46,
+    stop: 32.5, end: 34.5, size: [58, 32], press: 1.46,
     says: [
       {
         text: 'What plant is this? Remind me to water it as often as it needs.',
@@ -81,7 +81,7 @@ export const DEMOS: Demo[] = [
   {
     film: ramen, first: ramenFirst,
     about: 'Screen recording: Airswipe finds a ramen place in Google Maps, then writes and sends a message about it to Elsa in Swedish',
-    stop: 75, end: 79, size: [54, 28], press: 1.42,
+    stop: 75, end: 79, size: [46, 28], press: 1.42,
     says: [
       {
         text: 'Use Google Maps to find me the top rated ramen place in Odenplan in Stockholm', up: 35.7, gone: 56.2,
