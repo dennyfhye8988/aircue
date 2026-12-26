@@ -7,13 +7,15 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "npm run build && playwright test",
+    "deploy": "SITE_URL=https://airswipe.dev npm run build && wrangler deploy",
     "media": "scripts/media.sh"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "typescript": "^7.1.2",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "wrangler": "^4.177.0"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.0"

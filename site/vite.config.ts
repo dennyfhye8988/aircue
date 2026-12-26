@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig, type HtmlTagDescriptor } from 'vite';
 
 // The page's address, such as https://example.com. Link previews need it: SITE_URL=https://example.com npm run build
@@ -9,6 +10,12 @@ export default defineConfig({
   build: { assetsInlineLimit: 0 },
   preview: { allowedHosts: ['.ts.net'] },
   plugins: [{
+    // Agents that are told to install airswipe.dev find this through the link on the page.
+    name: 'guide',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'setup.md', source: readFileSync('../docs/guides/master.md') });
+    },
+  }, {
     name: 'address',
     transformIndexHtml(): HtmlTagDescriptor[] {
       if (!url) return [];

@@ -121,6 +121,7 @@ dd { margin-top: 8px; color: var(--sub); text-wrap: pretty; }
 .needs { margin-top: 20px; font-size: 15px; color: var(--sub); text-wrap: pretty; }
 
 footer { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 var(--side) 28px; text-align: center; font-size: 15px; line-height: 1.45; color: var(--on-disk); text-wrap: balance; }
+footer a { display: inline-block; padding: 10px 0; text-decoration: underline; text-underline-offset: 3px; }
 
 @media (max-width: 1119.98px) {
   :root { --side: 20px; --head: 64px; --lead: 17px; --title: 38px; --top: 56px; --gap: 32px; --rise: 250px; --s: 0.6; }
