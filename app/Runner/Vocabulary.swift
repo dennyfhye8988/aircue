@@ -53,11 +53,11 @@ struct VocabularyPage: View {
     var body: some View {
         Form {
             Group {
-                Section { Added(list: .every) } header: { Text("Your words") } footer: {
-                    Text("Names and words airswipe gets wrong, such as Saoirse. Used in every language, from the next time you start talking.").foregroundStyle(Look.soft)
+                Section { Added(list: .every) } header: { Head("Your words") } footer: {
+                    Foot("Names and words airswipe gets wrong, such as Saoirse. Used in every language, from the next time you start talking.")
                 }
-                Section { Added(list: .only(language)).id(language) } header: { Text("Only in \(name)") } footer: {
-                    Text("Used while your language is \(name).").foregroundStyle(Look.soft)
+                Section { Added(list: .only(language)).id(language) } header: { Head("Only in \(name)") } footer: {
+                    Foot("Used while your language is \(name).")
                 }
                 Section {
                     ForEach(kept, id: \.self) { Text($0) }.onDelete { at in
@@ -65,9 +65,9 @@ struct VocabularyPage: View {
                         kept = Vocabulary.kept
                     }
                     if kept.count < Vocabulary.included.count { Button("Restore removed words") { Vocabulary.removed = []; kept = Vocabulary.kept } }
-                } header: { Text("Included") } footer: { Text("Used in every language. Swipe a word to the left to remove it.").foregroundStyle(Look.soft) }
+                } header: { Head("Included") } footer: { Foot("Used in every language. Swipe a word to the left to remove it.") }
             }
-            .listRowBackground(Look.surface)
+            .listRowBackground(Look.surface).listRowSeparatorTint(Look.line)
         }
         .rows().page("Vocabulary")
     }

@@ -33,12 +33,20 @@ import UIKit
         let card = UIView(frame: CGRect(x: window.bounds.midX - size.width / 2, y: window.bounds.midY - size.height / 2, width: size.width, height: size.height))
         card.backgroundColor = .black
         card.layer.cornerRadius = 32; card.layer.cornerCurve = .continuous
-        card.layer.borderWidth = 1; card.layer.borderColor = UIColor(white: 1, alpha: 0.18).cgColor
         card.clipsToBounds = true
         card.isAccessibilityElement = true; card.accessibilityLabel = "Camera"
         let layer = AVCaptureVideoPreviewLayer(session: feed.session)
         layer.frame = card.bounds; layer.videoGravity = .resizeAspectFill
         card.layer.addSublayer(layer)
+        // An edge in the colors of the disk while it listens.
+        let edge = CAGradientLayer(), line = CAShapeLayer()
+        edge.frame = card.bounds
+        edge.colors = (0..<9).map { UIColor(Hue.at(Hue.disk, Double($0) / 8, warm: 1)).cgColor }
+        edge.startPoint = CGPoint(x: Hue.from.x, y: Hue.from.y); edge.endPoint = CGPoint(x: Hue.to.x, y: Hue.to.y)
+        line.path = UIBezierPath(roundedRect: card.bounds.insetBy(dx: 1.5, dy: 1.5), cornerRadius: 30.5).cgPath
+        line.fillColor = nil; line.strokeColor = UIColor.black.cgColor; line.lineWidth = 3
+        edge.mask = line
+        card.layer.addSublayer(edge)
         card.alpha = 0; card.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
         return card
     }
