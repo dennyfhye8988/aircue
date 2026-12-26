@@ -45,7 +45,7 @@ struct SignIn: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Sign in with").font(.subheadline.weight(.semibold))
                             option("ChatGPT", state.busy ? "Signing in…" : Provider.chatgpt.about) { state.chatGPT() }
-                            option("Claude", Self.claudeWorks ? Provider.claude.about : "Needs iOS 27") {
+                            option("Claude Code", Self.claudeWorks ? Provider.claude.about : "Needs iOS 27") {
                                 if Provider.claude.ready { agent.choose(.claude) } else { path = [.claude] }
                             }
                             .disabled(!Self.claudeWorks)
