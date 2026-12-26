@@ -433,8 +433,8 @@ G1 to G3 must pass before the rest is built.
 
 **M6 — Packaging**
 
-- [x] A version tag makes GitHub Actions test, build and publish a release to the private repo: Mac arm64, Linux arm64 and x64. The two programs stay separate files.
-- [x] `install.sh`, and `airswipe update`, which downloads and runs the same script from the new release (up to 0.1.4: a copy inside the program). The script only replaces `airswipe` and `airswiped`: everything else is inside them, and the service changes older data itself when it starts (the number in `schema` in the data folder). Both use `gh`, because the repo is private. Updates are never automatic; `doctor` says when there is a newer release, and whether `gh` has access.
+- [x] A version tag makes GitHub Actions test, build and publish a release: Mac arm64, Linux arm64 and x64. The two programs stay separate files.
+- [x] `install.sh`, and `airswipe update`, which downloads and runs the same script from the new release (up to 0.1.4: a copy inside the program). The script only replaces `airswipe` and `airswiped`: everything else is inside them, and the service changes older data itself when it starts (the number in `schema` in the data folder). Both download from `airswipe.dev/releases`, which redirects to GitHub's releases; `AIRSWIPE_RELEASES` points them elsewhere. Updates are never automatic; `doctor` says when there is a newer release.
 - [ ] Only if others will use it: public repo, licences, macOS notarization, npm.
 - [x] Name: `airswipe`. It was free on npm on Dec 15.
 - [ ] Done when: a clean machine runs `doctor` with nothing else installed except Tailscale.

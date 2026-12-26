@@ -26,10 +26,8 @@ the run for a week.
 
 ## Install
 
-Needs [gh](https://cli.github.com), logged in to an account with access to this repo:
-
 ```sh
-gh api repos/nicorobinreal/airswipe/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
+curl -fsSL https://airswipe.dev/install.sh | sh
 ```
 
 This puts both programs in `~/.local/bin`. Later, `airswipe update` installs the newest

@@ -2,7 +2,7 @@
 const wda = "https://github.com/appium/WebDriverAgent";
 import { version } from "./version.ts";
 
-const release = version.includes("dev") ? "" : ` -- --branch v${version}`;
+const release = version.includes("dev") ? "" : ` --branch v${version}`;
 
 /** Enough for normal use, also by agents. Each command's own help has its options and details. */
 export const main = `airswipe ${version}: control an iPhone over Tailscale
@@ -53,8 +53,8 @@ With several phones, add --phone NAME.
 Every command accepts --json. Errors include a "fix".
 Options and details: airswipe COMMAND --help
 
-Source code, for debugging (private, needs gh):
-  gh repo clone nicorobinreal/airswipe${release}
+Source code, for debugging:
+  git clone https://github.com/nicorobinreal/airswipe${release}
   WDA's API, which the airswipe app answers: ${wda}
 `;
 
@@ -190,8 +190,7 @@ ${phone}
   -n, --lines N Number of lines, 200 by default
 ${phone}`,
 
-  update: `airswipe update: install the newest release over this one. Refused while a phone is in use.
-Needs GitHub's gh tool, logged in to an account with access.`,
+  update: `airswipe update: install the newest release over this one. Refused while a phone is in use.`,
 
   "device onboard": `airswipe device onboard: set up the iPhone on the cable. It logs in to Apple if needed, turns on
 Developer Mode, installs the airswipe app and waits until a person trusts its developer on the phone. Needs iOS

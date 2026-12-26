@@ -78,6 +78,7 @@ jobs:
           done
           cd release
           sha256sum *.tar.gz > SHA256SUMS
+          cp ../../install.sh . # for `airswipe update`
       - name: Try the archive for this system
         run: |
           mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"

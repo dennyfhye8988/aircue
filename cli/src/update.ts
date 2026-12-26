@@ -5,43 +5,34 @@ import { running, stop, type Check } from "./daemon.ts";
 import { fail } from "./errors.ts";
 import { version } from "./version.ts";
 
-const repo = "nicorobinreal/airswipe";
+// Redirects to GitHub, see site/public/_redirects. Also in install.sh.
+const releases = process.env.AIRSWIPE_RELEASES || "https://airswipe.dev/releases";
 const fromSource = version.includes("dev");
 
-/** What gh prints. The repo is private, so this needs gh. */
-async function gh(...args: string[]): Promise<string> {
-  const p = spawn("gh", args, {
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: 15_000,
-    env: { ...process.env, GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1" },
-  });
-  let out = "";
-  let err = "";
-  p.stdout.setEncoding("utf8").on("data", (s) => (out += s));
-  p.stderr.setEncoding("utf8").on("data", (s) => (err += s));
-  const code = await new Promise<number | null>((resolve, reject) => {
-    p.on("close", resolve);
-    p.on("error", () => reject(fail("not_configured", "GitHub's gh tool isn't installed", "install it from https://cli.github.com, then run `gh auth login`")));
-  });
-  if (code === 0) return out;
-  if (/gh auth login|HTTP 401/.test(err)) throw fail("not_configured", "gh isn't logged in to GitHub", "run `gh auth login`");
-  if (/release not found/.test(err)) throw fail("error", "there is no release yet");
-  if (/HTTP 40[34]|Could not resolve to a Repository/.test(err))
-    throw fail("not_configured", "gh's GitHub account has no access to airswipe", "run `gh auth login` with an account that has access");
-  throw fail("error", "can't reach GitHub: " + (err.trim().split("\n")[0] || "no answer"), "check that this computer is online");
+async function get(path: string): Promise<Response> {
+  let r: Response;
+  try {
+    r = await fetch(releases + path, { signal: AbortSignal.timeout(15_000) });
+  } catch {
+    throw fail("error", `can't reach ${new URL(releases).host}`, "check that this computer is online");
+  }
+  if (!r.ok) throw fail("error", `${new URL(releases).host} answered with ${r.status}`, "try again later");
+  return r;
 }
 
-/** The newest release, such as "0.2.0". */
+/** The newest release, such as "0.2.0". Its page's address ends in it. */
 async function latest(): Promise<string> {
-  const tag = (await gh("release", "view", "-R", `github.com/${repo}`, "--json", "tagName", "--jq", ".tagName")).trim();
-  if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw fail("error", `the newest release has an unexpected name: ${tag}`);
+  const { url, body } = await get("/latest");
+  await body?.cancel();
+  const tag = url.split("/").at(-1)!;
+  if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw fail("error", "can't tell which release is the newest");
   return tag.slice(1);
 }
 
 /** The installer of that release, which knows what the release needs. */
 async function installer(release: string): Promise<string> {
-  const script = await gh("api", "--hostname", "github.com", `repos/${repo}/contents/install.sh?ref=v${release}`, "-H", "Accept: application/vnd.github.raw");
-  if (!script.startsWith("#!/bin/sh")) throw fail("error", "GitHub's answer isn't the installer", "run `airswipe update` again");
+  const script = await (await get(`/download/v${release}/install.sh`)).text();
+  if (!script.startsWith("#!/bin/sh")) throw fail("error", "the answer isn't the installer", "run `airswipe update` again");
   return script;
 }
 

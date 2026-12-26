@@ -1,20 +1,22 @@
 #!/bin/sh
-# Install or update airswipe from its GitHub releases. The repo is private, so this needs
-# GitHub's gh tool, logged in to an account with access:
+# Install or update airswipe from its releases:
 #
-#   gh api repos/nicorobinreal/airswipe/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
+#   curl -fsSL https://airswipe.dev/install.sh | sh
 #
-# For a certain version, end with: | sh -s v0.1.0
+# For a certain version, end with: | sh -s v0.4.0
 # `airswipe update` downloads this script from the release that it installs, and runs it with that
 # version and with AIRSWIPE_BIN. Older versions do that too, so both must keep working. Up to 0.1.4,
 # they run their own copy, which only installs airswipe and airswiped: put new files inside those.
+#
+# airswipe.dev/releases redirects to GitHub's (site/public/_redirects), so the files can move without a new airswipe.
+# AIRSWIPE_RELEASES is another address for them, such as https://github.com/nicorobinreal/airswipe/releases. It needs /latest, which redirects to an
+# address that ends in the version, and /download/VERSION/FILE.
 set -eu
 
 main() {
-  repo=github.com/nicorobinreal/airswipe
+  releases="${AIRSWIPE_RELEASES:-https://airswipe.dev/releases}" # also in cli/src/update.ts
   bin="${AIRSWIPE_BIN:-$HOME/.local/bin}"
   version="${1:-}"
-  export GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1
 
   case "$(uname -s)-$(uname -m)" in
     Darwin-arm64) platform=darwin-arm64 ;;
@@ -22,9 +24,15 @@ main() {
     Linux-x86_64) platform=linux-x64 ;;
     *) die "there is no build for $(uname -s) on $(uname -m)" ;;
   esac
-  command -v gh >/dev/null || die "GitHub's gh tool is missing. Install it from https://cli.github.com, then run: gh auth login"
-  [ -n "$version" ] || version="$(gh release view -R "$repo" --json tagName --jq .tagName)" ||
-    die "can't read the releases. Check that you are online and that gh has access: gh auth status"
+  command -v curl >/dev/null || die "curl is missing; install it first"
+  if [ -z "$version" ]; then
+    version="$(curl -fsSL -o /dev/null -w '%{url_effective}' "$releases/latest")" || die "can't reach $releases. Check that you are online"
+    version="${version##*/}"
+  fi
+  case "$version" in
+    v[0-9]*.[0-9]*.[0-9]*) ;;
+    *) die "there is no release called $version" ;;
+  esac
 
   mkdir -p "$bin"
   # In the same folder, so that the last step only renames.
@@ -34,7 +42,9 @@ main() {
 
   file="airswipe-$platform.tar.gz"
   echo "  downloading airswipe $version" >&2
-  gh release download "$version" -R "$repo" -D "$work" -p "$file" -p SHA256SUMS || die "the download failed"
+  for f in "$file" SHA256SUMS; do
+    curl -fsSL --retry 2 -o "$work/$f" "$releases/download/$version/$f" || die "the download failed"
+  done
   (
     cd "$work"
     grep " $file\$" SHA256SUMS >expected || die "$file has no checksum"

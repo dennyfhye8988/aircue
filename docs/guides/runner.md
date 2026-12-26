@@ -7,8 +7,8 @@ them from the **master**, the computer where they were set up over a cable. If t
 **A runner holds sensitive files:** the phones' pairing keys, which give full access to them, and the Apple login and
 signing key. Only set up a computer that the person trusts with those, and tell them.
 
-No airswipe command on a runner needs the person to type something. Signing in to `gh` and Tailscale may, and so may the
-iPhone, such as for its passcode.
+No airswipe command on a runner needs the person to type something. Signing in to Tailscale may, and so may the iPhone,
+such as for its passcode.
 
 ## Before you start
 
@@ -16,8 +16,7 @@ The computer is a Mac with Apple silicon, or Linux on arm64 or x64. It needs no 
 
 | Needed | Check | If missing |
 | --- | --- | --- |
-| airswipe | `airswipe --version` | Install `gh`, then see "Install airswipe" |
-| `gh`, for the installation and updates | `gh auth status` | https://cli.github.com; the person signs in with `gh auth login` |
+| airswipe | `airswipe --version` | See "Install airswipe" |
 | Tailscale | `tailscale status` | https://tailscale.com/download; the person signs in |
 
 The runner must be in the master's Tailscale network, and either belong to the same Tailscale user or have the tag
@@ -29,7 +28,7 @@ iPhone. Ask the person before changing those rules.
 ## Install airswipe
 
 ```sh
-gh api repos/nicorobinreal/airswipe/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
+curl -fsSL https://airswipe.dev/install.sh | sh
 ```
 
 It goes in `~/.local/bin`. If that isn't in the PATH, the installer says what to add.
@@ -98,6 +97,9 @@ read it. Ask once.
 ```sh
 gh issue create --repo nicorobinreal/airswipe --title "Setup feedback: runner, SUMMARY" --body-file FILE
 ```
+
+Without GitHub's `gh` tool, or if it isn't signed in, give the person the text and this address instead:
+https://github.com/nicorobinreal/airswipe/issues/new
 
 Keep it short:
 - Which agent and model you are, the computer's system, the iOS version and `airswipe --version`.

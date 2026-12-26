@@ -37,7 +37,7 @@
 Paste this into Claude Code, Codex or another agent that can use your terminal:
 
 ```
-install github.com/nicorobinreal/airswipe
+install airswipe.dev
 ```
 
 It does the work, and asks you to:
@@ -53,11 +53,8 @@ It does the work, and asks you to:
 <details>
 <summary><b>Install it yourself</b></summary>
 
-This needs GitHub's [`gh`](https://cli.github.com) tool, signed in.
-
 ```sh
-gh api repos/nicorobinreal/airswipe/contents/install.sh \
-  -H "Accept: application/vnd.github.raw" | sh
+curl -fsSL https://airswipe.dev/install.sh | sh
 
 airswipe login            # sign in to Apple
 airswipe device onboard   # set up the iPhone on the cable
@@ -147,4 +144,4 @@ Did an agent set up Airswipe for you? Ask it to open an issue about how it went,
 - [Build it from source](cli/README.md)
 - [How it works](airswipe.md)
 
-<sub>Airswipe is not affiliated with Apple. Siri and iPhone are trademarks of Apple Inc.</sub>
+<sub>[Apache License 2.0](LICENSE), with some parts under [their own](app/NOTICE). Airswipe is not affiliated with Apple. Siri and iPhone are trademarks of Apple Inc.</sub>

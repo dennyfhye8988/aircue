@@ -10,8 +10,7 @@ The computer is a Mac with Apple silicon, or Linux on arm64 or x64. Check what i
 
 | Needed | Check | If missing |
 | --- | --- | --- |
-| airswipe | `airswipe --version` | Install `gh`, then see "Install airswipe" |
-| `gh`, for the installation and updates | `gh auth status` | https://cli.github.com; the person signs in with `gh auth login` |
+| airswipe | `airswipe --version` | See "Install airswipe" |
 | Tailscale, to control the phone without the cable | `tailscale status` | https://tailscale.com/download; the person signs in |
 | Only on Linux: usbmuxd | `command -v usbmuxd` or `ls /usr/sbin/usbmuxd` | `sudo apt install usbmuxd` |
 
@@ -25,7 +24,7 @@ Ask the person for:
 ## Install airswipe
 
 ```sh
-gh api repos/nicorobinreal/airswipe/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
+curl -fsSL https://airswipe.dev/install.sh | sh
 ```
 
 It goes in `~/.local/bin`. If that isn't in the PATH, the installer says what to add.
@@ -113,6 +112,9 @@ read it. Ask once.
 ```sh
 gh issue create --repo nicorobinreal/airswipe --title "Setup feedback: master, SUMMARY" --body-file FILE
 ```
+
+Without GitHub's `gh` tool, or if it isn't signed in, give the person the text and this address instead:
+https://github.com/nicorobinreal/airswipe/issues/new
 
 Keep it short:
 - Which agent and model you are, the computer's system, the iOS version and `airswipe --version`.

@@ -152,47 +152,54 @@ test("updates itself from a release", async () => {
     return join(import.meta.dir, "..", "dist", platform.join("-"));
   };
   const releases = join(dir, "releases");
-  const tools = join(dir, "tools");
   const home = join(dir, "bin");
-  for (const d of [releases, tools, home]) mkdirSync(d);
+  for (const d of [releases, home]) mkdirSync(d);
   const sh = (cmd: string) => expect(Bun.spawnSync(["sh", "-c", cmd], { cwd: releases }).exitCode).toBe(0);
   const archive = `airswipe-${platform.join("-")}.tar.gz`;
   sh(`tar -czf ${archive} -C ${build("0.0.2")} airswipe airswiped && (shasum -a 256 ${archive} || sha256sum ${archive}) > SHA256SUMS`);
   const old = build("0.0.1");
   sh(`cp ${old}/airswipe ${old}/airswiped ${home}/`);
 
-  const gh = (script: string) => {
-    writeFileSync(join(tools, "gh"), `#!/bin/sh\n${script}\n`);
-    chmodSync(join(tools, "gh"), 0o755);
-  };
-  const airswipe = async (...args: string[]) => {
-    const p = Bun.spawn([join(home, "airswipe"), ...args, "--json"], { env: { ...env, PATH: `${tools}:/usr/bin:/bin` }, stdout: "pipe", stderr: "pipe" });
+  let broken = false;
+  // As GitHub does: /latest redirects to the release's page, and a file to where it is stored.
+  using server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(q) {
+      const { pathname } = new URL(q.url);
+      if (pathname === "/r/latest") return Response.redirect("/r/tag/v0.0.2");
+      if (pathname === "/r/tag/v0.0.2") return new Response("a page");
+      const name = pathname.match(/^\/r\/download\/v0\.0\.2\/([\w.-]+)$/)?.[1];
+      if (name) return Response.redirect("/files/" + name);
+      const file = Bun.file(join(releases, pathname.replace("/files/", "")));
+      if (!pathname.startsWith("/files/") || !(await file.exists())) return new Response("", { status: 404 });
+      return new Response(broken && pathname.endsWith(archive) ? "broken" : file);
+    },
+  });
+  const airswipe = async (args: string[], from = `http://127.0.0.1:${server.port}/r`) => {
+    const p = Bun.spawn([join(home, "airswipe"), ...args, "--json"], { env: { ...env, PATH: "/usr/bin:/bin", AIRSWIPE_RELEASES: from }, stdout: "pipe", stderr: "pipe" });
     const out = await new Response(p.stdout).text();
     return { code: await p.exited, ...JSON.parse(out) };
   };
 
-  gh('echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit 4');
-  expect(await airswipe("update")).toMatchObject({ code: "not_configured", fix: "run `gh auth login`" });
+  expect(await airswipe(["update"], "http://127.0.0.1:1")).toMatchObject({ message: "can't reach 127.0.0.1:1", fix: "check that this computer is online" });
+  expect((await airswipe(["doctor"], "http://127.0.0.1:1")).checks).toMatchObject([{ name: "phone", status: "fail" }, { name: "updates", status: "warn" }]);
+  expect((await airswipe(["update"], `http://127.0.0.1:${server.port}/none`)).message).toContain("answered with 404");
 
-  expect((await airswipe("doctor")).checks).toMatchObject([{ name: "phone", status: "fail" }, { name: "updates", status: "warn", code: "not_configured" }]);
-
-  // "gh release download TAG -R REPO -D FOLDER ..."
-  // and "gh api ... repos/REPO/contents/install.sh?ref=TAG ...", which gives that release's own installer.
-  writeFileSync(join(dir, "install.sh"), readFileSync(join(import.meta.dir, "..", "..", "install.sh"), "utf8") + `\n: >${dir}/ran\n`);
-  const works = `case "$1 $2 $*" in api*install.sh?ref=v0.0.2*) cat ${dir}/install.sh; exit ;; api*) exit 1 ;; esac; [ "$2" = view ] && echo v0.0.2 || cp ${releases}/* "$7"`;
-  gh(works);
+  // The release's own installer, not one of this version.
+  writeFileSync(join(releases, "install.sh"), readFileSync(join(import.meta.dir, "..", "..", "install.sh"), "utf8") + `\n: >${dir}/ran\n`);
   addPhone("00001111-AAAA", "one");
-  expect((await airswipe("doctor")).checks.at(-1)).toMatchObject({ name: "updates", status: "warn", fix: "run `airswipe update`" });
+  expect((await airswipe(["doctor"])).checks.at(-1)).toMatchObject({ name: "updates", status: "warn", fix: "run `airswipe update`" });
 
-  gh(`${works}; [ "$2" = view ] || echo broken >> "$7/${archive}"`);
-  expect((await airswipe("update")).message).toBe("the update failed");
-  expect((await airswipe("--version")).version).toBe("0.0.1");
+  broken = true;
+  expect((await airswipe(["update"])).message).toBe("the update failed");
+  expect((await airswipe(["--version"])).version).toBe("0.0.1");
 
-  gh(works);
-  expect(await airswipe("update")).toMatchObject({ version: "0.0.2", updated: true });
-  expect((await airswipe("--version")).version).toBe("0.0.2");
-  expect(await airswipe("update")).toMatchObject({ version: "0.0.2", updated: false });
-  expect((await airswipe("status")).code).toBe(0); // the new service starts
+  broken = false;
+  expect(await airswipe(["update"])).toMatchObject({ version: "0.0.2", updated: true });
+  expect((await airswipe(["--version"])).version).toBe("0.0.2");
+  expect(await airswipe(["update"])).toMatchObject({ version: "0.0.2", updated: false });
+  expect((await airswipe(["status"])).code).toBe(0); // the new service starts
   expect(readdirSync(home).sort()).toEqual(["airswipe", "airswiped"]);
   expect(existsSync(join(dir, "ran"))).toBe(true); // the release's installer, not one of this version
   const helper = Bun.spawnSync([join(home, "airswiped"), "helper"], { env }).stdout.toString().trim();
