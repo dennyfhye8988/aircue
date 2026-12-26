@@ -103,28 +103,6 @@ a new login or a new pairing key.
 If Tailscale's access rules limit traffic, a runner needs TCP port 7300 on the master, and ports 49152-65535 on the
 iPhone. Ask the person before changing those rules.
 
-## Give feedback
-
-When you are done, or if you had to give up, offer to tell the Airswipe project how the setup went. Write it yourself, show
-the person the exact text, and only send it if they say yes: it is posted from their GitHub account, where others can
-read it. Ask once.
-
-```sh
-gh issue create --repo nicorobinreal/airswipe --title "Setup feedback: master, SUMMARY" --body-file FILE
-```
-
-Without GitHub's `gh` tool, or if it isn't signed in, give the person the text and this address instead:
-https://github.com/nicorobinreal/airswipe/issues/new
-
-Keep it short:
-- Which agent and model you are, the computer's system, the iOS version and `airswipe --version`.
-- Whether it worked, and about how long it took.
-- Where you got stuck, had to guess, or needed the person more than this guide says. Quote commands, exit codes and errors.
-- The one change to this guide or to airswipe that would have helped the most.
-
-Leave out names, emails, the phone's name and UDID, IP addresses, Tailscale names, keys, and anything from the phone's
-screen, also in quoted errors.
-
 ## Later
 
 - **Free Apple accounts** sign for 7 days. `airswipe wda up` and `airswipe install` renew that when 2 days are left, on
