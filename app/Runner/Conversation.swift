@@ -40,7 +40,7 @@ struct Conversation: View {
                 Button { open = []; agent.start(task); text = ""; writing = false } label: {
                     Image(systemName: "arrow.up").font(.headline).foregroundStyle(Look.onInk).frame(width: 44, height: 44).background(Look.live, in: .circle)
                 }
-                .accessibilityLabel("Start").disabled(agent.running || task.isEmpty).opacity(agent.running || task.isEmpty ? 0.4 : 1)
+                .accessibilityLabel("Start").disabled(agent.running || task.isEmpty).opacity(agent.running || task.isEmpty ? 0.75 : 1)
             }
             .padding(6).padding(.leading, 14).background(Look.ground, in: .rect(cornerRadius: 28)).padding(.horizontal, 16).padding(.bottom, 12)
         }
