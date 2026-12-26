@@ -71,10 +71,12 @@ jobs:
         working-directory: cli
         run: |
           mkdir release
+          node licenses.mjs > release/LICENSES.txt
           for p in "darwin arm64" "linux arm64" "linux x64"; do
             ./build.sh $p
             d="${p/ /-}"
-            tar -czf "release/airswipe-$d.tar.gz" -C "dist/$d" airswipe airswiped
+            cp release/LICENSES.txt "dist/$d/"
+            tar -czf "release/airswipe-$d.tar.gz" -C "dist/$d" airswipe airswiped LICENSES.txt
           done
           cd release
           sha256sum *.tar.gz > SHA256SUMS

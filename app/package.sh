@@ -19,6 +19,7 @@ app=build/ipa/Payload/Airswipe-Runner.app
 cp -R build/package/Build/Products/Debug-iphoneos/Airswipe-Runner.app "$app"
 # Without these copies iOS uses the ones in the developer disk image, and the app starts without a computer.
 rm -rf "$app/Frameworks" "$app"/PlugIns/*.dSYM
+mkdir "$app/licenses" && cp NOTICE LICENSE-iCTRL "$app/licenses/" # those of Linux are in web/runtime
 
 info() { plutil -replace "$@" "$app/Info.plist"; }
 info CFBundleIdentifier -string "$id"
