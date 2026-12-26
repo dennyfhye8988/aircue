@@ -23,7 +23,7 @@ export default defineConfig({
       return [
         { tag: 'link', attrs: { rel: 'canonical', href: `${url}/` }, injectTo: 'head' },
         meta('og:url', `${url}/`), meta('og:image', `${url}/preview.png`), meta('og:image:width', '1200'), meta('og:image:height', '630'),
-        meta('og:image:alt', 'The Airswipe logo above a rising orange and blue disk'),
+        meta('og:image:alt', 'The Airswipe logo, and its disk swiping in to tap an app on an iPhone'),
       ];
     },
   }],
