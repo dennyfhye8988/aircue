@@ -82,7 +82,7 @@ actor Login {
             if old.signedIn { ask["id_token_hint"] = old.id }
             if !old.email.isEmpty { ask["login_hint"] = old.email }
             if old.declined { ask["prompt"] = "consent" }
-        } else { ask["agent_name_hint"] = "airswipe" }
+        } else { ask["agent_name_hint"] = "Airswipe" }
         let page = URL(string: "\(issuer)/api/accounts/authorize?\(Self.form(ask))")!
 
         // Whichever comes first: the answer, or the owner closing the page.
@@ -113,7 +113,7 @@ actor Login {
         guard (t["scope"] as? String ?? "").split(separator: " ").contains("chatgpt.tokens.use.direct") else {
             a.declined = true
             try Self.save(a)
-            throw PhoneError.failed("You signed in, but didn't allow airswipe to use your ChatGPT plan.")
+            throw PhoneError.failed("You signed in, but didn't allow Airswipe to use your ChatGPT plan.")
         }
         a.id = id
         try Self.take(t, into: &a)

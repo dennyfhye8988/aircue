@@ -54,7 +54,7 @@ struct VocabularyPage: View {
         Form {
             Group {
                 Section { Added(list: .every) } header: { Head("Your words") } footer: {
-                    Foot("Names and words airswipe gets wrong, such as Saoirse. Used in every language, from the next time you start talking.")
+                    Foot("Names and words Airswipe gets wrong, such as Saoirse. Used in every language, from the next time you start talking.")
                 }
                 Section { Added(list: .only(language)).id(language) } header: { Head("Only in \(name)") } footer: {
                     Foot("Used while your language is \(name).")

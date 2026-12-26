@@ -22,7 +22,7 @@ struct Conversation: View {
             .padding(.horizontal, 24).padding(.top, 16)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
-                    if agent.lines.isEmpty { Text("Nothing yet. What you say and what airswipe does shows up here.").foregroundStyle(Look.soft).padding(.horizontal, 8) }
+                    if agent.lines.isEmpty { Text("Nothing yet. What you say and what Airswipe does shows up here.").foregroundStyle(Look.soft).padding(.horizontal, 8) }
                     ForEach(Array(agent.lines.enumerated()), id: \.element.id) { i, l in
                         row(l)
                         // Below the last line of its task.
@@ -64,7 +64,7 @@ struct Conversation: View {
                 Orb().frame(width: 18, height: 18).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
                 Text(l.text).foregroundStyle(l.kind == .agent ? Look.ink : Look.danger).textSelection(.enabled)
             }
-            .padding(.leading, 8).padding(.trailing, 40).padding(.vertical, 4).accessibilityElement(children: .combine).accessibilityLabel("airswipe: \(l.text)")
+            .padding(.leading, 8).padding(.trailing, 40).padding(.vertical, 4).accessibilityElement(children: .combine).accessibilityLabel("Airswipe: \(l.text)")
         case .step: Text(l.text).font(.subheadline).foregroundStyle(Look.soft).padding(.leading, 36).padding(.trailing, 16)
         }
     }

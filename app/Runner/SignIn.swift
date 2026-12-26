@@ -39,7 +39,7 @@ struct SignIn: View {
                     Trail().frame(maxWidth: .infinity, minHeight: 200, maxHeight: .infinity)
                     VStack(alignment: .leading, spacing: 28) {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("airswipe").font(.system(size: 46, weight: .semibold)).tracking(-2).accessibilityAddTraits(.isHeader)
+                            Text("Airswipe").font(.system(size: 46, weight: .semibold)).tracking(-2).accessibilityAddTraits(.isHeader)
                             Text("Say what you want done on this phone.").foregroundStyle(Look.soft)
                         }
                         VStack(alignment: .leading, spacing: 12) {
@@ -198,7 +198,7 @@ struct ClaudeSignIn: UIViewRepresentable {
 
 struct AskMicrophone: View {
     var body: some View {
-        MicrophonePage(on: true, title: "airswipe works by listening") {
+        MicrophonePage(on: true, title: "Airswipe works by listening") {
             Text("Your speech is turned into text on this phone. The microphone stays on until you stop it, also while you use other apps.")
             Text("iOS asks for permission next.")
         } buttons: {
@@ -211,8 +211,8 @@ struct NoMicrophone: View {
     @Binding var typing: Bool
     @ObservedObject var agent = Agent.shared
     var body: some View {
-        MicrophonePage(on: false, title: "airswipe can’t hear you") {
-            Text("It isn’t allowed to use the microphone. Turn on Microphone for airswipe in Settings, then come back.")
+        MicrophonePage(on: false, title: "Airswipe can’t hear you") {
+            Text("It isn’t allowed to use the microphone. Turn on Microphone for Airswipe in Settings, then come back.")
         } buttons: {
             // Tasks can still be typed, and must be stoppable and answerable here too.
             if agent.running { Button("Stop the task") { agent.stop() }.buttonStyle(Filled()) } else {
