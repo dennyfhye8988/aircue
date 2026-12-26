@@ -123,6 +123,7 @@ struct KeyPage: View {
             }
             .padding(24)
         }
+        .background { Horizon() }
         .page("Use an API key")
         .onChange(of: provider) { text = ""; problem = "" }
     }
@@ -232,16 +233,8 @@ private struct MicrophonePage<Words: View, Buttons: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 32) {
                     // The rings may be cut off, but not the circle.
-                    ZStack {
-                        if on {
-                            ForEach(1..<12) { i in
-                                Circle().stroke(Look.live.opacity(0.8 * (1 - Double(i) / 12.5)), lineWidth: 1.5).frame(width: 112 + CGFloat(i) * 21, height: 112 + CGFloat(i) * 21)
-                            }
-                        }
-                        Circle().fill(Look.ink).frame(width: 112, height: 112)
-                        Image(systemName: on ? "mic" : "mic.slash").font(.system(size: 38)).foregroundStyle(Look.onInk)
-                    }
-                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 130, maxHeight: .infinity).padding(.horizontal, -24).clipped().accessibilityHidden(true)
+                    MicrophoneDisk(on: on)
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 160, maxHeight: .infinity).padding(.horizontal, -24)
                     VStack(alignment: .leading, spacing: 14) {
                         Text(title).font(.largeTitle.weight(.semibold)).tracking(-0.8).accessibilityAddTraits(.isHeader)
                         words.foregroundStyle(Look.soft)
@@ -258,9 +251,21 @@ private struct MicrophonePage<Words: View, Buttons: View>: View {
 }
 
 extension View {
-    /// A page with a way back.
-    func page(_ title: String, large: Bool = true) -> some View {
+    /// A page with a way back. orb: with the logo next to the title.
+    func page(_ title: String, large: Bool = true, orb: Bool = false) -> some View {
         foregroundStyle(Look.ink).frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.ground.ignoresSafeArea())
             .navigationTitle(title).navigationBarTitleDisplayMode(large ? .large : .inline)
+            .toolbar {
+                if large {
+                    ToolbarItem(placement: .largeTitle) {
+                        HStack {
+                            Text(title).font(.largeTitle.weight(.semibold)).tracking(-0.8).foregroundStyle(Look.ink).accessibilityAddTraits(.isHeader)
+                            Spacer()
+                            if orb { Orb().frame(width: 44, height: 44) }
+                        }
+                        .padding(.horizontal, 8)
+                    }
+                }
+            }
     }
 }

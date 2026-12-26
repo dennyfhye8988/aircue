@@ -101,7 +101,7 @@ struct Talk: View {
                 Rings(mode: mode)
                 if mode == .idle {
                     Button { Task { await voice.start() } } label: {
-                        Image(systemName: "mic").font(.system(size: 38)).foregroundStyle(Look.onInk).frame(width: Rings.disc, height: Rings.disc).contentShape(.circle)
+                        Image(systemName: "mic").font(.system(size: 46)).foregroundStyle(Look.onDisk).frame(width: Rings.disc, height: Rings.disc).contentShape(.circle)
                     }
                     .buttonStyle(.plain).accessibilityLabel("Talk")
                 }

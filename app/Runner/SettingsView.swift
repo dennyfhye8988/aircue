@@ -20,35 +20,29 @@ struct SettingsPage: View {
                     NavigationLink(value: Page.account) {
                         VStack(alignment: .leading, spacing: 2) { Text(p.name).font(.headline); Text(p.about).font(.subheadline).foregroundStyle(Look.soft) }
                     }
-                    NavigationLink(value: Page.model) { LabeledContent("Model", value: p.picked?.name ?? "Default") }
+                    NavigationLink(value: Page.model) { LabeledContent("Model") { Text(p.picked?.name ?? "Default").foregroundStyle(Look.soft) } }
                 }
             }
-            Section("Voice") {
-                Toggle("Listen when airswipe opens", isOn: $listen).tint(Look.toggle)
-                Toggle("Microphone sounds", isOn: $sounds).tint(Look.toggle)
-                NavigationLink(value: Page.language) { LabeledContent("Language", value: LanguagePage.name(language)) }
+            Section {
+                Toggle("Listen when airswipe opens", isOn: $listen)
+                Toggle("Microphone sounds", isOn: $sounds)
+                NavigationLink(value: Page.language) { LabeledContent("Language") { Text(LanguagePage.name(language)).foregroundStyle(Look.soft) } }
                 NavigationLink("Vocabulary", value: Page.words)
-            }
+            } header: { Head("Voice") }
             Section {
                 // Opens airswipe://voice. Shared from Shortcuts as an iCloud link.
                 Link(destination: URL(string: "https://www.icloud.com/shortcuts/7fc9b64d2b8043c1839059ade260a0a8")!) { Out("Add the shortcut") }
-            } header: { Text("Action button and Siri") } footer: { Foot("Opens airswipe and starts listening.") }
+            } header: { Head("Action button and Siri") } footer: { Foot("Opens airswipe and starts listening.") }
             Section {
-                Toggle("Show task details", isOn: $details).tint(Look.toggle)
-                Toggle("Tap by name", isOn: $byName).tint(Look.toggle).onChange(of: byName) { if agent.usesClaude { Claude.shared.configure() } }
-                if byName, Key.load(.openai) != nil { Toggle("Quick commands", isOn: $quick).tint(Look.toggle) }
+                Toggle("Show task details", isOn: $details)
+                Toggle("Tap by name", isOn: $byName).onChange(of: byName) { if agent.usesClaude { Claude.shared.configure() } }
+                if byName, Key.load(.openai) != nil { Toggle("Quick commands", isOn: $quick) }
                 ShareLink(item: Agent.log) { Out("Share activity log") }
-            } header: { Text("Debug") } footer: { Foot("Details show the time, turns and tool calls of each task in the conversation. Tap by name is being tried out: tasks may need fewer turns. Quick commands lets a faster OpenAI model do short ones such as \"press plus\", billed to your key. The log holds what you said and how tasks ended.") }
-            }.listRowBackground(Look.surface)
+            } header: { Head("Debug") } footer: { Foot("Details show the time, turns and tool calls of each task in the conversation. Tap by name is being tried out: tasks may need fewer turns. Quick commands lets a faster OpenAI model do short ones such as \"press plus\", billed to your key. The log holds what you said and how tasks ended.") }
+            }.listRowBackground(Look.surface).listRowSeparatorTint(Look.line)
         }
-        .rows().page("Settings")
+        .toggleStyle(Switch()).rows().page("Settings", orb: true)
     }
-}
-
-private struct Foot: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View { Text(text).foregroundStyle(Look.soft) }
 }
 
 /// A row that leaves the app.
@@ -61,12 +55,13 @@ private struct Out: View {
 private struct Pick: View {
     let name: String
     var about = ""
+    var strong = false
     let on: Bool
     let act: () -> Void
     var body: some View {
         Button(action: act) {
             HStack {
-                VStack(alignment: .leading, spacing: 2) { Text(name).fontWeight(about.isEmpty ? .regular : .semibold); if !about.isEmpty { Text(about).font(.subheadline).foregroundStyle(Look.soft) } }
+                VStack(alignment: .leading, spacing: 2) { Text(name).fontWeight(strong ? .semibold : .regular); if !about.isEmpty { Text(about).font(.subheadline).foregroundStyle(Look.soft) } }
                 Spacer()
                 if on { Image(systemName: "checkmark").fontWeight(.semibold) }
             }
@@ -89,10 +84,10 @@ struct ModelPage: View {
         Form {
             Group {
             Section {
-                Pick(name: "Default", about: "Picked for controlling a phone. Now \(provider.standard.name).", on: picked == nil) { pick(nil) }
+                Pick(name: "Default", about: "Picked for controlling a phone. Now \(provider.standard.name).", strong: true, on: picked == nil) { pick(nil) }
                 // The owner's choice stays visible when the list can't be loaded, or no longer has it.
-                if let p = picked, !all.contains(where: { $0.id == p.id }) { Pick(name: p.name, on: true) {} }
-                ForEach(all) { m in Pick(name: m.name, on: picked?.id == m.id) { pick(m) } }
+                if let p = picked, !all.contains(where: { $0.id == p.id }) { Pick(name: p.name, strong: true, on: true) {} }
+                ForEach(all) { m in Pick(name: m.name, strong: true, on: picked?.id == m.id) { pick(m) } }
                 if loading { HStack(spacing: 10) { ProgressView(); Text("Loading models…").foregroundStyle(Look.soft) } }
                 if !problem.isEmpty { Button("Try again") { Task { await load() } } }
             } footer: {
@@ -101,8 +96,8 @@ struct ModelPage: View {
             Section {
                 Segments(label: "Thinking", all: [("low", "Less"), ("medium", "Medium"), ("high", "More")], picked: $effort)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-            } header: { Text("Thinking") } footer: { Foot("More thinking makes each step slower and uses more.") }
-            }.listRowBackground(Look.surface)
+            } header: { Head("Thinking") } footer: { Foot("More thinking makes each step slower and uses more.") }
+            }.listRowBackground(Look.surface).listRowSeparatorTint(Look.line)
         }
         .rows().page("Model")
         .task { picked = provider.picked; await load() }
@@ -143,17 +138,17 @@ struct AccountPage: View {
                 }
                 if let email = agent.account?.email, !email.isEmpty, !Provider.chatgpt.ready { Button("Use another ChatGPT account") { state.chatGPT(another: true) }.disabled(state.busy) }
                 if !state.problem.isEmpty { Text(state.problem).foregroundStyle(Look.danger) }
-            } header: { Text("Use for tasks") } footer: { Foot("Tasks only use the one you pick. airswipe never switches by itself.") }
+            } header: { Head("Use for tasks") } footer: { Foot("Tasks only use the one you pick. airswipe never switches by itself.") }
             if let p = agent.provider {
                 Section {
                     Link(destination: p.usage) { Out("Manage usage") }
                     if p == .openai || p == .anthropic { NavigationLink("Replace the key", value: Page.key(p)) }
                     Button(p == .openai || p == .anthropic ? "Remove the key" : "Sign out", role: .destructive) { leave(p) }.foregroundStyle(Look.danger).disabled(state.busy)
-                } header: { Text(p.name) } footer: {
+                } header: { Head(p.name) } footer: {
                     if p == .claude { Foot("Runs Claude Code, by Anthropic, on this phone. The microphone stays on while it works, so that iOS doesn’t slow it down.") }
                 }
             }
-            }.listRowBackground(Look.surface)
+            }.listRowBackground(Look.surface).listRowSeparatorTint(Look.line)
         }
         .rows().page("Account")
         .onAppear { state.problem = "" }
@@ -200,7 +195,7 @@ struct LanguagePage: View {
             Section {
                 ForEach(all, id: \.self) { id in Pick(name: Self.name(id), on: id == picked) { picked = id; Voice.language = id } }
             } footer: { Foot("For speech, the main screen and answers. Speech changes the next time you start talking. To end a task and close airswipe, say “\(Words.of(picked).stop)”.") }
-            }.listRowBackground(Look.surface)
+            }.listRowBackground(Look.surface).listRowSeparatorTint(Look.line)
         }
         .rows().page("Language")
         .task { all = Set(await DictationTranscriber.supportedLocales.map { $0.identifier(.bcp47) }).union([picked]).sorted { Self.name($0) < Self.name($1) } }
@@ -208,7 +203,7 @@ struct LanguagePage: View {
 }
 
 extension View {
-    func rows() -> some View { scrollContentBackground(.hidden).environment(\.defaultMinListRowHeight, 56) }
+    func rows() -> some View { scrollContentBackground(.hidden).environment(\.defaultMinListRowHeight, 58).listSectionSpacing(22) }
 }
 
 /// Safari's sign-in sheet. The app stays in front, so it can take the answer.

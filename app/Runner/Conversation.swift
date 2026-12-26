@@ -38,9 +38,9 @@ struct Conversation: View {
                 TextField("Type a task", text: $text, axis: .vertical).focused($writing).lineLimit(1...4).padding(.vertical, 11)
                 // Stays open, so that the answer is here when airswipe comes back after the task.
                 Button { open = []; agent.start(task); text = ""; writing = false } label: {
-                    Image(systemName: "arrow.up").font(.headline).foregroundStyle(Look.onInk).frame(width: 44, height: 44).background(Look.live, in: .circle)
+                    Image(systemName: "arrow.up").font(.headline).foregroundStyle(Look.onInk).frame(width: 44, height: 44).background(Look.ink, in: .circle)
                 }
-                .accessibilityLabel("Start").disabled(agent.running || task.isEmpty).opacity(agent.running || task.isEmpty ? 0.75 : 1)
+                .accessibilityLabel("Start").disabled(agent.running || task.isEmpty).opacity(agent.running || task.isEmpty ? 0.4 : 1)
             }
             .padding(6).padding(.leading, 14).background(Look.ground, in: .rect(cornerRadius: 28)).padding(.horizontal, 16).padding(.bottom, 12)
         }
@@ -60,9 +60,12 @@ struct Conversation: View {
             Text(l.text).foregroundStyle(Look.onInk).textSelection(.enabled).bubble(Look.ink)
                 .padding(.leading, 56).frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 10).accessibilityLabel("You: \(l.text)")
         case .agent, .problem:
-            Text(l.text).foregroundStyle(l.kind == .agent ? Look.ink : Look.danger).textSelection(.enabled).bubble(Look.ground)
-                .padding(.trailing, 56).accessibilityLabel("airswipe: \(l.text)")
-        case .step: Text(l.text).font(.subheadline).foregroundStyle(Look.soft).padding(.horizontal, 16)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Orb().frame(width: 18, height: 18).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+                Text(l.text).foregroundStyle(l.kind == .agent ? Look.ink : Look.danger).textSelection(.enabled)
+            }
+            .padding(.leading, 8).padding(.trailing, 40).padding(.vertical, 4).accessibilityElement(children: .combine).accessibilityLabel("airswipe: \(l.text)")
+        case .step: Text(l.text).font(.subheadline).foregroundStyle(Look.soft).padding(.leading, 36).padding(.trailing, 16)
         }
     }
 }
