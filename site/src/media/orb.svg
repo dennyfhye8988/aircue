@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="390" viewBox="0 0 390 390" style="position: absolute; left: 0; top: 0">
+<circle data-flow="" cx="-24.0" cy="206.0" r="14.0" fill="none" stroke="#3F74FF" stroke-width="1.5" opacity="0.25"></circle>
+<circle data-flow="" cx="-17.3" cy="218.8" r="15.5" fill="none" stroke="#4E75FD" stroke-width="1.5" opacity="0.27"></circle>
+<circle data-flow="" cx="-10.0" cy="230.8" r="17.4" fill="none" stroke="#5B75FB" stroke-width="1.5" opacity="0.29"></circle>
+<circle data-flow="" cx="-2.2" cy="242.0" r="19.4" fill="none" stroke="#6676F9" stroke-width="1.5" opacity="0.31"></circle>
+<circle data-flow="" cx="6.1" cy="252.3" r="21.5" fill="none" stroke="#7176F8" stroke-width="1.5" opacity="0.33"></circle>
+<circle data-flow="" cx="14.9" cy="261.7" r="23.7" fill="none" stroke="#7B76F6" stroke-width="1.5" opacity="0.35"></circle>
+<circle data-flow="" cx="24.0" cy="270.3" r="25.9" fill="none" stroke="#8476F4" stroke-width="1.5" opacity="0.37"></circle>
+<circle data-flow="" cx="33.6" cy="277.9" r="28.3" fill="none" stroke="#8E76F2" stroke-width="1.5" opacity="0.39"></circle>
+<circle data-flow="" cx="43.5" cy="284.6" r="30.6" fill="none" stroke="#9775F0" stroke-width="1.5" opacity="0.41"></circle>
+<circle data-flow="" cx="53.7" cy="290.3" r="33.0" fill="none" stroke="#9F75EE" stroke-width="1.5" opacity="0.43"></circle>
+<circle data-flow="" cx="64.1" cy="295.1" r="35.5" fill="none" stroke="#A874EC" stroke-width="1.5" opacity="0.45"></circle>
+<circle data-flow="" cx="74.8" cy="298.9" r="38.0" fill="none" stroke="#B176DE" stroke-width="1.5" opacity="0.47"></circle>
+<circle data-flow="" cx="85.7" cy="301.6" r="40.5" fill="none" stroke="#B976CF" stroke-width="1.5" opacity="0.49"></circle>
+<circle data-flow="" cx="96.7" cy="303.3" r="43.1" fill="none" stroke="#C277C0" stroke-width="1.5" opacity="0.51"></circle>
+<circle data-flow="" cx="107.8" cy="304.0" r="45.6" fill="none" stroke="#CB76B1" stroke-width="1.5" opacity="0.53"></circle>
+<circle data-flow="" cx="119.0" cy="303.5" r="48.2" fill="none" stroke="#D375A2" stroke-width="1.5" opacity="0.55"></circle>
+<circle data-flow="" cx="130.2" cy="301.9" r="50.9" fill="none" stroke="#DC7392" stroke-width="1.5" opacity="0.57"></circle>
+<circle data-flow="" cx="141.4" cy="299.3" r="53.5" fill="none" stroke="#E57081" stroke-width="1.5" opacity="0.59"></circle>
+<circle data-flow="" cx="152.5" cy="295.4" r="56.2" fill="none" stroke="#EE6D6E" stroke-width="1.5" opacity="0.61"></circle>
+<circle data-flow="" cx="163.6" cy="290.4" r="58.9" fill="none" stroke="#F6695A" stroke-width="1.5" opacity="0.63"></circle>
+<circle data-flow="" cx="174.5" cy="284.2" r="61.7" fill="none" stroke="#FF6440" stroke-width="1.5" opacity="0.65"></circle>
+<circle data-flow="" cx="185.3" cy="276.8" r="64.4" fill="none" stroke="#FF6A3F" stroke-width="1.5" opacity="0.67"></circle>
+<circle data-flow="" cx="195.8" cy="268.2" r="67.2" fill="none" stroke="#FF703D" stroke-width="1.5" opacity="0.69"></circle>
+<circle data-flow="" cx="206.1" cy="258.3" r="70.0" fill="none" stroke="#FF763C" stroke-width="1.5" opacity="0.71"></circle>
+<circle data-flow="" cx="216.1" cy="247.1" r="72.8" fill="none" stroke="#FF7B3B" stroke-width="1.5" opacity="0.73"></circle>
+<circle data-flow="" cx="225.8" cy="234.6" r="75.6" fill="none" stroke="#FF8039" stroke-width="1.5" opacity="0.75"></circle>
+<circle data-flow="" cx="235.1" cy="220.8" r="78.5" fill="none" stroke="#FF8637" stroke-width="1.5" opacity="0.77"></circle>
+<circle data-flow="" cx="244.1" cy="205.7" r="81.3" fill="none" stroke="#FF8B35" stroke-width="1.5" opacity="0.79"></circle>
+<circle data-flow="" cx="252.5" cy="189.2" r="84.2" fill="none" stroke="#FF9033" stroke-width="1.5" opacity="0.81"></circle>
+<circle data-flow="" cx="260.5" cy="171.3" r="87.1" fill="none" stroke="#FF9531" stroke-width="1.5" opacity="0.83"></circle>
+<defs><linearGradient id="signinOrb" x1="0.13" y1="0.886" x2="0.814" y2="0.157"><stop offset="0.000" stop-color="#C6E2FF"></stop><stop offset="0.125" stop-color="#AED0FF"></stop><stop offset="0.250" stop-color="#93BAFF"></stop><stop offset="0.375" stop-color="#9FA0F7"></stop><stop offset="0.500" stop-color="#CC88C7"></stop><stop offset="0.625" stop-color="#FA726E"></stop><stop offset="0.750" stop-color="#FF6E37"></stop><stop offset="0.875" stop-color="#FF822F"></stop><stop offset="1.000" stop-color="#FF9638"></stop></linearGradient><radialGradient id="signinOrbp" cx="0.87" cy="0.1" r="0.54"><stop offset="0" stop-color="#FFC252" stop-opacity="0.850"></stop><stop offset="0.25" stop-color="#FFC252" stop-opacity="0.731"></stop><stop offset="0.5" stop-color="#FFC252" stop-opacity="0.425"></stop><stop offset="0.75" stop-color="#FFC252" stop-opacity="0.119"></stop><stop offset="1" stop-color="#FFC252" stop-opacity="0.000"></stop></radialGradient></defs><circle cx="268" cy="152" r="90" fill="url(#signinOrb)"></circle><circle cx="268" cy="152" r="90" fill="url(#signinOrbp)"></circle>
+</svg>
