@@ -30,6 +30,7 @@
 - **Asks first.** It is made to ask you before it sends, buys or deletes something.
 - **Runs on the AI you choose.** Sign in with ChatGPT or Claude Code, or use a key from OpenAI or Anthropic.
 - **Works for your agents too.** With the `airswipe` command, an agent on your computer can see and use the phone.
+- **Stays up to date by itself.** Grok Bot, Hermes or another personal agent can renew and update the app over Tailscale.
 
 ## Install
 
@@ -47,7 +48,7 @@ It does the work, and asks you to:
 
 > [!NOTE]
 > You need an iPhone with iOS 26.4 or later, and a Mac with Apple silicon or a Linux computer. With a free Apple
-> account, the app has to be renewed every 7 days.
+> account, the app has to be renewed every 7 days. [A personal agent can do that for you](#let-a-personal-agent-keep-it-running).
 
 <details>
 <summary><b>Install it yourself</b></summary>
@@ -86,6 +87,35 @@ airswipe wda down                    # release the phone
 airswipe skill                       # a skill that tells agents how
 ```
 
+### Let a personal agent keep it running
+
+Grok Bot, [Hermes](https://hermes-agent.nousresearch.com) or any other personal agent can renew and update Airswipe for
+you, without the cable. It needs a terminal on a Mac with Apple silicon or a Linux computer, Tailscale, and a way to run
+tasks on a schedule.
+
+1. On the computer where you set up the iPhone, share it with your other computers:
+
+   ```sh
+   airswipe device onboard --remote   # once, with the cable
+   airswipe sync serve                # leave it running until the agent has the phone
+   ```
+
+2. Connect the agent's computer to your Tailscale network, and send the agent this. Replace NAME with the name of the
+   first computer in Tailscale:
+
+   ```
+   Install github.com/nicorobinreal/airswipe and follow `airswipe guide runner`. The master is NAME.
+   Then, every evening, run `airswipe update` and `airswipe install`. Tell me if you need me for something.
+   ```
+
+`airswipe update` gets the newest release. `airswipe install` puts it on the iPhone, and renews the app when 2 days or
+less are left. The iPhone has to be unlocked, on Wi-Fi and connected to Tailscale. If it isn't, the agent can try again
+the next day. About once a year you sign in to Apple again.
+
+> [!IMPORTANT]
+> The agent's computer gets full access to the iPhone, and your Apple login and signing key. Only use one that you trust
+> with those, also if it runs in someone else's cloud. A spare Apple account is safest.
+
 ## FAQ
 
 <details open>
@@ -116,7 +146,7 @@ Mode.
 <summary><b>Why do I have to renew it every 7 days?</b></summary>
 
 That is Apple's limit for apps signed with a free account. Run `airswipe install` to renew it, over the cable or
-Tailscale.
+Tailscale, or [let a personal agent do it](#let-a-personal-agent-keep-it-running).
 
 </details>
 
@@ -139,7 +169,7 @@ billed to your API key.
 <details>
 <summary><b>Do I need Tailscale?</b></summary>
 
-Only if a computer should use the phone without the cable. The app on the phone works without it.
+Only if a computer or a personal agent should use the phone, or renew the app, without the cable. The app on the phone works without it.
 
 </details>
 
