@@ -148,3 +148,17 @@ test('on phones, the color of the disk goes on below the page, but only at its e
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   await expect(below).toHaveCSS('background-color', plain);
 });
+
+test('pause stops the rings, and play moves them again', async ({ page }) => {
+  await page.goto('/?test');
+  await jump(page, 0, 8);
+  const rings = () => page.locator('.rings').evaluate((el) => (el as HTMLCanvasElement).toDataURL());
+  await page.locator('.toggle').click();
+  await page.waitForTimeout(100);
+  const paused = await rings();
+  expect(paused).not.toBe(await page.evaluate(() => { const c = document.createElement('canvas'), r = document.querySelector<HTMLCanvasElement>('.rings')!; c.width = r.width; c.height = r.height; return c.toDataURL(); }));
+  await page.waitForTimeout(500);
+  expect(await rings()).toBe(paused);
+  await page.locator('.toggle').click();
+  await expect.poll(rings).not.toBe(paused);
+});

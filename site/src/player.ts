@@ -225,7 +225,8 @@ export class Player {
       this.clock += dt;
       if (this.playing) this.go(dt);
       this.draw(dt);
-      const busy = this.playing || (!this.still.matches && (!this.begun || !this.rings.idle));
+      // Pause also stops the rings.
+      const busy = this.playing || (!this.still.matches && !this.begun);
       if (this.seen && busy) this.frame = requestAnimationFrame(tick);
     };
     this.frame = requestAnimationFrame(tick);

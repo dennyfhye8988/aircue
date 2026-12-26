@@ -15,8 +15,6 @@ const hue = (list: Color[], u: number) => {
 
 export class Rings {
   private shape = [0, 0, 0, 0, 0];
-  /** Nothing to see and nothing to move. */
-  idle = true;
 
   constructor(private canvas: HTMLCanvasElement) {}
 
@@ -26,14 +24,14 @@ export class Rings {
     if (!g) return;
     const to = SHAPES[mode], k = calm ? 1 : 1 - Math.exp(-dt * 6);
     this.shape = this.shape.map((v, i) => v + (to[i]! - v) * k);
-    this.idle = mode === 'rest' && this.shape.every((v) => Math.abs(v) < 0.01);
+    const idle = mode === 'rest' && this.shape.every((v) => Math.abs(v) < 0.01);
     const [gap, voice, sweep, warm, cool] = this.shape as [number, number, number, number, number];
     const dpr = Math.min(2, devicePixelRatio || 1), w = el.offsetWidth, h = el.offsetHeight;
     const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
     if (el.width !== pw || el.height !== ph) { el.width = pw; el.height = ph; }
     g.setTransform(dpr, 0, 0, dpr, pw / 2, ph / 2);
     g.clearRect(-w / 2, -h / 2, w, h);
-    if (this.idle) return;
+    if (idle) return;
     for (let i = 11; i > 0; i--) {
       const u = (i - 1) / 10, v = voice * (calm ? 0.4 : loud(i * 0.05)), a = clock * 1.7 - i * 0.12;
       const x = calm ? 0 : sweep * 210 * s * Math.sin(a), y = calm ? 0 : -sweep * 90 * s * Math.cos(2 * a);
