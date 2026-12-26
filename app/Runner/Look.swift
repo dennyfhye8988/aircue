@@ -16,7 +16,7 @@ enum Look {
     /// On ink.
     static let onInk = color(0xFFFFFF, 0x000000)
     static let softOnInk = color(0xC9D5D8, 0x48484A)
-    /// The microphone is on.
+    /// The microphone is on, and the button that sends a task.
     static let live = color(0xF2481B, 0xFF6A3D)
     /// The model is working.
     static let work = color(0x1F4BD8, 0x7598FF)

@@ -38,7 +38,7 @@ struct Conversation: View {
                 TextField("Type a task", text: $text, axis: .vertical).focused($writing).lineLimit(1...4).padding(.vertical, 11)
                 // Stays open, so that the answer is here when airswipe comes back after the task.
                 Button { open = []; agent.start(task); text = ""; writing = false } label: {
-                    Image(systemName: "arrow.up").font(.headline).foregroundStyle(Look.onInk).frame(width: 44, height: 44).background(Look.ink, in: .circle)
+                    Image(systemName: "arrow.up").font(.headline).foregroundStyle(Look.onInk).frame(width: 44, height: 44).background(Look.live, in: .circle)
                 }
                 .accessibilityLabel("Start").disabled(agent.running || task.isEmpty).opacity(agent.running || task.isEmpty ? 0.4 : 1)
             }

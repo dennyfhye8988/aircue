@@ -178,7 +178,8 @@ import WebKit
         let text = [report.isEmpty ? "done" : report, bad > 0 ? "\(bad) steps were not understood" : "", said.isEmpty ? "" : Words.said(said), "Screenshot now:"].filter { !$0.isEmpty }.joined(separator: "\n\n")
         defer { trace?.turn() }
         guard let (image, names) = try? await Pixel.look(Provider.claude.setup.style, trace) else { return [["type": "text", "text": "\(text) (it failed)"]] }
-        return [["type": "text", "text": text], ["type": "image", "data": image, "mimeType": "image/jpeg"]] + (names.map { [["type": "text", "text": $0]] } ?? [])
+        let photos: [JSON] = runner.photos.flatMap { p -> [JSON] in [["type": "text", "text": Pixel.seen], ["type": "image", "data": p.base64EncodedString(), "mimeType": "image/jpeg"]] }
+        return photos + [["type": "text", "text": text], ["type": "image", "data": image, "mimeType": "image/jpeg"]] + (names.map { [["type": "text", "text": $0]] } ?? [])
     }
 
     private nonisolated static var tools: [JSON] {
@@ -193,6 +194,7 @@ import WebKit
         pause (duration) and pointerUp. A pointerMove with a duration moves smoothly.
         Do as much as you can in each call, such as every key of a calculation or every wheel of a picker. \
         \(Provider.byName ? Pixel.byName(Provider.claude.setup.style) : "After a step that opens or changes a page, end the call and look before you touch the new page.")
+        \(Pixel.looking)
         Look at each screenshot to check what happened, and correct mistakes. Use tree only if you can't read something in it.
         Only finish after a screenshot shows the result, and take results from it, not from your own reasoning. Do only what the task asks. \
         To finish, answer with the result, or why it can't be done, in one or two plain sentences. Don't write anything before that.

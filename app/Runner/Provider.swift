@@ -44,6 +44,8 @@ enum Provider: String, CaseIterable, Identifiable {
     private static let chosen = "provider"
     /// Nil until the owner signs in, and after signing out of the one in use.
     static var current: Provider? {
+        // For tests: only for this run.
+        if let s = ProcessInfo.processInfo.environment["AIRSWIPE_PROVIDER"] { return Provider(rawValue: s) }
         let d = UserDefaults.standard
         if let s = d.string(forKey: chosen) { return Provider(rawValue: s) }
         // From versions before 5, which kept two switches.

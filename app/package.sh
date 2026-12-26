@@ -35,6 +35,8 @@ info CFBundleURLTypes -json '[{"CFBundleURLName": "airswipe", "CFBundleURLScheme
 # Voice: the microphone, also while other apps are in front.
 info NSMicrophoneUsageDescription -string "To hear tasks you say."
 info NSSpeechRecognitionUsageDescription -string "To understand tasks you say, on this phone."
+# look: a picture for the model, when a task needs one.
+info NSCameraUsageDescription -string "To look at something when you ask for it. The picture goes to the AI provider you chose."
 info UIBackgroundModes -json '["audio"]'
 
 # The page of Claude Code comes from this phone, over http://localhost.
