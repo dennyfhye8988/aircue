@@ -43,7 +43,7 @@ struct SignIn: View {
                             Text("Say what you want done on this phone.").foregroundStyle(Look.soft)
                         }
                         VStack(alignment: .leading, spacing: 12) {
-                            option("Continue with ChatGPT", state.busy ? "Signing in…" : Provider.chatgpt.about, logo: true) { state.chatGPT() }
+                            option("Continue with ChatGPT", state.busy ? "Signing in…" : Provider.chatgpt.about) { state.chatGPT() }
                             option("Use Claude Code", Self.claudeWorks ? Provider.claude.about : "Needs iOS 27") {
                                 if Provider.claude.ready { agent.choose(.claude) } else { path = [.claude] }
                             }
@@ -65,8 +65,8 @@ struct SignIn: View {
         .foregroundStyle(Look.ink).background(Look.ground.ignoresSafeArea())
     }
 
-    private func option(_ name: String, _ about: String, filled: Bool = true, logo: Bool = false, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Option(name: name, about: about, filled: filled, logo: logo) }.buttonStyle(Bare())
+    private func option(_ name: String, _ about: String, filled: Bool = true, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { Option(name: name, about: about, filled: filled) }.buttonStyle(Bare())
     }
 
     /// The plain style would dim a disabled option until it can't be read.
@@ -75,12 +75,11 @@ struct SignIn: View {
     }
 
     private struct Option: View {
-        let name: String, about: String, filled: Bool, logo: Bool
+        let name: String, about: String, filled: Bool
         @Environment(\.isEnabled) private var enabled
         private var dark: Bool { filled && enabled }
         var body: some View {
-            HStack(spacing: 12) {
-                if logo { ChatGPTLogo().fill(Look.logo).frame(width: 30, height: 30).accessibilityHidden(true) }
+            HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(.headline)
                     Text(about).font(.subheadline).foregroundStyle(dark ? Look.softOnInk : Look.soft)

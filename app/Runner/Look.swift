@@ -15,8 +15,6 @@ enum Look {
     static let soft = color(0x4A5A60, 0xA3B4B9)
     /// On ink.
     static let onInk = color(0xFFFFFF, 0x0B1417)
-    /// The ChatGPT logo may only be black or white.
-    static let logo = color(0xFFFFFF, 0x000000)
     static let softOnInk = color(0xC9D5D8, 0x43545A)
     /// On the disk, which is the same in light and dark.
     static let onDisk = color(0x0D1B20, 0x0D1B20)

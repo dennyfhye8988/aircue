@@ -25,7 +25,6 @@
 		783134D4A7277BBFD26F86F5 /* Words.swift in Sources */ = {isa = PBXBuildFile; fileRef = 700954B05E710BA0E16B2126 /* Words.swift */; };
 		7FB2A0D0666254A002DCEB1A /* Screen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9330B4291BB5677EA3305918 /* Screen.swift */; };
 		8CD86019A312F84B99D95F55 /* Bright.swift in Sources */ = {isa = PBXBuildFile; fileRef = B972A8697A2FAA7C1761089F /* Bright.swift */; };
-		9A00248C07655345741EF664 /* ChatGPTLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31D976950DE306478A4AA481 /* ChatGPTLogo.swift */; };
 		A905CA7E0C6810EB3FE2C56A /* Eyes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E14B4BAEB627802FD9A808ED /* Eyes.swift */; };
 		ABF214C95CAD0C5799B53C9C /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1063101D27A24E3D83468D78 /* Model.swift */; };
 		BAAB1513373793C826BFD69F /* Pixel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 084641DCBE3614F9518B3AFF /* Pixel.swift */; };
@@ -48,7 +47,6 @@
 		1D3757F5E4655A98D96A8E1B /* Look.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Look.swift; sourceTree = "<group>"; };
 		2062BC3482351A1CE635B0FA /* web */ = {isa = PBXFileReference; lastKnownFileType = folder; path = web; sourceTree = SOURCE_ROOT; };
 		3044CD092DBFED46B66C0CF2 /* Voice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Voice.swift; sourceTree = "<group>"; };
-		31D976950DE306478A4AA481 /* ChatGPTLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTLogo.swift; sourceTree = "<group>"; };
 		377D42228504811C41ED66C2 /* Messages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Messages.swift; sourceTree = "<group>"; };
 		3B5502DB68F833ED79E864FE /* Phone.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Phone.h; sourceTree = "<group>"; };
 		562F86516821BC1993EEDE66 /* Server.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Server.swift; sourceTree = "<group>"; };
@@ -83,7 +81,6 @@
 				B972A8697A2FAA7C1761089F /* Bright.swift */,
 				85624026ABB9BAD96FB6A301 /* Camera.swift */,
 				E5993C65258376C0E1EDC4E8 /* Chat.swift */,
-				31D976950DE306478A4AA481 /* ChatGPTLogo.swift */,
 				F893BF4DD7314AB70D8163FD /* Claude.swift */,
 				7075F73C4A9054C6234BCAFC /* Conversation.swift */,
 				716060C37E4DE1BC578B6F45 /* Decide.swift */,
@@ -204,7 +201,6 @@
 				8CD86019A312F84B99D95F55 /* Bright.swift in Sources */,
 				BC2864D3604A099D6983F671 /* Camera.swift in Sources */,
 				C4FF4711F1A34F4539B079DD /* Chat.swift in Sources */,
-				9A00248C07655345741EF664 /* ChatGPTLogo.swift in Sources */,
 				C132414C8F1B628F6B3C9DB9 /* Claude.swift in Sources */,
 				D23AC6D44ECAAE5969B7CBC7 /* Conversation.swift in Sources */,
 				1981F816516B97F82A27F2F3 /* Decide.swift in Sources */,
