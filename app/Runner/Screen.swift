@@ -123,7 +123,7 @@ struct Screen {
         top += 15; bottom -= 40
         guard bottom - top > 150 else { return nil }
         let keep = nodes.filter { [33, 38, 39, 51, 57].contains($0.type) }.map(\.frame)
-        for part in [0.5, 0.12, 0.88] {
+        for part in [0.5, 0.12, 0.88] as [CGFloat] {
             let x = list.frame.minX + list.frame.width * part
             if !keep.contains(where: { $0.insetBy(dx: -8, dy: -8).contains(CGPoint(x: x, y: bottom)) || $0.insetBy(dx: -8, dy: -8).contains(CGPoint(x: x, y: top)) }) { return (x, top, bottom) }
         }
