@@ -75,9 +75,9 @@ Each step says what to do on the phone, and it continues when you have done it.
 
 Then press the Action button and say what you want. Say "stop" to end a task.
 
-## Let an agent on your computer use the phone
+### Let your agent use the phone
 
-With [Tailscale](https://tailscale.com) on both, Claude Code, Codex or another agent on your computer can use the phone without the cable:
+With [Tailscale](https://tailscale.com) on both, your computer can use the phone without the cable:
 
 ```sh
 airswipe device onboard --remote     # once, with the cable
