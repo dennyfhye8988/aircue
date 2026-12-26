@@ -97,7 +97,7 @@ dd { margin-top: 8px; color: var(--sub); text-wrap: pretty; }
 .island { position: absolute; left: 144px; top: 12px; width: 137px; height: 40px; border-radius: 20px; background: #000; }
 .ask { position: absolute; left: 24px; right: 24px; bottom: 44px; font-size: 17px; line-height: 1.45; color: var(--sub); }
 .ask b { display: block; margin-bottom: 10px; font-size: 46px; line-height: 1; font-weight: 600; letter-spacing: -0.045em; color: var(--ink); }
-.ask i { display: block; margin: 30px 0 2px; font-size: 15px; font-style: normal; font-weight: 600; color: var(--ink); }
+.ask b ~ .choice:first-of-type { margin-top: 28px; }
 .choice { height: 68px; margin-top: 12px; padding: 0 20px 0 24px; border-radius: 34px; display: flex; align-items: center; justify-content: space-between; background: var(--ink); color: var(--onsub); font-size: 14px; line-height: 1.45; }
 .choice strong { display: block; margin-bottom: 2px; font-size: 18px; font-weight: 600; color: var(--on); }
 .choice svg { flex-shrink: 0; color: var(--on); }
