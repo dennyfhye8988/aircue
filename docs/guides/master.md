@@ -74,9 +74,19 @@ airswipe wda screenshot screen.png
 airswipe wda down
 ```
 
-`airswipe skill` prints a skill for the agents that use the phone; `airswipe skill --help` says where to put it.
+## 4. Add the skill
 
-## 4. Share with runners
+Without it, your next session won't know that it can use the phone. Install the skill where you keep yours, for all
+projects. Skip this if you set the phone up without `--remote`.
+
+```sh
+airswipe skill --help   # the commands for Claude Code and Codex
+airswipe skill          # prints the skill, for other agents: save it as airswipe/SKILL.md in your skills folder
+```
+
+Check that the file is there, and tell the person that new sessions can now use the iPhone.
+
+## 5. Share with runners
 
 ```sh
 airswipe sync serve
@@ -117,7 +127,7 @@ screen, also in quoted errors.
 
 - **Free Apple accounts** sign for 7 days. `airswipe wda up` and `airswipe install` renew that when 2 days are left, on
   runners too. After more than 7 days without either, run `airswipe install`.
-- **Update:** `airswipe update`, on the master and the runners.
+- **Update:** `airswipe update`, on the master and the runners. Then install the skill again, as in step 4.
 - **The login or certificate expired:** `airswipe login`, then share again.
 - **A runner is lost or no longer trusted:** `airswipe device onboard --remote --new-key`, with the cable, makes the phone
   refuse the old key. Then share again. This doesn't withdraw the Apple login and signing key that the runner has; tell

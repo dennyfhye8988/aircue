@@ -65,7 +65,17 @@ airswipe wda screenshot screen.png
 airswipe wda down
 ```
 
-`airswipe skill` prints a skill for the agents that use the phone; `airswipe skill --help` says where to put it.
+## 4. Add the skill
+
+Without it, your next session won't know that it can use the phone. Install the skill where you keep yours, for all
+projects:
+
+```sh
+airswipe skill --help   # the commands for Claude Code and Codex
+airswipe skill          # prints the skill, for other agents: save it as airswipe/SKILL.md in your skills folder
+```
+
+Check that the file is there, and tell the person that new sessions can now use the iPhone.
 
 ## If something fails
 
@@ -102,8 +112,8 @@ screen, also in quoted errors.
 
 - **Changes on the master:** before `airswipe wda up`, a runner syncs by itself if the last time was more than
   `sync.interval` ago (10 minutes). If the master isn't sharing, it uses what it has. `airswipe sync` does it now.
-- **Update:** `airswipe update`. If the master has a newer app, `airswipe sync` and `airswipe wda up` can
-  stop with exit code 19 until the runner is updated.
+- **Update:** `airswipe update`, then install the skill again, as in step 4. If the master has a newer app,
+  `airswipe sync` and `airswipe wda up` can stop with exit code 19 until the runner is updated.
 - **Signing:** `airswipe wda up` renews it by itself. If the login or certificate has expired, the person runs
   `airswipe login` on the master, and then you sync.
 - **Stop using this runner:** `rm -r` its data folder, `~/Library/Application Support/airswipe` on a Mac or
