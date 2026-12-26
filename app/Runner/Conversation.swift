@@ -42,7 +42,14 @@ struct Conversation: View {
                 }
                 .accessibilityLabel("Start").disabled(agent.running || task.isEmpty).opacity(agent.running || task.isEmpty ? 0.4 : 1)
             }
-            .padding(6).padding(.leading, 14).background(Look.ground, in: .rect(cornerRadius: 28)).padding(.horizontal, 16).padding(.bottom, 12)
+            .padding(6).padding(.leading, 14).background(Look.ground, in: .rect(cornerRadius: 28)).padding(.horizontal, 16).padding(.bottom, agent.provider == .chatgpt ? 0 : 12)
+            if agent.provider == .chatgpt {
+                HStack(spacing: 12) {
+                    Text("Using ChatGPT plan").foregroundStyle(Look.soft)
+                    Link("Manage usage", destination: Provider.chatgpt.usage).fontWeight(.semibold).foregroundStyle(Look.work).frame(minHeight: 44)
+                }
+                .font(.footnote)
+            }
         }
         .foregroundStyle(Look.ink).tint(Look.ink)
         .presentationBackground(Look.surface).presentationCornerRadius(32).presentationDragIndicator(.visible)

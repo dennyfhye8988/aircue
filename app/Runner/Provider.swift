@@ -24,7 +24,7 @@ enum Provider: String, CaseIterable, Identifiable {
     var company: String { self == .anthropic || self == .claude ? "Anthropic" : "OpenAI" }
     var usage: URL {
         let s = switch self {
-        case .claude: "https://claude.ai/settings/usage"
+        case .claude: UserDefaults.standard.bool(forKey: "claudeConsole") ? "https://platform.claude.com/usage" : "https://claude.ai/settings/usage"
         case .chatgpt: "https://chatgpt.com/settings/usage"
         case .openai: "https://platform.openai.com/usage"
         case .anthropic: "https://platform.claude.com/usage"

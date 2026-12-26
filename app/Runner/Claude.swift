@@ -86,7 +86,8 @@ import WebKit
         if state == .missing { install() } else { open() }
     }
     func install() { state = .installing; problem = ""; Task { await js("void airswipe.install()") } }
-    func signIn() { problem = ""; signingIn = true; Task { await js("void airswipe.login()") } }
+    /// how: one of Claude Code's own options.
+    func signIn(_ how: String = "--claudeai") { problem = ""; signingIn = true; Task { await js("void airswipe.login(how)", ["how": how]) } }
     /// Linux may have to start first, to sign out in it.
     func signOut() {
         if Agent.shared.provider == .claude { Agent.shared.choose(nil) }
@@ -213,6 +214,7 @@ extension Claude: WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
             Agent.record("claude: \(state)")
             if state == .ready, !Self.signedIn, signingIn { Agent.shared.choose(.claude) }
             UserDefaults.standard.set(state == .ready, forKey: "claudeSignedIn")
+            UserDefaults.standard.set(b["console"] as? Bool ?? false, forKey: "claudeConsole")
             // Then the last task's problem is solved.
             if state == .ready { signingIn = false; if out { Agent.shared.outcome = nil } }
             Agent.shared.objectWillChange.send()

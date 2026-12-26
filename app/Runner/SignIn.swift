@@ -43,13 +43,12 @@ struct SignIn: View {
                             Text("Say what you want done on this phone.").foregroundStyle(Look.soft)
                         }
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("Sign in with").font(.subheadline.weight(.semibold))
-                            option("ChatGPT", state.busy ? "Signing in…" : Provider.chatgpt.about) { state.chatGPT() }
-                            option("Claude Code", Self.claudeWorks ? Provider.claude.about : "Needs iOS 27") {
+                            option("Continue with ChatGPT", state.busy ? "Signing in…" : Provider.chatgpt.about, logo: true) { state.chatGPT() }
+                            option("Use Claude Code", Self.claudeWorks ? Provider.claude.about : "Needs iOS 27") {
                                 if Provider.claude.ready { agent.choose(.claude) } else { path = [.claude] }
                             }
                             .disabled(!Self.claudeWorks)
-                            option("API key", "OpenAI or Anthropic, billed by use", filled: false) { path = [.key(.openai)] }
+                            option("Use an API key", "OpenAI or Anthropic, billed by use", filled: false) { path = [.key(.openai)] }
                             if let email = agent.account?.email, !email.isEmpty, !Provider.chatgpt.ready {
                                 Button("Use another ChatGPT account than \(email)") { state.chatGPT(another: true) }.font(.footnote).foregroundStyle(Look.soft).frame(minHeight: 44)
                             }
@@ -66,8 +65,8 @@ struct SignIn: View {
         .foregroundStyle(Look.ink).background(Look.ground.ignoresSafeArea())
     }
 
-    private func option(_ name: String, _ about: String, filled: Bool = true, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Option(name: name, about: about, filled: filled) }.buttonStyle(Bare())
+    private func option(_ name: String, _ about: String, filled: Bool = true, logo: Bool = false, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { Option(name: name, about: about, filled: filled, logo: logo) }.buttonStyle(Bare())
     }
 
     /// The plain style would dim a disabled option until it can't be read.
@@ -76,11 +75,12 @@ struct SignIn: View {
     }
 
     private struct Option: View {
-        let name: String, about: String, filled: Bool
+        let name: String, about: String, filled: Bool, logo: Bool
         @Environment(\.isEnabled) private var enabled
         private var dark: Bool { filled && enabled }
         var body: some View {
-            HStack {
+            HStack(spacing: 12) {
+                if logo { ChatGPTLogo().fill(Look.logo).frame(width: 30, height: 30).accessibilityHidden(true) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(.headline)
                     Text(about).font(.subheadline).foregroundStyle(dark ? Look.softOnInk : Look.soft)
@@ -160,13 +160,23 @@ struct ClaudeSetup: View {
                 VStack(spacing: 0) {
                     VStack(spacing: 10) {
                         Text(waits ? "Claude is ready" : stuck ? "Claude couldn’t start" : "Getting Claude ready").font(.title.weight(.semibold)).tracking(-0.4)
-                        Text(waits ? "Next, sign in with your Claude account." : claude.state == .unsupported ? "Needs iOS 27." : stuck ? claude.problem
+                        Text(waits ? "Next, sign in on Anthropic’s page." : claude.state == .unsupported ? "Needs iOS 27." : stuck ? claude.problem
                             : "Installing Claude Code from Anthropic. This only happens once.").foregroundStyle(Look.soft)
                     }
                     .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.top, 20).accessibilityElement(children: .combine)
                     Rings(mode: waits || stuck ? .idle : .working).frame(maxWidth: .infinity, maxHeight: .infinity)
                     Group {
-                        if waits { Button("Sign in to Claude") { claude.signIn() }.buttonStyle(Filled()) }
+                        if waits {
+                            VStack(spacing: 4) {
+                                Button("Sign in to Claude") { claude.signIn() }.buttonStyle(Filled())
+                                // The other ways that claude auth login has. Anthropic doesn't allow leaving any out.
+                                Menu("Other ways to sign in") {
+                                    Button("Anthropic Console, billed by use") { claude.signIn("--console") }
+                                    Button("Single sign-on (SSO)") { claude.signIn("--sso") }
+                                }
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Look.soft).frame(minHeight: 44)
+                            }
+                        }
                         else if stuck, claude.state != .unsupported { Button("Try again") { claude.prepare() }.buttonStyle(Filled()) }
                         else { Button("Cancel") { dismiss() }.buttonStyle(Outlined()) }
                     }

@@ -47,8 +47,8 @@ async function watch() {
 async function state() {
   if (!(await sh("command -v /usr/bin/claude")).ok) return tell("state", { is: "missing" });
   const s = await sh("/usr/bin/claude auth status");
-  // Only whether it is signed in. The account stays in there.
-  tell("state", { is: s.ok ? "ready" : "signed out" });
+  // Only whether it is signed in, and whether to a plan or to the Console. The account stays in there.
+  tell("state", { is: s.ok ? "ready" : "signed out", console: s.ok && !/"authMethod":\s*"claude\.ai"/.test(s.text) });
   if (!s.ok) log((await sh("test -s ~/.claude/.credentials.json")).ok ? "signed out, with a login file" : "signed out, without a login file");
   if (s.ok) warm();
   return s.ok;
@@ -89,14 +89,15 @@ async function begin() {
 const send = (me, content) => me.w.write(JSON.stringify({ type: "user", message: { role: "user", content } }) + "\n");
 const end = () => { const me = proc; proc = undefined; me?.p.kill("SIGKILL"); };
 
-let login, page;
-$("open").onclick = () => (page ? tell("browse", { url: page }) : airswipe.login());
+let login, page, way = "--claudeai";
+$("open").onclick = () => (page ? tell("browse", { url: page }) : airswipe.login(way));
 globalThis.airswipe = {
   record, quiet, save,
   async install() { const r = await sh(install, "root").catch((e) => ({ ok: false, text: e.message })); if (r.ok) await save(); else fail("install", r.text.slice(-300)); await state(); },
-  async login() {
+  async login(how) {
+    way = how; page = undefined;
     login?.kill("SIGKILL"); $("out").textContent = ""; let shown;
-    const p = login = await vm.spawn("/usr/bin/claude", ["auth", "login", "--claudeai"], { cols: 400, rows: 40, env: { ...clean, BROWSER: "/bin/false" } });
+    const p = login = await vm.spawn("/usr/bin/claude", ["auth", "login", how], { cols: 400, rows: 40, env: { ...clean, BROWSER: "/bin/false" } });
     const d = new TextDecoder(); let all = "";
     for (const r = p.output.getReader(); ;) {
       const x = await r.read(); if (x.done) break;

@@ -144,4 +144,4 @@ Did an agent set up Airswipe for you? Ask it to open an issue about how it went,
 - [Build it from source](cli/README.md)
 - [How it works](airswipe.md)
 
-<sub>[Apache License 2.0](LICENSE), with some parts under [their own](app/NOTICE). Airswipe is not affiliated with Apple. Siri and iPhone are trademarks of Apple Inc.</sub>
+<sub>[Apache License 2.0](LICENSE), with some parts under [their own](app/NOTICE). Airswipe is not affiliated with Apple, OpenAI or Anthropic. Siri and iPhone are trademarks of Apple Inc.</sub>
