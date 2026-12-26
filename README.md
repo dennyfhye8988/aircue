@@ -92,8 +92,8 @@ airswipe skill                       # a skill that tells agents how
 <details open>
 <summary><b>What does the AI get to see?</b></summary>
 
-What you ask, and what is on the screen while it works. That goes to the provider you signed in with. Your speech
-becomes text on the phone. The camera is only used when you ask about something in front of you.
+What you ask, and what is on the screen while it works. That goes to the provider you signed in with. Apple's
+local speech-to-text model turns your speech into text, so the audio never leaves the phone. The camera is only used when you ask about something in front of you.
 
 </details>
 
