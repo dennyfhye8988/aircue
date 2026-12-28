@@ -30,7 +30,7 @@
 - **Asks first.** It is made to ask you before it sends, buys or deletes something.
 - **Runs on the AI you choose.** Sign in with ChatGPT or Claude Code, or use a key from OpenAI or Anthropic.
 - **Works for your agents too.** With the `aircue` command, an agent on your computer can see and use the phone.
-- **Stays up to date.** Grok Bot, Hermes or any personal agent that supports Tailscale can renew and update it for you.
+- **Stays up to date.** [Grok Bot](https://docs.grok.com/grok-bot/overview), [Hermes](https://hermesagent.com/) or any personal agent that supports Tailscale can renew and update it for you.
 
 ## Install
 
@@ -104,17 +104,17 @@ With several phones, add `--phone NAME`. `aircue COMMAND --help` shows the optio
 ## App set up
 
 1. Open Aircue on the iPhone and sign in with ChatGPT, Claude Code or an API key. Claude Code needs iOS 27.
-2. In Aircue's settings, tap **Add the shortcut**.
-3. In the iPhone's Settings, choose that shortcut for the **Action Button**.
+2. Tap the microphone and say what you want. Say "stop" to end a task.
 
-Then press the Action button and say what you want. Say "stop" to end a task.
+**Optional:** to start talking from any app, tap **Add the shortcut** in Aircue's settings. Then choose that shortcut for
+the **Action Button** in the iPhone's Settings, if your iPhone has one.
 
 In the app's settings you can change the AI account, the model and how much it thinks, the language, the vocabulary,
 the microphone sounds, and whether Aircue starts listening when it opens.
 
 ## Remote updates and renewals
 
-A personal agent such as Hermes or Grok Bot can update Aircue and renew it before it expires, without the cable. Its
+A personal agent such as [Hermes](https://hermesagent.com/) or [Grok Bot](https://docs.grok.com/grok-bot/overview) can update Aircue and renew it before it expires, without the cable. Its
 computer and the iPhone need to be on the same [Tailscale](https://tailscale.com) network.
 
 1. On the computer where you installed Aircue, with the iPhone on the cable, turn on remote access and share the phone:
@@ -166,9 +166,18 @@ Mode.
 </details>
 
 <details>
+<summary><b>Why do I see “Automation Running” when I use the app?</b></summary>
+
+iOS shows that text while an XCTest app runs. XCTest is Apple's framework for testing apps, and its UI tests can read the
+screen, tap, swipe and type in other apps. Normal iPhone apps can't do that, so Aircue runs as an XCTest app. It can't
+hide the text, but saying "stop" closes Aircue, and the text goes away with it.
+
+</details>
+
+<details>
 <summary><b>Why do I have to renew it every 7 days?</b></summary>
 
-That is Apple's limit for apps signed with a free account, but a personal agent you trust, such as Hermes or Grok Bot, can
+That is Apple's limit for apps signed with a free account, but a personal agent you trust, such as [Hermes](https://hermesagent.com/) or [Grok Bot](https://docs.grok.com/grok-bot/overview), can
 [renew it for you](docs/guides/runner.md) over Tailscale.
 
 </details>
