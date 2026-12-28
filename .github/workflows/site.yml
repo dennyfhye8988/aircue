@@ -1,4 +1,6 @@
 # Tests the website, and puts it on airswipe.dev when it changes on main. Pull requests are only tested.
+# The tests need a Mac, and GitHub's can take hours to get. They are skipped if ./site-tests.sh noted that this version
+# of site/ passed them on someone's own Mac.
 #
 # To deploy, the repo needs:
 #   the variable CLOUDFLARE_ACCOUNT_ID; without it, the deploy is skipped
@@ -7,14 +9,38 @@ name: site
 on:
   push:
     branches: [main]
-    paths: &paths ["site/**", "docs/guides/master.md", ".github/workflows/site.yml"] # the guide is on the site as setup.md
+    paths: &paths ["site/**", "docs/guides/master.md", ".github/workflows/site.yml", ".github/site-tested"] # the guide is on the site as setup.md
   pull_request:
     paths: *paths
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tested: ${{ steps.look.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: look
+        run: |
+          if ./site-tests.sh check; then
+            echo "tested=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::This version of site/ passed its tests on a Mac already."
+          else
+            echo "::notice::No note that this version of site/ passed its tests, so one of GitHub's Macs tests it. If that takes too long: run ./site-tests.sh and commit .github/site-tested."
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci && npm run build
+        working-directory: site
   test:
+    needs: build
+    if: needs.build.outputs.tested != 'true'
     runs-on: macos-26 # for Safari's engine with its own video player
     timeout-minutes: 15
     defaults:
@@ -31,8 +57,11 @@ jobs:
       - run: npx playwright install webkit
       - run: npm test
   deploy:
-    needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+    needs: [build, test]
+    # A skipped test would skip this too, without !cancelled().
+    if: >-
+      !cancelled() && needs.build.result == 'success' && (needs.test.result == 'success' || needs.build.outputs.tested == 'true')
+      && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment:
