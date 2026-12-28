@@ -19,6 +19,9 @@ export interface Result {
   name?: string;
 }
 
+/** Whether this is the window that was opened for an agent. */
+export const opened = () => !!process.env.AIRSWIPE_WINDOW;
+
 const file = () => join(dataDir(), "apple", "login.json");
 
 function read(): State | undefined {
@@ -120,12 +123,12 @@ export async function inWindow(args: string[], ms: number): Promise<Result | und
   }
   write({ state: "asked" });
   // The window doesn't get this program's environment.
-  const env = Object.entries(process.env).filter(([k]) => k.startsWith("AIRSWIPE_")).map(([k, v]) => `export ${k}=${quote(v!)}\n`);
+  const env = Object.entries(process.env).filter(([k]) => k.startsWith("AIRSWIPE_") && k !== "AIRSWIPE_WINDOW").map(([k, v]) => `export ${k}=${quote(v!)}\n`);
   const script = join(cacheDir(), "login.command");
   mkdirSync(cacheDir(), { recursive: true });
   // On a Mac the window stays open by itself.
   const stay = process.platform === "darwin" ? "" : `printf '\\nPress Return to close this window. '\nread -r _\n`;
-  writeFileSync(script, `#!/bin/sh\n${env.join("")}${[process.execPath, "login", ...args].map(quote).join(" ")}\n${stay}`, { mode: 0o700 });
+  writeFileSync(script, `#!/bin/sh\n${env.join("")}export AIRSWIPE_WINDOW=1\n${[process.execPath, "login", ...args].map(quote).join(" ")}\n${stay}`, { mode: 0o700 });
   for (const argv of terminals(script)) {
     if (!(await start(argv))) continue;
     // A window can fail to open without an error, so only trust the login itself.

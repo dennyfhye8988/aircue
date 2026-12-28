@@ -1,4 +1,9 @@
 const err = process.stderr;
+
+/** Colors for a person at a terminal, and plain text for anyone else. */
+const color = (code: number) => (text: string) => (err.isTTY && !process.env.NO_COLOR ? `\x1b[${code}m${text}\x1b[0m` : text);
+export const [bold, dim, red, green, cyan] = [color(1), color(2), color(31), color(32), color(36)] as const;
+
 const frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
 
 /** What is going on, innermost last. Only that is shown. */

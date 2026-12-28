@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as apple from "./apple.ts";
-import { busy, during, note } from "./busy.ts";
+import { bold, busy, during, note, red } from "./busy.ts";
 import { call, ensure, events, running, stop, wda, type Check, type Phone } from "./daemon.ts";
 import { CliError, fail, type Failure } from "./errors.ts";
 import * as help from "./help.ts";
@@ -15,6 +15,7 @@ import runnerGuide from "../../docs/guides/runner.md" with { type: "text" };
 import skill from "../../skills/airswipe/SKILL.md" with { type: "text" };
 import { checkUpdates, update } from "./update.ts";
 import { version } from "./version.ts";
+import { opened } from "./window.ts";
 
 const options = {
   json: { type: "boolean" },
@@ -156,6 +157,7 @@ const commands: Record<string, Command> = {
       const timeout = Number(n) * { s: 1000, m: 60_000, h: 3_600_000 }[unit as "s" | "m" | "h"];
       if (flags.wait && (flags.key !== undefined || flags["new-certificate"])) throw fail("usage", "--wait only waits for a login that was already asked for", "airswipe login --wait");
       const t = flags.wait ? await apple.waitForLogin(timeout) : await apple.login(note, { key: flags.key, newCertificate: flags["new-certificate"], timeout });
+      if (opened()) return note(`\n${bold("Done.")} You can close this window. Your agent continues.`);
       print({ team: t?.team, name: t?.name }, `Logged in, and ready to sign${t ? ` for ${t.name ?? t.team}` : ""}. Next: airswipe install, with the iPhone on the cable.`);
     },
   },
@@ -501,6 +503,6 @@ try {
 } catch (e) {
   const f: Failure = e instanceof CliError ? e.failure : { code: "error", exit: 1, message: (e as Error).message };
   if (json) print(f, "");
-  else note(`Error: ${f.message}${f.fix ? `\nFix: ${f.fix}` : ""}`);
+  else note(`${red("Error:")} ${f.message}${f.fix ? `\n${bold("Fix:")} ${f.fix}` : ""}${opened() ? "\n\nYou can close this window. Your agent sees this too, and can open it again." : ""}`);
   process.exitCode = f.exit;
 }
