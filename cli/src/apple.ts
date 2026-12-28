@@ -2,12 +2,12 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { busy } from "./busy.ts";
+import { bold, busy, cyan, dim, green, red } from "./busy.ts";
 import { failure } from "./daemon.ts";
 import { CliError, fail } from "./errors.ts";
 import { daemonPath, dataDir } from "./paths.ts";
 import * as settings from "./settings.ts";
-import { followed, inWindow, wait, type Result } from "./window.ts";
+import { followed, inWindow, opened, wait, type Result } from "./window.ts";
 
 interface Team {
   id: string;
@@ -92,7 +92,7 @@ async function ask(question: string, hidden = false): Promise<string> {
     process.once("SIGINT", restore);
     echo(false); // before the question, for fast typing
   }
-  process.stderr.write(question);
+  process.stderr.write(cyan(question));
   try {
     return await new Promise((resolve, reject) => {
       rl.once("line", resolve);
@@ -117,16 +117,16 @@ async function readKey(from: string): Promise<string> {
     if (p.status === 0) return to;
     const e = serviceError(p);
     if (!(e instanceof CliError) || e.failure.code !== "needs_human" || tries === 3) throw e;
-    if (tries) process.stderr.write("That password is wrong.\n");
+    if (tries) process.stderr.write(red("That password is wrong.") + "\n");
     password = await ask(`Password of ${from}: `, true);
   }
 }
 
 /** Lets the person choose a certificate to revoke, by typing its name. */
 async function askRevoke(names: string[], note: (s: string) => void): Promise<object> {
-  note("Apple allows no more certificates for this account. It has:");
-  for (const n of names) note(`  ${n}`);
-  note("To make a new one, one of these must be revoked. That can't be undone, and apps signed with it may stop opening.");
+  note(`\n${bold("Apple allows no more certificates for this account")}\nIt has:`);
+  for (const n of names) note(`• ${n}`);
+  note(`\nTo make a new one, one of these must be revoked. ${red("That can't be undone, and apps signed with it may stop opening.")}`);
   for (;;) {
     const name = (await ask("Type the name of the one to revoke, or press Return to stop: ")).trim();
     if (!name) throw fail("needs_human", "stopped; no certificate was revoked or made", "to use a certificate that exists: airswipe login --key FILE");
@@ -161,9 +161,13 @@ export const waitForLogin = (timeout = 600_000) => wait(timeout, loggedIn());
 /** Makes the signing certificate too, if the account has none. */
 async function loginHere(note: (s: string) => void, keyFile: string | undefined, newCertificate: boolean): Promise<Result> {
   const path = program(); // before asking for anything
-  note("airswipe signs its app with an Apple account. A free one works; a spare one is safest.");
-  note("The password goes only to Apple and isn't saved. A server run by iloader's makers helps this computer look");
-  note("like a Mac to Apple; it doesn't get your password. To use another: airswipe config set signing.anisette_url URL\n");
+  if (opened() && process.stderr.isTTY) process.stderr.write("\x1b[2J\x1b[H"); // what the shell said while it opened
+  note(`\n${bold("Sign in to Apple")}`);
+  note("Airswipe signs its iPhone app with your Apple account.\n");
+  note("• A free account works. A spare one is safest.");
+  note("• Your password goes only to Apple, and isn't saved.");
+  note("• Nothing shows while you type the password.");
+  note(dim("• A server run by iloader's makers helps this computer look like a Mac to Apple.\n  It doesn't get your password.") + "\n");
   const key = keyFile === undefined ? undefined : await readKey(keyFile);
   try {
     return await withAccount(path, note, key ? ["key", key] : newCertificate ? ["new"] : []);
@@ -177,8 +181,9 @@ async function withAccount(path: string, note: (s: string) => void, certificate:
   const password = await ask("Password: ", true);
   if (!email || !password) throw fail("usage", "the email and password can't be empty", "run `airswipe login` again");
   const { teams = [] } = await helper(path, "logging in to Apple", ["login", dir()], { email, password }, async (m) => {
-    if (m.problem) note(`Apple said: ${m.problem}`);
-    note("If you get more than one code, use the last one.");
+    if (m.problem) note(red(`Apple said: ${m.problem}`));
+    note(`\n${bold("Enter the code from Apple")}`);
+    note("If you get more than one, use the last one.\n");
     const other = m.sms ? "devices" : m.numbers?.length ? "sms" : "";
     const code = (await ask(`Code from ${m.sms ? "the text message" : "your Apple device"}${other ? ` (or "${other}" to get it ${m.sms ? "on your Apple devices" : "as a text message"})` : ""}: `)).trim();
     if (code === "sms" && m.numbers?.length) return { sms: m.numbers[0]!.id };
@@ -191,9 +196,9 @@ async function withAccount(path: string, note: (s: string) => void, certificate:
     const list = teams.map((t) => `${t.id} (${t.name ?? t.type ?? "no name"})`).join(", ") || "none";
     throw fail("not_configured", chosen ? `the account isn't in team ${chosen}; its teams: ${list}` : `the account has these teams: ${list}`, "choose one: airswipe config set signing.team TEAM, then run `airswipe login` again");
   }
-  note("  logged in");
+  note(`\n${green("✓")} Signed in`);
   await helper(path, "checking the signing certificate", ["certificate", dir(), team.id, ...certificate], undefined, (m) => askRevoke(m.certificates ?? [], note));
-  note("  the signing certificate is ready");
+  note(`${green("✓")} The signing certificate is ready`);
   const file = join(dir(), "account.json");
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(file + ".new", JSON.stringify({ team: team.id }) + "\n", { mode: 0o600 });

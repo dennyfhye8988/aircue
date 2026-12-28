@@ -78,7 +78,20 @@ test("logs in in a window", async () => {
   expect(await waiting).toMatchObject({ code: 0, team: "T1", name: "Team" });
   expect(calls()).toEqual(["login ", "certificate"]);
   expect(await login("--wait")).toMatchObject({ code: 0, team: "T1" }); // also when it was done before
-  expect(readFileSync(join(dir, "screen"), "utf8")).not.toContain("pw"); // hidden
+  const screen = readFileSync(join(dir, "screen"), "utf8");
+  expect(screen).not.toContain("pw"); // hidden
+  expect(screen).toContain("\x1b[1mSign in to Apple\x1b[0m");
+  expect(screen).toContain("You can close this window");
+  expect(screen).not.toContain("airswipe install"); // the agent does that
+});
+
+test("no colors if the person doesn't want them", async () => {
+  env.NO_COLOR = "1";
+  answers();
+  expect((await login()).team).toBe("T1");
+  const screen = readFileSync(join(dir, "screen"), "utf8");
+  expect(screen).toContain("Sign in to Apple");
+  expect(screen).not.toMatch(/\x1b\[\d+m/);
 });
 
 test("tells why a login failed, once", async () => {
