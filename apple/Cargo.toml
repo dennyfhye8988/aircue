@@ -5,8 +5,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
-# MIT, by the makers of iloader. Newer than the 0.6.4 release: it skips certificates of Mac apps.
-isideload = { git = "https://github.com/nab138/isideload", rev = "aa13fece9b77eee5f16c682a1e36d3306a9befc9", default-features = false, features = ["install", "tokio-mt", "fs-storage"] }
+# MIT, by the makers of iloader. Since 1.0.2 it tells Apple which app logs in, which Apple requires since 2026-12-25.
+isideload = { git = "https://github.com/nab138/isideload", rev = "29395333e5142c28032e1edeeaafa3913bf68350", default-features = false, features = ["install", "tokio-mt", "fs-storage"] }
 libc = "0.2"
 rootcause = "0.13.0"
 rsa = "0.9"
