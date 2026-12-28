@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="#features">Features</a> · <a href="#install">Install</a> · <a href="#set-up">Set up</a> · <a href="#faq">FAQ</a>
+  <a href="#features">Features</a> · <a href="#install">Install</a> · <a href="#app-set-up">App set up</a> · <a href="#faq">FAQ</a>
 </p>
 
 | “Find me this band<br>on Apple Music” | “Add these items<br>to my grocery list” | “What plant is this?<br>Remind me to water it” | “Find me the top rated<br>ramen place in Odenplan” |
@@ -50,8 +50,7 @@ It does the work, and asks you to:
 > You need an iPhone with iOS 26.4 or later, and a Mac with Apple silicon or a Linux computer. With a free Apple
 > account, the app has to be renewed every 7 days.
 
-<details>
-<summary><b>Install it yourself</b></summary>
+## Manual installation
 
 ```sh
 curl -fsSL https://aircue.dev/install.sh | sh
@@ -62,9 +61,47 @@ aircue device onboard   # set up the iPhone on the cable
 
 Each step says what to do on the phone, and it continues when you have done it.
 
+<details>
+<summary><b>All commands</b></summary>
+
+| Set up | |
+| --- | --- |
+| `aircue login` | Log in to Apple, to sign the app. A free account works |
+| `aircue device onboard` | Set up the iPhone on the cable: log in to Apple if needed, and install the app |
+| `aircue device onboard --remote` | Also control the iPhone from this computer, over Tailscale |
+| `aircue install` | Sign the app and install it on the iPhone, over the cable or Tailscale. Also renews it |
+| `aircue device remove PHONE` | Forget a phone |
+| `aircue config` | Show the settings. Change them with `aircue config set KEY VALUE` and `aircue config unset KEY` |
+
+| Check and fix | |
+| --- | --- |
+| `aircue status` | Show the phones, whether they are in use, and the last error |
+| `aircue doctor` | Check everything, with a fix for each problem |
+| `aircue logs` | Show the log of the background service |
+| `aircue update` | Install the newest release of the command. Then run `aircue install` to update the app |
+| `aircue device fix-lag` | Make scrolling smooth again if the iPhone feels slow after much use |
+
+| Use the phone from a computer | |
+| --- | --- |
+| `aircue wda up` | Connect to the phone and start controlling it |
+| `aircue wda screenshot FILE` | Save the screen as a PNG image |
+| `aircue wda request METHOD PATH [JSON]` | Send a request, such as a tap or typing, and print the answer |
+| `aircue wda forward` | Open a local port for WebDriver libraries |
+| `aircue wda down` | Release the phone. Always do this when done |
+
+| Agents and other computers | |
+| --- | --- |
+| `aircue skill` | Print the skill that tells agents how to use Aircue |
+| `aircue guide master` | Print how to set up the computer that iPhones are connected to |
+| `aircue guide runner` | Print how to set up another computer that controls them |
+| `aircue sync serve` | Share this computer's phones with your other computers |
+| `aircue sync` | Get the phones from the computer that shares them |
+
+With several phones, add `--phone NAME`. `aircue COMMAND --help` shows the options and details of a command.
+
 </details>
 
-## Set up
+## App set up
 
 1. Open Aircue on the iPhone and sign in with ChatGPT, Claude Code or an API key. Claude Code needs iOS 27.
 2. In Aircue's settings, tap **Add the shortcut**.
@@ -72,17 +109,35 @@ Each step says what to do on the phone, and it continues when you have done it.
 
 Then press the Action button and say what you want. Say "stop" to end a task.
 
-### Let your agent use the phone
+In the app's settings you can change the AI account, the model and how much it thinks, the language, the vocabulary,
+the microphone sounds, and whether Aircue starts listening when it opens.
 
-With [Tailscale](https://tailscale.com) on both, your computer can use the phone without the cable:
+## Remote updates and renewals
 
-```sh
-aircue device onboard --remote     # once, with the cable
-aircue wda up                      # connect
-aircue wda screenshot screen.png   # see the screen
-aircue wda down                    # release the phone
-aircue skill                       # a skill that tells agents how
-```
+A personal agent such as Hermes or Grok Bot can update Aircue and renew it before it expires, without the cable. Its
+computer and the iPhone need to be on the same [Tailscale](https://tailscale.com) network.
+
+1. On the computer where you installed Aircue, with the iPhone on the cable, turn on remote access and share the phone:
+
+   ```sh
+   aircue device onboard --remote
+   aircue sync serve   # keep it running until step 2 is done
+   ```
+
+2. Ask your agent to install Aircue from `aircue.dev` on its own computer and follow `aircue guide runner`.
+3. Ask it to check `aircue status` once a day, and do this when needed:
+
+   ```sh
+   aircue install                    # renew, when 2 days or less are left
+   aircue update && aircue install   # update to the newest version
+   ```
+
+The iPhone must be unlocked, on Wi-Fi and connected to Tailscale while it is renewed or updated.
+
+> [!IMPORTANT]
+> The agent's computer gets full access to the iPhone, your Apple login and the signing key. Only use one you trust.
+
+More in the [guide for the agent's computer](docs/guides/runner.md).
 
 ## FAQ
 
