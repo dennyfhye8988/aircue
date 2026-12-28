@@ -9,7 +9,7 @@ import (
 
 func TestPath(t *testing.T) {
 	cache := t.TempDir()
-	t.Setenv("AIRSWIPE_CACHE", cache)
+	t.Setenv("AIRCUE_CACHE", cache)
 	t.Setenv("TEST_PART", "")
 	version := func(content string) *part {
 		return &part{files: fstest.MapFS{"files/tool": {Data: []byte(content)}}, name: "tool", env: "TEST_PART", mode: 0o700}

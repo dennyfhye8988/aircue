@@ -3,13 +3,13 @@ package server
 import (
 	"net/http"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/device"
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
-	"github.com/nicorobinreal/airswipe/daemon/internal/setup"
+	"github.com/nicorobinreal/aircue/daemon/internal/device"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/setup"
 )
 
-// setupRoutes are the steps of `airswipe device onboard`, and removing a phone.
+// setupRoutes are the steps of `aircue device onboard`, and removing a phone.
 func (s *Server) setupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/usb", func(w http.ResponseWriter, _ *http.Request) {
 		answer(w, func() (any, error) {

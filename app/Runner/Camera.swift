@@ -53,7 +53,7 @@ import UIKit
 
     private func take() async throws -> Data {
         guard let window else { throw PhoneError.failed("there is no camera in this app") }
-        guard await AVCaptureDevice.requestAccess(for: .video) else { throw PhoneError.failed("the owner hasn't allowed the camera for Airswipe, in the Settings app") }
+        guard await AVCaptureDevice.requestAccess(for: .video) else { throw PhoneError.failed("the owner hasn't allowed the camera for Aircue, in the Settings app") }
         guard await feed.prepare() else { throw PhoneError.failed("there is no camera") }
         let card = self.card(in: window)
         window.addSubview(card)

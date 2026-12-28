@@ -18,20 +18,21 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
-	"github.com/nicorobinreal/airswipe/daemon/internal/config"
-	"github.com/nicorobinreal/airswipe/daemon/internal/device"
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
-	"github.com/nicorobinreal/airswipe/daemon/internal/share"
+	"github.com/nicorobinreal/aircue/daemon/internal/apple"
+	"github.com/nicorobinreal/aircue/daemon/internal/config"
+	"github.com/nicorobinreal/aircue/daemon/internal/device"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/share"
 )
 
 // ErrRunning means another daemon already serves this user.
 var ErrRunning = errors.New("another daemon is already running")
 
-// SocketPath is the user's socket. AIRSWIPE_SOCKET overrides it.
+// SocketPath is the user's socket. AIRCUE_SOCKET overrides it. It has the old name of aircue, so that a new version finds
+// the service of an old one, and replaces it.
 func SocketPath() string {
-	if p := os.Getenv("AIRSWIPE_SOCKET"); p != "" {
+	if p := os.Getenv("AIRCUE_SOCKET"); p != "" {
 		return p
 	}
 	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
@@ -176,7 +177,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/sync", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, func() (any, error) {
 			if s.devices.Busy() {
-				return nil, fault.New(fault.Busy, "a phone is in use", "run `airswipe wda down` first")
+				return nil, fault.New(fault.Busy, "a phone is in use", "run `aircue wda down` first")
 			}
 			return s.master.Pull(r.Context(), true)
 		})
@@ -184,7 +185,7 @@ func (s *Server) Handler() http.Handler {
 	// For a CLI of another version, or new settings. Never interrupts a phone in use.
 	mux.HandleFunc("POST /v1/shutdown", func(w http.ResponseWriter, _ *http.Request) {
 		if s.devices.Busy() {
-			device.WriteError(w, fault.New(fault.Busy, "a phone is in use", "run `airswipe wda down` first"))
+			device.WriteError(w, fault.New(fault.Busy, "a phone is in use", "run `aircue wda down` first"))
 			return
 		}
 		s.once.Do(func() { close(s.stop) })
@@ -289,7 +290,7 @@ func (s *Server) syncCheck() []device.Check {
 	c := device.Check{Name: "sync", Status: "ok"}
 	state, err := s.master.State()
 	if err != nil || state.Master != s.cfg.Master {
-		c.Status, c.Detail, c.Fix = "warn", "never synced with "+s.cfg.Master, "run `airswipe sync`"
+		c.Status, c.Detail, c.Fix = "warn", "never synced with "+s.cfg.Master, "run `aircue sync`"
 	} else {
 		c.Detail = "last synced with " + state.Master + " on " + state.Last.Local().Format("2006-01-02 15:04")
 	}
@@ -319,7 +320,7 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, d *device.Devic
 	case <-f.Ended():
 		e := d.State().LastError
 		if e == nil {
-			e = fault.New(fault.NotUp, "the phone was released", "run `airswipe wda up`")
+			e = fault.New(fault.NotUp, "the phone was released", "run `aircue wda up`")
 		}
 		_ = enc.Encode(device.Event{Status: "fail", Error: e})
 	}

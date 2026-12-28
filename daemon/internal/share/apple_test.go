@@ -18,7 +18,7 @@ import (
 	"software.sslmate.com/src/go-pkcs12"
 )
 
-// identity returns a .p12 like airswipe-apple's, and its certificate.
+// identity returns a .p12 like aircue-apple's, and its certificate.
 func identity(t *testing.T) (p12 string, cert []byte) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

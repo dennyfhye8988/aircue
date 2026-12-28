@@ -1,7 +1,15 @@
-// Safari only plays a video if it can ask for parts of it, which Cloudflare's static files can't do. Only the videos come
-// through here (wrangler.jsonc); everything else is served without code.
+// airswipe.dev is the old address: its pages are at aircue.dev now. Installed copies of airswipe still get their updates
+// through its /install.sh and /releases (public/_redirects), so those must keep working there.
+//
+// Safari only plays a video if it can ask for parts of it, which Cloudflare's static files can't do. Only the pages and
+// videos come through here (wrangler.jsonc); everything else is served without code.
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.hostname === 'airswipe.dev' && !url.pathname.startsWith('/assets/')) {
+      url.hostname = 'aircue.dev';
+      return Response.redirect(url.href, 301);
+    }
     const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('Range') ?? '');
     const headers = new Headers(request.headers);
     headers.delete('Range');

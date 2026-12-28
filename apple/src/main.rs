@@ -1,11 +1,11 @@
-//! airswipe-apple talks to Apple for airswipe: it logs in, and makes the certificate and profiles that sign the app.
+//! aircue-apple talks to Apple for aircue: it logs in, and makes the certificate and profiles that sign the app.
 //!
-//!   airswipe-apple login DIR                         first line of stdin: {"email", "password"}
-//!   airswipe-apple certificate DIR TEAM              makes the signing certificate, if there is none
-//!   airswipe-apple certificate DIR TEAM key FILE     uses the certificate of this key (PKCS #8, DER)
-//!   airswipe-apple certificate DIR TEAM new          makes another one. If Apple allows no more, it says
+//!   aircue-apple login DIR                         first line of stdin: {"email", "password"}
+//!   aircue-apple certificate DIR TEAM              makes the signing certificate, if there is none
+//!   aircue-apple certificate DIR TEAM key FILE     uses the certificate of this key (PKCS #8, DER)
+//!   aircue-apple certificate DIR TEAM new          makes another one. If Apple allows no more, it says
 //!       {"event": "full", "certificates": [names]} and revokes the one in the answer {"revoke": name}
-//!   airswipe-apple profile DIR TEAM BUNDLE UDID...   registers the phones and saves a new profile
+//!   aircue-apple profile DIR TEAM BUNDLE UDID...   registers the phones and saves a new profile
 //!
 //! It answers with one JSON object per line on stdout; the last one is {"event":"done"} or {"event":"error"}.
 //! DIR holds the session, the identity of the "Mac" that Apple trusts, and the signing key. The password is never
@@ -37,7 +37,7 @@ const KEY_FILE: &str = "a543f4c4d45ee1550de8dd266b61b0a3209d9eaf760ec014eb570ee4
 #[derive(Serialize, Deserialize)]
 struct Session { adsid: String, token: String, duration: u64, expiry: u64 }
 
-/// An error that airswipe handles by its code.
+/// An error that aircue handles by its code.
 #[derive(Debug)]
 struct Coded(&'static str, String);
 type Fail = Coded;
@@ -89,7 +89,7 @@ impl SideloadingStorage for SessionMac {
 
 fn anisette(storage: Box<dyn SideloadingStorage>) -> Result<RemoteV3AnisetteProvider, Report> {
     let p = RemoteV3AnisetteProvider::default_provider()?.set_storage(storage);
-    Ok(match std::env::var("AIRSWIPE_ANISETTE_URL") { Ok(url) if !url.is_empty() => p.set_url(&url), _ => p })
+    Ok(match std::env::var("AIRCUE_ANISETTE_URL") { Ok(url) if !url.is_empty() => p.set_url(&url), _ => p })
 }
 
 async fn login(dir: &Path) -> Result<Value, Fail> {

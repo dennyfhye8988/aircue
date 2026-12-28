@@ -8,7 +8,7 @@ import (
 
 	"software.sslmate.com/src/go-pkcs12"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
 )
 
 // ErrPassword means that the file needs another password.

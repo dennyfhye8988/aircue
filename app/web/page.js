@@ -68,7 +68,7 @@ let proc, ready; // the next task's Claude Code, already started
 const clean = { DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...cfg.env };
 function warm() { return (ready ??= begin().catch((e) => { ready = undefined; fail("start", e); })); }
 async function begin() {
-  const mcp = JSON.stringify({ mcpServers: { phone: { type: "http", url: "http://phone.airswipe/mcp", headers: { Authorization: `Bearer ${cfg.token}` } } } });
+  const mcp = JSON.stringify({ mcpServers: { phone: { type: "http", url: "http://phone.aircue/mcp", headers: { Authorization: `Bearer ${cfg.token}` } } } });
   const p = await vm.spawn("/usr/bin/claude", ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
     "--model", cfg.model, "--effort", cfg.effort, "--max-turns", "40", "--no-session-persistence",
     "--tools", "", "--allowedTools", "mcp__phone__act", "--strict-mcp-config", "--mcp-config", mcp,
@@ -90,8 +90,8 @@ const send = (me, content) => me.w.write(JSON.stringify({ type: "user", message:
 const end = () => { const me = proc; proc = undefined; me?.p.kill("SIGKILL"); };
 
 let login, page, way = "--claudeai";
-$("open").onclick = () => (page ? tell("browse", { url: page }) : airswipe.login(way));
-globalThis.airswipe = {
+$("open").onclick = () => (page ? tell("browse", { url: page }) : aircue.login(way));
+globalThis.aircue = {
   record, quiet, save,
   async install() { const r = await sh(install, "root").catch((e) => ({ ok: false, text: e.message })); if (r.ok) await save(); else fail("install", r.text.slice(-300)); await state(); },
   async login(how) {

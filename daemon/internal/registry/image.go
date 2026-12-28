@@ -10,7 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/files"
+	"github.com/nicorobinreal/aircue/daemon/internal/files"
 )
 
 // imageURL is a public copy of Apple's developer disk image 27.2 (27B52), as a cryptex. The

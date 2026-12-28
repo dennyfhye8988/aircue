@@ -1,4 +1,4 @@
-// Package wda starts the airswipe app on a phone and talks to it through the tunnel. The app
+// Package wda starts the aircue app on a phone and talks to it through the tunnel. The app
 // answers WebDriverAgent's HTTP API, so the names here are WDA's.
 package wda
 
@@ -17,14 +17,14 @@ import (
 
 	"github.com/danielpaulus/go-ios/ios/testmanagerd"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
+	"github.com/nicorobinreal/aircue/daemon/internal/phone"
 )
 
 const (
 	Port       = 8100
 	StreamPort = 9100
 
-	testBundle = "Airswipe.xctest"
+	testBundle = "Aircue.xctest"
 	slowAfter  = 5 * time.Second
 	stopWithin = 5 * time.Second
 )

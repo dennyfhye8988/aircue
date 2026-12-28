@@ -21,13 +21,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
-	"github.com/nicorobinreal/airswipe/daemon/internal/config"
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/files"
-	"github.com/nicorobinreal/airswipe/daemon/internal/network"
-	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/apple"
+	"github.com/nicorobinreal/aircue/daemon/internal/config"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/files"
+	"github.com/nicorobinreal/aircue/daemon/internal/network"
+	"github.com/nicorobinreal/aircue/daemon/internal/phone"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
 )
 
 const (
@@ -53,7 +53,7 @@ var (
 )
 
 // ErrOlder means that this computer must be updated before it can sync.
-var ErrOlder = errors.New("its airswipe app is older than the master's")
+var ErrOlder = errors.New("its aircue app is older than the master's")
 
 // validPath says which files a master may write here.
 func validPath(p string) bool {
@@ -112,14 +112,14 @@ func (f *Runner) Pull(ctx context.Context, patient bool) (Result, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.cfg.Master == "" {
-		return Result{}, fault.New(fault.NotConfigured, "this computer follows no master", "run `airswipe config set master NAME` with the master's Tailscale name or IP")
+		return Result{}, fault.New(fault.NotConfigured, "this computer follows no master", "run `aircue config set master NAME` with the master's Tailscale name or IP")
 	}
 	// Following deletes phones that the master doesn't have. Never do that to a master.
 	if _, err := f.State(); errors.Is(err, fs.ErrNotExist) {
 		if own, err := f.reg.List(); err != nil {
 			return Result{}, err
 		} else if len(own) > 0 {
-			return Result{}, fault.New(fault.Usage, "this computer has phones of its own, which following a master would delete", "run `airswipe config unset master`, or remove the phones first")
+			return Result{}, fault.New(fault.Usage, "this computer has phones of its own, which following a master would delete", "run `aircue config unset master`, or remove the phones first")
 		}
 	}
 	status, statusErr := network.ReadStatus(ctx)
@@ -158,7 +158,7 @@ func findMaster(s network.Status, name string) (string, error) {
 			return ip, nil
 		}
 	}
-	return "", fault.New(fault.NotConfigured, fmt.Sprintf("there is no computer %q in Tailscale", name), "run `airswipe config set master NAME` with the master's Tailscale name or IP")
+	return "", fault.New(fault.NotConfigured, fmt.Sprintf("there is no computer %q in Tailscale", name), "run `aircue config set master NAME` with the master's Tailscale name or IP")
 }
 
 func (f *Runner) pull(ctx context.Context, client *http.Client, base string) (Result, error) {
@@ -171,11 +171,11 @@ func (f *Runner) pull(ctx context.Context, client *http.Client, base string) (Re
 	err = json.NewDecoder(io.LimitReader(body, maxManifest)).Decode(&m)
 	body.Close()
 	if err != nil || m.Version != 1 || len(m.Files) > maxFiles {
-		return r, fault.New(fault.VersionMismatch, "the master's list of files can't be read", "update airswipe on both computers")
+		return r, fault.New(fault.VersionMismatch, "the master's list of files can't be read", "update aircue on both computers")
 	}
 	for _, file := range m.Files {
 		if !validPath(file.Path) || file.Size < 0 || file.Size > maxFile {
-			return r, fault.New(fault.VersionMismatch, "the master offers an unexpected file", "update airswipe on both computers")
+			return r, fault.New(fault.VersionMismatch, "the master offers an unexpected file", "update aircue on both computers")
 		}
 	}
 
@@ -185,7 +185,7 @@ func (f *Runner) pull(ctx context.Context, client *http.Client, base string) (Re
 			return r, err
 		}
 		if pin < m.AppPin {
-			return r, fault.Wrap(fault.VersionMismatch, ErrOlder, fmt.Sprintf("this computer needs an update (it has version %d, the master %d)", pin, m.AppPin), "run `airswipe update`, then `airswipe sync`")
+			return r, fault.Wrap(fault.VersionMismatch, ErrOlder, fmt.Sprintf("this computer needs an update (it has version %d, the master %d)", pin, m.AppPin), "run `aircue update`, then `aircue sync`")
 		}
 	}
 
@@ -284,7 +284,7 @@ func get(ctx context.Context, client *http.Client, url string) (io.ReadCloser, e
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fault.New(fault.Unreachable, "the master doesn't answer", "run `airswipe sync serve` on the master; if it runs, check that the Tailscale access rules allow TCP port "+Port)
+		return nil, fault.New(fault.Unreachable, "the master doesn't answer", "run `aircue sync serve` on the master; if it runs, check that the Tailscale access rules allow TCP port "+Port)
 	}
 	if resp.StatusCode == http.StatusOK {
 		return resp.Body, nil
@@ -311,10 +311,10 @@ func download(ctx context.Context, client *http.Client, url, to string, want Fil
 	_, err = io.Copy(io.MultiWriter(out, h), io.LimitReader(body, want.Size+1))
 	err = errors.Join(err, out.Close())
 	if err != nil {
-		return fault.New(fault.Lost, "the connection to the master was lost", "run `airswipe sync` again")
+		return fault.New(fault.Lost, "the connection to the master was lost", "run `aircue sync` again")
 	}
 	if hex.EncodeToString(h.Sum(nil)) != want.SHA256 {
-		return fault.New(fault.Lost, path.Base(want.Path)+" changed or was damaged on the way", "run `airswipe sync` again")
+		return fault.New(fault.Lost, path.Base(want.Path)+" changed or was damaged on the way", "run `aircue sync` again")
 	}
 	return nil
 }

@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/config"
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/config"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
 )
 
 // fakePhone is a phone, its lock and its WDA.
@@ -150,7 +150,7 @@ func (f *fakePhone) Launch(_ context.Context, id string) error {
 	f.launched = append(f.launched, id)
 	return f.startErr
 }
-func (f *fakePhone) AirswipePins(context.Context) (map[string]int, error) {
+func (f *fakePhone) AircuePins(context.Context) (map[string]int, error) {
 	return map[string]int{"wda": f.pin}, nil
 }
 func (f *fakePhone) Install(_ context.Context, file string) error {

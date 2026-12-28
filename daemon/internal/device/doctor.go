@@ -7,11 +7,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/network"
-	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/apple"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/network"
+	"github.com/nicorobinreal/aircue/daemon/internal/phone"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
 )
 
 // Check is one line of a doctor report.
@@ -32,7 +32,7 @@ func failed(name string, err error) Check {
 type Inspection struct {
 	ImageMounted bool
 	DevModeOff   bool // false if the phone didn't say
-	Pin          int  // version of the airswipe app on the phone; 0 if it isn't installed
+	Pin          int  // version of the aircue app on the phone; 0 if it isn't installed
 	Ours         int  // the version here
 	AppErr       error
 	LockTaken    bool
@@ -46,7 +46,7 @@ func (l *phoneLink) Inspect(ctx context.Context) Inspection {
 	i.DevModeOff = err == nil && !on
 	if i.Ours, i.AppErr = l.signer.Pin(); i.AppErr == nil {
 		var pins map[string]int
-		if pins, i.AppErr = l.AirswipePins(ctx); i.AppErr == nil {
+		if pins, i.AppErr = l.AircuePins(ctx); i.AppErr == nil {
 			i.Pin, i.AppErr = pins[l.dev.WDABundleID], refuseNewer(pins, i.Ours)
 		}
 	}
@@ -130,7 +130,7 @@ func (d *Device) Doctor(ctx context.Context) []Check {
 	if !i.ImageMounted {
 		image.Detail = "not mounted; the next start installs it"
 		if _, err := os.Stat(filepath.Join(d.cfg.ImageDir, "BuildManifest.plist")); err != nil && d.cfg.ImageDir != "" {
-			image = Check{Name: "disk image", Status: "fail", Detail: "not mounted, and there is no image in " + d.cfg.ImageDir, Fix: "run `airswipe config unset image_dir`", Code: fault.NotConfigured}
+			image = Check{Name: "disk image", Status: "fail", Detail: "not mounted, and there is no image in " + d.cfg.ImageDir, Fix: "run `aircue config unset image_dir`", Code: fault.NotConfigured}
 		}
 	}
 	checks = append(checks, image)
@@ -175,7 +175,7 @@ func signingCheck(reg registry.Registry) Check {
 	}
 	c := Check{Name: "signing", Status: "ok", Detail: what + " is valid until " + first.Format(time.DateOnly)}
 	if time.Until(first) < month {
-		c.Status, c.Fix = "warn", "run `airswipe login` on the master"
+		c.Status, c.Fix = "warn", "run `aircue login` on the master"
 	}
 	if time.Now().After(first) {
 		c.Status, c.Detail, c.Code = "fail", what+" expired on "+first.Format(time.DateOnly), fault.SignatureExpired

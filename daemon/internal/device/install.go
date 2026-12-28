@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/apple"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
 )
 
-// Install signs the airswipe app with the Apple account of this computer and installs it, and the
+// Install signs the aircue app with the Apple account of this computer and installs it, and the
 // developer disk image if that is missing. It uses the cable if the phone is on it.
 func (d *Device) Install(ctx context.Context, s signer, connect connector, newProfile bool, emit func(Event)) error {
 	select {
@@ -23,7 +23,7 @@ func (d *Device) Install(ctx context.Context, s signer, connect connector, newPr
 	up := d.cur != nil
 	d.mu.Unlock()
 	if up { // installing would end the app
-		return fault.New(fault.Busy, "the phone is in use", "run `airswipe wda down`, then try again")
+		return fault.New(fault.Busy, "the phone is in use", "run `aircue wda down`, then try again")
 	}
 	step := func(name string, limit time.Duration, f func(context.Context) (string, bool, error)) error {
 		emit(Event{Step: name, Status: "start"})
@@ -66,7 +66,7 @@ func (d *Device) Install(ctx context.Context, s signer, connect connector, newPr
 		if locked, err := l.Locked(ctx); err == nil && locked {
 			return "", false, lockedError()
 		}
-		pins, err := l.AirswipePins(ctx)
+		pins, err := l.AircuePins(ctx)
 		if err != nil {
 			return "", false, err
 		}
@@ -105,7 +105,7 @@ func (d *Device) Install(ctx context.Context, s signer, connect connector, newPr
 	return step("ddi", 120*time.Second, l.PrepareImage)
 }
 
-// Open opens the airswipe app on the phone, as a tap on its icon does. That shows whether iOS lets
+// Open opens the aircue app on the phone, as a tap on its icon does. That shows whether iOS lets
 // it run: after the first installation, a person has to trust the developer.
 func (d *Device) Open(ctx context.Context, connect connector) error {
 	return d.briefly(ctx, connect, func(context.Context, link) error { return nil }, func(ctx context.Context, l link) error {

@@ -3,7 +3,7 @@ import SwiftUI
 import WebKit
 
 /// Runs Claude Code on this phone, as Anthropic publishes it: in Linux in a hidden page (web/page.js). It is installed from
-/// Anthropic and signs in by itself; airswipe never reads its login. It gets one tool, which does steps on the phone.
+/// Anthropic and signs in by itself; aircue never reads its login. It gets one tool, which does steps on the phone.
 /// Which uses are allowed: https://code.claude.com/docs/en/legal-and-compliance
 @MainActor final class Claude: NSObject, ObservableObject {
     static let shared = Claude()
@@ -85,9 +85,9 @@ import WebKit
         problem = ""
         if state == .missing { install() } else { open() }
     }
-    func install() { state = .installing; problem = ""; Task { await js("void airswipe.install()") } }
+    func install() { state = .installing; problem = ""; Task { await js("void aircue.install()") } }
     /// how: one of Claude Code's own options.
-    func signIn(_ how: String = "--claudeai") { problem = ""; signingIn = true; Task { await js("void airswipe.login(how)", ["how": how]) } }
+    func signIn(_ how: String = "--claudeai") { problem = ""; signingIn = true; Task { await js("void aircue.login(how)", ["how": how]) } }
     /// Linux may have to start first, to sign out in it.
     func signOut() {
         if Agent.shared.provider == .claude { Agent.shared.choose(nil) }
@@ -96,18 +96,18 @@ import WebKit
         open()
         Task {
             for _ in 0..<600 where state == .starting { try? await Task.sleep(for: .milliseconds(100)) }
-            await js("await airswipe.logout()")
+            await js("await aircue.logout()")
         }
     }
     /// The app may be ended soon, so Linux writes everything to the phone now.
     func save() {
         guard web != nil, state != .off, state != .starting, state != .unsupported else { return }
-        Task { await js("void airswipe.save()") }
+        Task { await js("void aircue.save()") }
     }
     /// The model or the effort changed. The next task uses it.
     func configure() {
         let s = Provider.claude.setup
-        Task { await js("void airswipe.configure(model, effort, instructions)", ["model": s.model, "effort": s.effort, "instructions": Self.instructions]) }
+        Task { await js("void aircue.configure(model, effort, instructions)", ["model": s.model, "effort": s.effort, "instructions": Self.instructions]) }
     }
 
     // MARK: Full speed in the background
@@ -117,12 +117,12 @@ import WebKit
     func record() async {
         guard await AVAudioApplication.requestRecordPermission() else { return }
         open()
-        for _ in 0..<50 where await js("return typeof airswipe") as? String != "object" { try? await Task.sleep(for: .milliseconds(100)) }
-        recording = await js("return await airswipe.record()") as? Bool ?? false
+        for _ in 0..<50 where await js("return typeof aircue") as? String != "object" { try? await Task.sleep(for: .milliseconds(100)) }
+        recording = await js("return await aircue.record()") as? Bool ?? false
         Agent.record("claude: the page records: \(recording)")
     }
 
-    func quiet() { guard recording else { return }; recording = false; Task { await js("airswipe.quiet()") } }
+    func quiet() { guard recording else { return }; recording = false; Task { await js("aircue.quiet()") } }
 
     // MARK: Tasks
 
@@ -134,9 +134,9 @@ import WebKit
         for _ in 0..<300 where state == .starting { try await Task.sleep(for: .milliseconds(100)) }
         guard state == .ready else { throw PhoneError.failed(state == .unsupported ? "Claude Code needs iOS 27." : problem.isEmpty ? Self.signedOutText : problem) }
         working = true; self.trace = trace
-        defer { working = false; self.trace = nil; Task { await js("airswipe.end()") } }
+        defer { working = false; self.trace = nil; Task { await js("aircue.end()") } }
         var content: [JSON] = [["type": "text", "text": "Task: \(task)\n\nScreenshot now:"]] + (try await Self.shot(trace))
-        var code = "void airswipe.start(content)"
+        var code = "void aircue.start(content)"
         while true {
             trace?.turn()
             let (ok, text) = try await withTaskCancellationHandler {
@@ -151,7 +151,7 @@ import WebKit
             let late = Voice.take() // said while it was finishing
             guard ok, !late.isEmpty else { return (ok, text) }
             content = [["type": "text", "text": Words.said(late) + "\n\nScreenshot now:"]] + (try await Self.shot(trace))
-            code = "airswipe.say(content)"
+            code = "aircue.say(content)"
         }
     }
 
@@ -167,7 +167,7 @@ import WebKit
     private nonisolated func act(_ name: String, _ args: JSON) async -> [JSON] {
         guard await working, name == "act" else { return [["type": "text", "text": "There is no task now."]] }
         let trace = await trace
-        // To airswipe, a turn is what Claude Code does between two calls.
+        // To aircue, a turn is what Claude Code does between two calls.
         trace?.replied([name])
         let runner = Pixel.Runner(trace, listed: Provider.claude.setup.style.lists), began = Date()
         var bad = 0

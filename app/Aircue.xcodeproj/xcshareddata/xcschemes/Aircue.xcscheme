@@ -16,10 +16,10 @@
             buildForAnalyzing = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "26AD3F6E006E46735CDE645B"
-               BuildableName = "Airswipe.xctest"
-               BlueprintName = "Airswipe"
-               ReferencedContainer = "container:Airswipe.xcodeproj">
+               BlueprintIdentifier = "2DF58F720E86EEB255A567E7"
+               BuildableName = "Aircue.xctest"
+               BlueprintName = "Aircue"
+               ReferencedContainer = "container:Aircue.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -33,10 +33,10 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "26AD3F6E006E46735CDE645B"
-            BuildableName = "Airswipe.xctest"
-            BlueprintName = "Airswipe"
-            ReferencedContainer = "container:Airswipe.xcodeproj">
+            BlueprintIdentifier = "2DF58F720E86EEB255A567E7"
+            BuildableName = "Aircue.xctest"
+            BlueprintName = "Aircue"
+            ReferencedContainer = "container:Aircue.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
@@ -45,10 +45,10 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "26AD3F6E006E46735CDE645B"
-               BuildableName = "Airswipe.xctest"
-               BlueprintName = "Airswipe"
-               ReferencedContainer = "container:Airswipe.xcodeproj">
+               BlueprintIdentifier = "2DF58F720E86EEB255A567E7"
+               BuildableName = "Aircue.xctest"
+               BlueprintName = "Aircue"
+               ReferencedContainer = "container:Aircue.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -68,10 +68,10 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "26AD3F6E006E46735CDE645B"
-            BuildableName = "Airswipe.xctest"
-            BlueprintName = "Airswipe"
-            ReferencedContainer = "container:Airswipe.xcodeproj">
+            BlueprintIdentifier = "2DF58F720E86EEB255A567E7"
+            BuildableName = "Aircue.xctest"
+            BlueprintName = "Aircue"
+            ReferencedContainer = "container:Aircue.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
    </LaunchAction>
@@ -84,10 +84,10 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "26AD3F6E006E46735CDE645B"
-            BuildableName = "Airswipe.xctest"
-            BlueprintName = "Airswipe"
-            ReferencedContainer = "container:Airswipe.xcodeproj">
+            BlueprintIdentifier = "2DF58F720E86EEB255A567E7"
+            BuildableName = "Aircue.xctest"
+            BlueprintName = "Aircue"
+            ReferencedContainer = "container:Aircue.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
    </ProfileAction>

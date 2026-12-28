@@ -181,13 +181,13 @@ static void notePress(id self, SEL _cmd, NSInteger button) {
 }
 @end
 
-// Links like airswipe://voice, from Shortcuts. XCTest's app delegate gets them, so it is given a method for them.
+// Links like aircue://voice, from Shortcuts. XCTest's app delegate gets them, so it is given a method for them.
 static NSMutableArray<NSURL *> *links;
 static IMP realOpenURL;
 
 static BOOL openLink(id self, SEL _cmd, id app, NSURL *url, NSDictionary *options) {
     @synchronized (links) { [links addObject:url]; }
-    dispatch_async(dispatch_get_main_queue(), ^{ [NSNotificationCenter.defaultCenter postNotificationName:@"AirswipeLink" object:nil]; });
+    dispatch_async(dispatch_get_main_queue(), ^{ [NSNotificationCenter.defaultCenter postNotificationName:@"AircueLink" object:nil]; });
     if (realOpenURL) ((BOOL (*)(id, SEL, id, NSURL *, NSDictionary *))realOpenURL)(self, _cmd, app, url, options);
     return YES;
 }

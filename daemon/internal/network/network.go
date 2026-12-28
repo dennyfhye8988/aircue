@@ -17,8 +17,8 @@ import (
 	"github.com/danielpaulus/go-ios/ios/tunnel"
 	"golang.org/x/net/proxy"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
 )
 
 // Status is the part of `tailscale status --json` that we use.

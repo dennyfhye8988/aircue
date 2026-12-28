@@ -63,7 +63,7 @@ function checkSocketFolder(): void {
 function open(method: string, path: string, payload?: string): Promise<IncomingMessage> {
   checkSocketFolder();
   return new Promise((resolve, reject) => {
-    request({ socketPath: socketPath(), method, path, headers: { host: "airswipe", ...(payload && { "content-type": "application/json", "content-length": Buffer.byteLength(payload) }) } }, resolve)
+    request({ socketPath: socketPath(), method, path, headers: { host: "aircue", ...(payload && { "content-type": "application/json", "content-length": Buffer.byteLength(payload) }) } }, resolve)
       .on("error", reject)
       .end(payload);
   });
@@ -89,7 +89,7 @@ async function checked(res: IncomingMessage): Promise<IncomingMessage> {
   throw new CliError(failure);
 }
 
-const lost = () => fail("lost", "the background service stopped", "run `airswipe logs`, then try again");
+const lost = () => fail("lost", "the background service stopped", "run `aircue logs`, then try again");
 
 export async function call<T>(method: string, path: string): Promise<T> {
   try {
@@ -159,9 +159,9 @@ export async function stop(): Promise<boolean> {
 
 /** The error in what the service program wrote before it stopped, if it gave one. */
 export function failure(said: string): CliError | undefined {
-  if (!said.startsWith("airswiped: {")) return undefined;
+  if (!said.startsWith("aircued: {")) return undefined;
   try {
-    return new CliError(JSON.parse(said.slice("airswiped: ".length)));
+    return new CliError(JSON.parse(said.slice("aircued: ".length)));
   } catch {
     return undefined;
   }
@@ -179,7 +179,7 @@ async function start(): Promise<void> {
       const stopping = await stop();
       if (!stopping && health.version === version) return; // new settings wait until the phone is free
       if (!stopping)
-        throw fail("version_mismatch", `a service of version ${health.version} is using a phone; this is ${version}`, "run `airswipe wda down`, then try again");
+        throw fail("version_mismatch", `a service of version ${health.version} is using a phone; this is ${version}`, "run `aircue wda down`, then try again");
       await Bun.sleep(100);
       continue;
     }
@@ -196,14 +196,14 @@ async function start(): Promise<void> {
       if (await running()) break;
       await Bun.sleep(30);
     }
-    if (missing) throw fail("error", `can't start the service: ${missing.message}`, "install airswipe again");
+    if (missing) throw fail("error", `can't start the service: ${missing.message}`, "install aircue again");
     if (exited !== undefined && exited !== 3) {
       const said = readFileSync(logPath()).subarray(before).toString().trim().split("\n").at(-1) ?? "";
-      throw failure(said) ?? fail("not_configured", said.replace(/^airswiped: /, "") || `the service stopped with code ${exited}`, "run `airswipe logs`");
+      throw failure(said) ?? fail("not_configured", said.replace(/^aircued: /, "") || `the service stopped with code ${exited}`, "run `aircue logs`");
     }
     if (exited === 3) await Bun.sleep(200); // another one is starting or stopping
   }
-  throw fail("error", "the background service did not start", "run `airswipe logs`");
+  throw fail("error", "the background service did not start", "run `aircue logs`");
 }
 
 function openLog(): { fd: number; size: number } {

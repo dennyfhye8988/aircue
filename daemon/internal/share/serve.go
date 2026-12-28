@@ -18,11 +18,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
-	"github.com/nicorobinreal/airswipe/daemon/internal/config"
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/network"
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/apple"
+	"github.com/nicorobinreal/aircue/daemon/internal/config"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/network"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
 )
 
 // Port is where the master serves.
@@ -38,7 +38,7 @@ type File struct {
 // Manifest is the full list. Runners delete what isn't in it.
 type Manifest struct {
 	Version int    `json:"version"`
-	AppPin  int    `json:"app_pin,omitempty"` // the version of the airswipe app that the master signs
+	AppPin  int    `json:"app_pin,omitempty"` // the version of the aircue app that the master signs
 	Files   []File `json:"files"`
 }
 
@@ -163,7 +163,7 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if _, ok := files[identityPath]; ok {
 			if pin, err = h.pin(); err != nil {
 				h.log.Error("app version", "error", err)
-				http.Error(w, "airswipe isn't installed completely on the master", http.StatusInternalServerError)
+				http.Error(w, "aircue isn't installed completely on the master", http.StatusInternalServerError)
 				return
 			}
 		}
@@ -196,7 +196,7 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Serve shares the phones of this computer until ctx ends. ready gets the address.
 func Serve(ctx context.Context, cfg config.Config, reg registry.Registry, log *slog.Logger, ready func(addr string, phones int)) error {
 	if cfg.Master != "" {
-		return fault.New(fault.Usage, "this computer follows "+cfg.Master+"; only the master shares", "run `airswipe config unset master` if this is the master")
+		return fault.New(fault.Usage, "this computer follows "+cfg.Master+"; only the master shares", "run `aircue config unset master` if this is the master")
 	}
 	status, err := network.ReadStatus(ctx)
 	if err != nil {
@@ -213,7 +213,7 @@ func Serve(ctx context.Context, cfg config.Config, reg registry.Registry, log *s
 	addr := net.JoinHostPort(ip, Port)
 	l, err := net.Listen("tcp", addr)
 	if err != nil {
-		return fault.Wrap(fault.Internal, err, "can't share", "check whether `airswipe sync serve` already runs")
+		return fault.Wrap(fault.Internal, err, "can't share", "check whether `aircue sync serve` already runs")
 	}
 	srv := &http.Server{
 		Handler: handler{

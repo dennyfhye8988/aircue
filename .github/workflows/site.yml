@@ -1,4 +1,4 @@
-# Tests the website, and puts it on airswipe.dev when it changes on main. Pull requests are only tested.
+# Tests the website, and puts it on aircue.dev when it changes on main. Pull requests are only tested.
 # The tests need a Mac, and GitHub's can take hours to get. They are skipped if ./site-tests.sh noted that this version
 # of site/ passed them on someone's own Mac.
 #
@@ -66,7 +66,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: website
-      url: https://airswipe.dev
+      url: https://aircue.dev
     concurrency: website # one at a time, never stopped halfway
     defaults:
       run:

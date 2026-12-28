@@ -13,7 +13,7 @@ import (
 
 	"github.com/danielpaulus/go-ios/ios"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
 )
 
 // Cable returns the phones on the cable. usbmuxd, which is part of macOS and a package on Linux,

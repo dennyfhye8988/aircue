@@ -9,13 +9,13 @@ import (
 
 	"github.com/danielpaulus/go-ios/ios/tunnel"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
-	"github.com/nicorobinreal/airswipe/daemon/internal/config"
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/network"
-	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
-	"github.com/nicorobinreal/airswipe/daemon/internal/wda"
+	"github.com/nicorobinreal/aircue/daemon/internal/apple"
+	"github.com/nicorobinreal/aircue/daemon/internal/config"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/network"
+	"github.com/nicorobinreal/aircue/daemon/internal/phone"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/wda"
 )
 
 // link is a tunnel to a phone. Tests replace it with a fake phone.
@@ -30,8 +30,8 @@ type link interface {
 	KnownWDA() (pin int, ok bool)
 	WatchApps(ctx context.Context) (appWatch, error)
 	StartWDA(ctx context.Context, onSlow func()) (driver, error)
-	// AirswipePins returns the versions of the airswipe apps on the phone, by bundle ID.
-	AirswipePins(ctx context.Context) (map[string]int, error)
+	// AircuePins returns the versions of the aircue apps on the phone, by bundle ID.
+	AircuePins(ctx context.Context) (map[string]int, error)
 	// Launch opens an app without controlling the phone.
 	Launch(ctx context.Context, bundleID string) error
 	// EndOverlay clears old touch listeners, and reports whether there was something to end.
@@ -81,7 +81,7 @@ func NewConnector(cfg config.Config, reg registry.Registry, version string, sign
 		)
 		err := step("resolve", 5*time.Second, func(ctx context.Context) (string, bool, error) {
 			if !d.Remote() {
-				return "", false, fault.New(fault.NotConfigured, "this phone only has the app, without remote access", "to add it, put the phone on the cable and run `airswipe device onboard --remote`")
+				return "", false, fault.New(fault.NotConfigured, "this phone only has the app, without remote access", "to add it, put the phone on the cable and run `aircue device onboard --remote`")
 			}
 			var err error
 			if rec, err = phone.LoadRecord(reg.PairingPath(d)); err != nil {
@@ -182,7 +182,7 @@ func (l *phoneLink) PrepareImage(ctx context.Context) (string, bool, error) {
 }
 
 func developerModeError() *fault.Error {
-	return fault.New(fault.NeedsHuman, "Developer Mode is off", "on the iPhone, turn it on under Settings > Privacy & Security > Developer Mode. The phone restarts; then unlock it and confirm. If the setting is missing, run `airswipe device onboard` on the master")
+	return fault.New(fault.NeedsHuman, "Developer Mode is off", "on the iPhone, turn it on under Settings > Privacy & Security > Developer Mode. The phone restarts; then unlock it and confirm. If the setting is missing, run `aircue device onboard` on the master")
 }
 
 func (l *phoneLink) PrepareWDA(ctx context.Context) (string, bool, error) {

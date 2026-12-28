@@ -9,7 +9,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
 )
 
 // Forward is an open port on localhost that leads to WDA.

@@ -176,7 +176,7 @@ private final class Relay: @unchecked Sendable {
             guard body.count > 3, streams[id] == nil else { return wisp(4, id, Data([0x41])) }
             let port = UInt16(b[6]) | UInt16(b[7]) << 8, host = String(decoding: b[8...], as: UTF8.self)
             let to: NWEndpoint
-            if b[5] == 1, host == "phone.airswipe", port == 80 { to = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: Local.port)!) }
+            if b[5] == 1, host == "phone.aircue", port == 80 { to = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: Local.port)!) }
             else if b[5] == 1, let p = also[host] { to = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: p)!) }
             else if b[5] == 1, Local.allowed(host, port) { to = .hostPort(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!) }
             else { refused("\(host):\(port)"); return wisp(4, id, Data([0x48])) }
@@ -216,7 +216,7 @@ enum MCP {
         func result(_ r: JSON) -> JSON { ["jsonrpc": "2.0", "id": id, "result": r] }
         let p = m["params"] as? JSON ?? [:]
         switch method {
-        case "initialize": return result(["protocolVersion": p["protocolVersion"] as? String ?? "2025-06-18", "capabilities": ["tools": JSON()], "serverInfo": ["name": "airswipe", "version": "1"]])
+        case "initialize": return result(["protocolVersion": p["protocolVersion"] as? String ?? "2025-06-18", "capabilities": ["tools": JSON()], "serverInfo": ["name": "aircue", "version": "1"]])
         case "ping": return result([:])
         case "tools/list": return result(["tools": tools()])
         case "tools/call": return result(["content": await call(p["name"] as? String ?? "", p["arguments"] as? JSON ?? [:])])

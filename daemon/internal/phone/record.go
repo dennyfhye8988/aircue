@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/files"
+	"github.com/nicorobinreal/aircue/daemon/internal/files"
 )
 
 // Record is a pairing record. It gives developer access to the phone: never log it.

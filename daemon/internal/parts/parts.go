@@ -1,4 +1,4 @@
-// Package parts has the files that airswipe needs besides its programs. They are inside this
+// Package parts has the files that aircue needs besides its programs. They are inside this
 // program, so an installation can't miss one, whichever installer put it there.
 package parts
 
@@ -13,15 +13,16 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	disk "github.com/nicorobinreal/aircue/daemon/internal/files"
 )
 
 //go:embed all:files
 var files embed.FS
 
 var (
-	app    = part{files: files, name: "airswipe.ipa", env: "AIRSWIPE_APP", mode: 0o600}
-	helper = part{files: files, name: "airswipe-apple", env: "AIRSWIPE_APPLE", mode: 0o700}
+	app    = part{files: files, name: "aircue.ipa", env: "AIRCUE_APP", mode: 0o600}
+	helper = part{files: files, name: "aircue-apple", env: "AIRCUE_APPLE", mode: 0o700}
 )
 
 // App returns the path of the app as it is distributed.
@@ -51,7 +52,7 @@ func (p *part) path() (string, error) {
 	if p.raw == nil {
 		raw, err := fs.ReadFile(p.files, "files/"+p.name)
 		if err != nil {
-			return "", fault.New(fault.NotConfigured, "this airswipe was built without "+p.name, "install a release with install.sh, or build it with cli/build.sh")
+			return "", fault.New(fault.NotConfigured, "this aircue was built without "+p.name, "install a release with install.sh, or build it with cli/build.sh")
 		}
 		sum := sha256.Sum256(raw)
 		p.raw, p.hash = raw, hex.EncodeToString(sum[:8])
@@ -79,13 +80,13 @@ func (p *part) path() (string, error) {
 
 // cacheDir uses the same rules as the CLI, in paths.ts.
 func cacheDir() (string, error) {
-	base := os.Getenv("AIRSWIPE_CACHE")
+	base := os.Getenv("AIRCUE_CACHE")
 	if base == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return "", err
 		}
-		base = filepath.Join(home, ".cache", "airswipe")
+		base = disk.Folder(filepath.Join(home, ".cache"))
 	}
 	return filepath.Abs(filepath.Join(base, "parts"))
 }

@@ -128,12 +128,12 @@ test('copies the line, also without a clipboard', async ({ page, context, browse
   await page.goto('/');
   await page.locator('.copy').click();
   await expect(page.locator('.copy')).toHaveText('Copied');
-  if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('install airswipe.dev');
+  if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('install aircue.dev');
   await expect(page.locator('.copy')).toHaveText('Copy', { timeout: 4000 });
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
   await page.locator('.copy').click();
   await expect(page.locator('.copy')).toHaveText('Copied');
-  expect(await page.evaluate(() => getSelection()?.toString())).toBe('install airswipe.dev');
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('install aircue.dev');
 });
 
 test('fits every width, and is always light', async ({ page }, info) => {

@@ -31,7 +31,7 @@ const dir = () => join(dataDir(), "apple");
 /** Whether this computer can sign the app. */
 export const loggedIn = () => existsSync(join(dir(), "account.json"));
 
-/** Where airswipe-apple is. The service program has it inside, and first makes sure that the data folder fits this version. */
+/** Where aircue-apple is. The service program has it inside, and first makes sure that the data folder fits this version. */
 function program(): string {
   const p = spawnSync(daemonPath(), ["helper"], { encoding: "utf8" });
   if (p.status === 0) return p.stdout.trim();
@@ -40,16 +40,16 @@ function program(): string {
 
 function serviceError(p: { stderr?: string; error?: Error }): Error {
   const said = (p.stderr ?? "").trim().split("\n").at(-1) ?? "";
-  return failure(said) ?? fail("error", said.replace(/^airswiped: /, "") || `can't start the service: ${p.error?.message ?? "no answer"}`, "install airswipe again");
+  return failure(said) ?? fail("error", said.replace(/^aircued: /, "") || `can't start the service: ${p.error?.message ?? "no answer"}`, "install aircue again");
 }
 
-/** Runs airswipe-apple, and shows what it is doing. answer replies to its questions, one JSON object per line. */
+/** Runs aircue-apple, and shows what it is doing. answer replies to its questions, one JSON object per line. */
 async function helper(path: string, doing: string, args: string[], input?: object, answer?: (m: Message) => Promise<object>): Promise<Message> {
   const url = settings.get("signing.anisette_url").value as string | null;
-  const p = spawn(path, args, { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, AIRSWIPE_ANISETTE_URL: url ?? "" } });
+  const p = spawn(path, args, { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, AIRCUE_ANISETTE_URL: url ?? "" } });
   const started = new Promise<void>((resolve, reject) => {
     p.on("spawn", resolve);
-    p.on("error", () => reject(fail("not_configured", "can't start airswipe-apple", "install airswipe again with install.sh")));
+    p.on("error", () => reject(fail("not_configured", "can't start aircue-apple", "install aircue again with install.sh")));
   });
   p.stdin.on("error", () => {});
   await started;
@@ -71,12 +71,12 @@ async function helper(path: string, doing: string, args: string[], input?: objec
   }
   if (last?.event === "done") return last;
   const fixes: Record<string, string> = {
-    login: "check the email and password, and that this computer is online, then run `airswipe login` again",
-    session: "run `airswipe login` again",
-    certificate: "use that key: airswipe login --key FILE, with a .p12 file from the computer that made the certificate. Or make another certificate, which leaves that one alone: airswipe login --new-certificate",
-    key: "use the key of one of those certificates, or make another certificate: airswipe login --new-certificate",
+    login: "check the email and password, and that this computer is online, then run `aircue login` again",
+    session: "run `aircue login` again",
+    certificate: "use that key: aircue login --key FILE, with a .p12 file from the computer that made the certificate. Or make another certificate, which leaves that one alone: aircue login --new-certificate",
+    key: "use the key of one of those certificates, or make another certificate: aircue login --new-certificate",
   };
-  throw fail("error", last?.message ? `Apple login: ${last.message}` : "airswipe-apple stopped without an answer", fixes[last?.code ?? ""] ?? "try again");
+  throw fail("error", last?.message ? `Apple login: ${last.message}` : "aircue-apple stopped without an answer", fixes[last?.code ?? ""] ?? "try again");
 }
 
 async function ask(question: string, hidden = false): Promise<string> {
@@ -96,7 +96,7 @@ async function ask(question: string, hidden = false): Promise<string> {
   try {
     return await new Promise((resolve, reject) => {
       rl.once("line", resolve);
-      rl.once("close", () => reject(fail("needs_human", "nothing was entered", "run `airswipe login` again")));
+      rl.once("close", () => reject(fail("needs_human", "nothing was entered", "run `aircue login` again")));
     });
   } finally {
     if (hidden) {
@@ -109,7 +109,7 @@ async function ask(question: string, hidden = false): Promise<string> {
   }
 }
 
-/** The private key in a file, in a form for airswipe-apple. Asks for the file's password if it has one. */
+/** The private key in a file, in a form for aircue-apple. Asks for the file's password if it has one. */
 async function readKey(from: string): Promise<string> {
   const to = join(dir(), "import-key");
   for (let password = "", tries = 0; ; tries++) {
@@ -129,7 +129,7 @@ async function askRevoke(names: string[], note: (s: string) => void): Promise<ob
   note(`\nTo make a new one, one of these must be revoked. ${red("That can't be undone, and apps signed with it may stop opening.")}`);
   for (;;) {
     const name = (await ask("Type the name of the one to revoke, or press Return to stop: ")).trim();
-    if (!name) throw fail("needs_human", "stopped; no certificate was revoked or made", "to use a certificate that exists: airswipe login --key FILE");
+    if (!name) throw fail("needs_human", "stopped; no certificate was revoked or made", "to use a certificate that exists: aircue login --key FILE");
     if (names.includes(name)) return { revoke: name };
     note("None of them has that name.");
   }
@@ -147,7 +147,7 @@ export async function login(note: (s: string) => void, o: Options = {}): Promise
   if (settings.get("master").value) throw fail("usage", "this computer follows a master", "log in on the master");
   if (o.key !== undefined && o.newCertificate) throw fail("usage", "--key uses a certificate that exists, so it doesn't go with --new-certificate");
   const key = o.key === undefined ? undefined : resolve(o.key);
-  if (key !== undefined && !existsSync(key)) throw fail("usage", `there is no file ${key}`, "airswipe login --key FILE");
+  if (key !== undefined && !existsSync(key)) throw fail("usage", `there is no file ${key}`, "aircue login --key FILE");
   const args = key !== undefined ? ["--key", key] : o.newCertificate ? ["--new-certificate"] : [];
   program(); // tells problems before anything is opened or asked
   if (process.stdin.isTTY) return followed(args, () => loginHere(note, key, !!o.newCertificate));
@@ -163,7 +163,7 @@ async function loginHere(note: (s: string) => void, keyFile: string | undefined,
   const path = program(); // before asking for anything
   if (opened() && process.stderr.isTTY) process.stderr.write("\x1b[2J\x1b[H"); // what the shell said while it opened
   note(`\n${bold("Sign in to Apple")}`);
-  note("Airswipe signs its iPhone app with your Apple account.\n");
+  note("Aircue signs its iPhone app with your Apple account.\n");
   note("• A free account works. A spare one is safest.");
   note("• Your password goes only to Apple, and isn't saved.");
   note("• Nothing shows while you type the password.");
@@ -179,7 +179,7 @@ async function loginHere(note: (s: string) => void, keyFile: string | undefined,
 async function withAccount(path: string, note: (s: string) => void, certificate: string[]): Promise<Result> {
   const email = (await ask("Apple account email: ")).trim();
   const password = await ask("Password: ", true);
-  if (!email || !password) throw fail("usage", "the email and password can't be empty", "run `airswipe login` again");
+  if (!email || !password) throw fail("usage", "the email and password can't be empty", "run `aircue login` again");
   const { teams = [] } = await helper(path, "logging in to Apple", ["login", dir()], { email, password }, async (m) => {
     if (m.problem) note(red(`Apple said: ${m.problem}`));
     note(`\n${bold("Enter the code from Apple")}`);
@@ -194,7 +194,7 @@ async function withAccount(path: string, note: (s: string) => void, certificate:
   const team = teams.length === 1 && !chosen ? teams[0]! : teams.find((t) => t.id === chosen);
   if (!team) {
     const list = teams.map((t) => `${t.id} (${t.name ?? t.type ?? "no name"})`).join(", ") || "none";
-    throw fail("not_configured", chosen ? `the account isn't in team ${chosen}; its teams: ${list}` : `the account has these teams: ${list}`, "choose one: airswipe config set signing.team TEAM, then run `airswipe login` again");
+    throw fail("not_configured", chosen ? `the account isn't in team ${chosen}; its teams: ${list}` : `the account has these teams: ${list}`, "choose one: aircue config set signing.team TEAM, then run `aircue login` again");
   }
   note(`\n${green("✓")} Signed in`);
   await helper(path, "checking the signing certificate", ["certificate", dir(), team.id, ...certificate], undefined, (m) => askRevoke(m.certificates ?? [], note));

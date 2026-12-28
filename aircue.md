@@ -1,16 +1,16 @@
-# How airswipe works
+# How aircue works
 
 For people who work on it. This is about control from a computer; the app's own assistant is in `app/Runner`.
 
 ## Summary
 
-`airswipe` lets any computer on your Tailscale network control a physical iPhone. You plug the phone in once to set it up. After that, no cable is needed.
+`aircue` lets any computer on your Tailscale network control a physical iPhone. You plug the phone in once to set it up. After that, no cable is needed.
 
 How it works:
 
 1. Your main computer (the **master**) pairs with the phone, signs the control app and shares both with your other computers (the **runners**).
 2. A small background program (the **daemon**) on each computer opens an encrypted tunnel to the phone over Tailscale.
-3. The daemon starts the airswipe app on the phone. It answers the requests of **WebDriverAgent (WDA)**, and does the taps, screenshots and typing. Below, "WDA" means this app.
+3. The daemon starts the aircue app on the phone. It answers the requests of **WebDriverAgent (WDA)**, and does the taps, screenshots and typing. Below, "WDA" means this app.
 4. A lock on the phone stops two computers from using it at the same time.
 
 **Main use:** the owner asks an agent for something from the phone itself, for example in a chat app, and the agent then carries it out on that same phone. It's a personal phone with a passcode, and the owner is usually holding it.
@@ -35,9 +35,9 @@ Numbers on this page were measured in December 2026 with an iPhone 15 Pro on iOS
 
 | Topic | Decision |
 | --- | --- |
-| Apple account | Any account, also a free one, with `airswipe login` on the master. A spare one is safest. No API key |
+| Apple account | Any account, also a free one, with `aircue login` on the master. A spare one is safest. No API key |
 | Master | macOS or Linux, for onboarding over the cable. On Linux it needs usbmuxd. Runners can be either too |
-| Signing | airswipe signs a prebuilt app itself, without Xcode. `airswipe install` and `wda up` get a new profile from Apple when needed, on runners too. Only `airswipe login` can make a certificate |
+| Signing | aircue signs a prebuilt app itself, without Xcode. `aircue install` and `wda up` get a new profile from Apple when needed, on runners too. Only `aircue login` can make a certificate |
 | WDA | Our own app, `app/`, answers WDA's HTTP API |
 | Locking | The AFC lock on the phone, between computers. No central lock and no lease file |
 | Several agents on one computer | Allowed, but not coordinated. The user makes sure they don't use one phone at once |
@@ -66,12 +66,12 @@ Numbers on this page were measured in December 2026 with an iPhone 15 Pro on iOS
 
 ## Architecture
 
-- **CLI `airswipe` (TypeScript, Bun):** commands, prompts and JSON output. Starts the daemon when needed.
-- **Daemon `airswiped` (Go):** one per user. Serves HTTP on a Unix socket. One actor (goroutine) per phone owns its tunnel, lock, WDA session and timers.
+- **CLI `aircue` (TypeScript, Bun):** commands, prompts and JSON output. Starts the daemon when needed.
+- **Daemon `aircued` (Go):** one per user. Serves HTTP on a Unix socket. One actor (goroutine) per phone owns its tunnel, lock, WDA session and timers.
 - **Phone:** reached on two TCP ports at its Tailscale IP: the pairing port (usually 49152) and a tunnel port chosen per connection. Everything else runs inside the tunnel.
-- **Master:** a Mac or a Linux computer. Does onboarding and the Apple login, and serves records with `airswipe sync serve`.
+- **Master:** a Mac or a Linux computer. Does onboarding and the Apple login, and serves records with `aircue sync serve`.
 
-**Network listeners:** by default, the master's sync port is the only TCP port `airswipe` opens. `airswipe wda forward` opens a localhost port when the user asks for one. go-ios's own tunnel opens another one without authentication, so our patch connects inside the process instead.
+**Network listeners:** by default, the master's sync port is the only TCP port `aircue` opens. `aircue wda forward` opens a localhost port when the user asks for one. go-ios's own tunnel opens another one without authentication, so our patch connects inside the process instead.
 
 **Repo layout**
 
@@ -79,10 +79,10 @@ Numbers on this page were measured in December 2026 with an iPhone 15 Pro on iOS
 /cli      Bun CLI
 /daemon   Go daemon: router, device actors, sync
 /go-ios   our patch for go-ios, and the script that fetches it
-/app      the airswipe app for the phone. Building it needs Xcode
-/apple    airswipe-apple, which talks to Apple (Rust)
+/app      the aircue app for the phone. Building it needs Xcode
+/apple    aircue-apple, which talks to Apple (Rust)
 /site     the website
-/skills   the skill that `airswipe skill` prints
+/skills   the skill that `aircue skill` prints
 /docs     setup guides, and notes from tests
 /spikes   small programs from the first tests
 ```
@@ -153,17 +153,17 @@ In no test did the pairing service run while Tailscale used mobile data. With th
 
 The daemon passes `USE_IP=<serverAddress>` at launch; the main server (port 8100) and the video stream (port 9100) both bind to that tunnel address. After every change to the servers in the app, check that both ports are refused on the phone's Tailscale and Wi-Fi addresses. They have no password, so binding to the tunnel is what keeps them private.
 
-`airswipe login` and `airswipe install` sign a prebuilt app with any Apple account, also a free one.
+`aircue login` and `aircue install` sign a prebuilt app with any Apple account, also a free one.
 
-- `app/package.sh` builds `airswipe.ipa`, signed only ad hoc. `app/PIN` is its version; every change to the app must raise it. A phone with a newer version is left alone.
-- `apple/` is `airswipe-apple`, a small Rust program that talks to Apple with the isideload library. The service runs it; the login and the key are in `apple/` in the data folder. The password is never saved.
-- Only `airswipe login` can make a certificate, and by default only if the account has none. If there is one whose key isn't here, it stops. `--key FILE` uses the key of a certificate that exists (`.p12`, PEM or DER). `--new-certificate` makes another; only if Apple allows no more does it offer to revoke one, and only after a person types its name. The identity used before stays as `apple/previous.p12`, with the password `airswipe`.
-- A login needs a person at a terminal. Without one, `airswipe login` opens a window (Terminal on a Mac; on Linux the first terminal program it finds, if there is a screen and no SSH) and waits up to `--timeout`. `apple/login.json` says how the login goes. If that doesn't change within 10 s, no window opened, and it stops with exit code 12 and the command for the person. `airswipe login --wait` follows the same file: it returns when the login is done, also if that was before, and tells a failure once.
-- `airswipe install` gets a new profile if the old one is missing, expired, ends within 2 days, or doesn't fit the phone, app or certificate. If only the 2 days are the reason and Apple can't be reached, it uses the old one.
+- `app/package.sh` builds `aircue.ipa`, signed only ad hoc. `app/PIN` is its version; every change to the app must raise it. A phone with a newer version is left alone.
+- `apple/` is `aircue-apple`, a small Rust program that talks to Apple with the isideload library. The service runs it; the login and the key are in `apple/` in the data folder. The password is never saved.
+- Only `aircue login` can make a certificate, and by default only if the account has none. If there is one whose key isn't here, it stops. `--key FILE` uses the key of a certificate that exists (`.p12`, PEM or DER). `--new-certificate` makes another; only if Apple allows no more does it offer to revoke one, and only after a person types its name. The identity used before stays as `apple/previous.p12`, with the password `aircue`.
+- A login needs a person at a terminal. Without one, `aircue login` opens a window (Terminal on a Mac; on Linux the first terminal program it finds, if there is a screen and no SSH) and waits up to `--timeout`. `apple/login.json` says how the login goes. If that doesn't change within 10 s, no window opened, and it stops with exit code 12 and the command for the person. `aircue login --wait` follows the same file: it returns when the login is done, also if that was before, and tells a failure once.
+- `aircue install` gets a new profile if the old one is missing, expired, ends within 2 days, or doesn't fit the phone, app or certificate. If only the 2 days are the reason and Apple can't be reached, it uses the old one.
 - `wda up` starts the app right away if a note from last time says that its version fits and its profile lasts 2 more days. Otherwise it asks the phone, and does the least: nothing, only a new profile, or an installation. A phone whose app has another certificate gets an installation.
 - Tested on iOS 26.5.2: with only a new profile sent, and the one the app was installed with removed from the phone, the app still opens. Not tested: that it opens after the date in the old profile has passed.
 - Sync shares the login, the "Mac" it belongs to, the certificate with its key, the profile and the signed app. Runners get new profiles themselves, and keep their own if it lasts longer than the master's. They can't make a certificate. A runner with an older app than the master must be updated first. Whoever may sync can therefore sign as the account.
-- After every start of the app's test, the service ends iOS's AutomationModeUI once. iOS never removes that app's touch listeners from earlier tests, and about 30 of them made scrolling lag. `airswipe device fix-lag` does the same at any time.
+- After every start of the app's test, the service ends iOS's AutomationModeUI once. iOS never removes that app's touch listeners from earlier tests, and about 30 of them made scrolling lag. `aircue device fix-lag` does the same at any time.
 
 **Tested:** getting a profile, signing, installing, and renewing with only a new profile, with a free account. **Not tested:** a paid account, and a new certificate after the old one expired.
 
@@ -173,18 +173,18 @@ Every command supports `--json` and fixed exit codes. Commands marked TTY need a
 
 | Command | TTY | What it does |
 | --- | --- | --- |
-| `airswipe` | no | Short help |
-| `airswipe config [get \| set \| unset]` | no | Read or change settings |
-| `airswipe doctor [device]` | no | Check everything and suggest a fix for each failure |
-| `airswipe status [device]` | no | Daemon and device state, lock holder, expiry dates, last error |
-| `airswipe logs [device]` | no | Daemon or device logs |
-| `airswipe device onboard` | no | Log in to Apple if needed and install the app over the cable; with `--remote`, also set up remote access. `--name`, `--new-key` (with `--remote`) |
-| `airswipe device remove <device>` | no | Remove it from the registry. Says clearly that old copies of the key still work until the phone is paired again |
-| `airswipe wda up <device>` | no | Connect, lock, prepare and start WDA. Safe to repeat |
-| `airswipe wda down <device>` | no | Stop WDA and release the lock |
-| `airswipe wda forward <device> [--listen 127.0.0.1:PORT] [--detach]` | no | Localhost port for WebDriver libraries that can't use Unix sockets. Ends with the command or, with `--detach`, at `wda down` |
-| `airswipe sync` / `airswipe sync serve` | no | Runner: pull now. Master: serve records |
-| `airswipe guide master` / `airswipe guide runner` | no | Print how to set up that computer, for agents. The text is in `docs/guides` |
+| `aircue` | no | Short help |
+| `aircue config [get \| set \| unset]` | no | Read or change settings |
+| `aircue doctor [device]` | no | Check everything and suggest a fix for each failure |
+| `aircue status [device]` | no | Daemon and device state, lock holder, expiry dates, last error |
+| `aircue logs [device]` | no | Daemon or device logs |
+| `aircue device onboard` | no | Log in to Apple if needed and install the app over the cable; with `--remote`, also set up remote access. `--name`, `--new-key` (with `--remote`) |
+| `aircue device remove <device>` | no | Remove it from the registry. Says clearly that old copies of the key still work until the phone is paired again |
+| `aircue wda up <device>` | no | Connect, lock, prepare and start WDA. Safe to repeat |
+| `aircue wda down <device>` | no | Stop WDA and release the lock |
+| `aircue wda forward <device> [--listen 127.0.0.1:PORT] [--detach]` | no | Localhost port for WebDriver libraries that can't use Unix sockets. Ends with the command or, with `--detach`, at `wda down` |
+| `aircue sync` / `aircue sync serve` | no | Runner: pull now. Master: serve records |
+| `aircue guide master` / `aircue guide runner` | no | Print how to set up that computer, for agents. The text is in `docs/guides` |
 
 `forward` refuses addresses other than localhost. Other users on the same computer can use the port while it's open; say so in the help text. The daemon refuses requests that come from web pages, because a browser can reach localhost ports too.
 
@@ -202,11 +202,11 @@ Every command supports `--json` and fixed exit codes. Commands marked TTY need a
 | 10 | `busy` | Another computer holds the lock |
 | 11 | `not_up` | WDA isn't running |
 | 12 | `needs_human` | Phone is reachable but needs a person: locked, passcode prompt, Trust, Developer Mode |
-| 13 | `wda_not_signed` | Apple's new profile doesn't fit the app or phone. Run `airswipe login` on the master |
-| 14 | `signature_expired` | The signing certificate expired. Run `airswipe login` on the master, then `airswipe sync` on runners |
+| 13 | `wda_not_signed` | Apple's new profile doesn't fit the app or phone. Run `aircue login` on the master |
+| 14 | `signature_expired` | The signing certificate expired. Run `aircue login` on the master, then `aircue sync` on runners |
 | 15 | `unreachable` | No connection to the pairing port. Could be on mobile data only, restarted, or blocked by access rules; the host can't tell which. Suggest checking that the phone is on Wi-Fi with internet first |
 | 16 | `tunnel_failed` | Connected, but the tunnel failed |
-| 17 | `not_configured` | Run `airswipe` first |
+| 17 | `not_configured` | Run `aircue` first |
 | 18 | `lost` | The connection or lock was lost during a session |
 | 19 | `version_mismatch` | CLI and running daemon differ, and the daemon is busy |
 | 20 | `pairing_rejected` | The phone refused the pairing record |
@@ -225,7 +225,7 @@ HTTP/1.1 on one Unix socket per user.
 | `POST /v1/devices/{d}/up` | Run the `wda up` steps; streams progress as NDJSON |
 | `POST /v1/devices/{d}/down` | Stop WDA, release the lock |
 | `POST /v1/devices/{d}/forward?listen=…` | Open a localhost port until the client disconnects or, with `detach=true`, until the phone is released |
-| `POST /v1/devices/{d}/install?new_profile=…` | Run the `airswipe install` steps; streams progress as NDJSON |
+| `POST /v1/devices/{d}/install?new_profile=…` | Run the `aircue install` steps; streams progress as NDJSON |
 | `POST /v1/devices/{d}/open` | Open the app without controlling the phone. Fails with `needs_human` until the developer is trusted |
 | `GET /v1/devices/{d}/doctor` | Step-by-step checks |
 | `POST /v1/shutdown` | Stop, unless a phone is in use |
@@ -237,7 +237,7 @@ HTTP/1.1 on one Unix socket per user.
 
 **Progress event:** `{"step":"resolve|tunnel|lock|ddi|install|apps|ready","status":"start|ok|skip|fail|info","ms":1234,"detail":"…"}`. The last event has status `done`, with the proxy path in `detail`, or status `fail` with an error. Options: `?wait=true`, `?return=false`.
 
-**Socket:** `$XDG_RUNTIME_DIR/airswipe/d.sock` on Linux when set, otherwise `/tmp/airswipe-$UID/d.sock`. Keep it under 104 bytes. The folder is mode 0700 and must be owned by the user; refuse to start otherwise.
+**Socket:** `$XDG_RUNTIME_DIR/aircue/d.sock` on Linux when set, otherwise `/tmp/aircue-$UID/d.sock`. Keep it under 104 bytes. The folder is mode 0700 and must be owned by the user; refuse to start otherwise.
 
 **Daemon lifetime**
 
@@ -245,7 +245,7 @@ HTTP/1.1 on one Unix socket per user.
 - It exits after 60 s with no active phone, client or detached forward.
 - If the CLI and daemon versions differ, the CLI restarts an idle daemon. If it's busy, the CLI exits with code 19.
 - If the settings changed since the daemon started, the CLI restarts it as soon as no phone is in use.
-- It logs to `~/.cache/airswipe/daemon.log`, crashes included.
+- It logs to `~/.cache/aircue/daemon.log`, crashes included.
 
 **Repeated and interrupted calls**
 
@@ -256,13 +256,13 @@ HTTP/1.1 on one Unix socket per user.
 
 ## Onboarding
 
-On the master, with the cable: `airswipe device onboard`. It installs the app. With `--remote` it then also lets this computer control the phone over Tailscale; that can be added later. Each step first checks whether it's already done, so running the command again continues after a problem. Only the login needs typing, and has its own window, so an agent can run it while a person holds the phone.
+On the master, with the cable: `aircue device onboard`. It installs the app. With `--remote` it then also lets this computer control the phone over Tailscale; that can be added later. Each step first checks whether it's already done, so running the command again continues after a problem. Only the login needs typing, and has its own window, so an agent can run it while a person holds the phone.
 
 1. **Detect** the phone over USB: iOS 26.4 or later, trusted (the person taps Trust) and unlocked.
 2. **Developer Mode:** show the setting, then wait while the person turns it on, the phone restarts and they confirm. Skip if already on.
 3. **Save** the phone and its alias. Without an IP it has no remote access: `wda up` refuses it, and it isn't synced.
-4. **Install:** do what `airswipe install` does: sign the app with the Apple account, install it, and install Apple's developer disk image if the phone has none. Without a login, onboarding starts with `airswipe login`.
-5. **Trust:** open the app. iOS refuses with `FBSOpenApplicationErrorDomain` 3 until a person trusts the developer in Settings. Say so, and try again every 2 s until it opens. Each try starts the app in the background first, as iOS shows an alert only when an untrusted app is opened on screen. `airswipe install` does the same in a terminal; without one it fails with exit code 12.
+4. **Install:** do what `aircue install` does: sign the app with the Apple account, install it, and install Apple's developer disk image if the phone has none. Without a login, onboarding starts with `aircue login`.
+5. **Trust:** open the app. iOS refuses with `FBSOpenApplicationErrorDomain` 3 until a person trusts the developer in Settings. Say so, and try again every 2 s until it opens. Each try starts the app in the background first, as iOS shows an alert only when an untrusted app is opened on screen. `aircue install` does the same in a terminal; without one it fails with exit code 12.
 
 Only with `--remote`:
 
@@ -287,7 +287,7 @@ The pairing port is assumed to be 49152. No question is asked about blocked apps
 | --- | --- | --- |
 | `resolve` | Look up the phone's IP by its stable Tailscale ID | 5 s |
 | `tunnel` | Pairing port → pair-verify → tunnel → service list | 15 s |
-| `lock` | Open `/.airswipe.lock` and take the exclusive AFC lock without blocking. On success, write `/.airswipe.owner` with `{host, pid, since, version}` | 45 s |
+| `lock` | Open `/.aircue.lock` and take the exclusive AFC lock without blocking. On success, write `/.aircue.owner` with `{host, pid, since, version}` | 45 s |
 | `ddi` | If Apple's disk image isn't mounted, check that Developer Mode is on (exit code 12 if not) and install the image, then read the service list again. The daemon downloads image 27.2 once from a public copy on GitHub, pinned by SHA-256, or uses `image_dir`. This computer needs internet access, to have Apple sign the image for the phone | 120 s |
 | `install` | If the phone had this version last time, with a profile that lasts 2 more days: nothing. Otherwise ask the phone, and send a new profile or install the app if needed. If the app then fails to start, ask the phone after all | 180 s |
 | `apps` | Follow which apps are on screen, and record the owner's app. Only with `--return` or blocked apps | 10 s |
@@ -299,7 +299,7 @@ Any failure releases the lock and closes the tunnel.
 
 - If the lock is taken and the owner file was written in the last 45 s or names this computer, retry for up to 45 s. The holder may have crashed, and the phone needs about 30 s to notice. Otherwise report `busy` at once, with the owner's details. `--wait` always retries.
 - The owner file is only information. The lock itself decides.
-- The lock only works between computers running `airswipe`.
+- The lock only works between computers running `aircue`.
 
 **While running**
 
@@ -329,10 +329,10 @@ This also leaves out ports 8100 and 9100, as a second layer of protection for WD
 
 ## Sync
 
-- **Server:** `airswipe sync serve` on the master, until Ctrl-C, on its Tailscale IP and port 7300. The master must run Tailscale with a network interface, or it can't tell callers apart. Runners only need it for changes.
+- **Server:** `aircue sync serve` on the master, until Ctrl-C, on its Tailscale IP and port 7300. The master must run Tailscale with a network interface, or it can't tell callers apart. Runners only need it for changes.
 - **Access:** check each caller with Tailscale's WhoIs. Allow computers of the master's own Tailscale user, and those with a tag in `sync.allow_tags`. Refuse connections from the master itself, which may come from another local user or a VM without its own Tailscale. Refuse other host names, so a website can't read the key through an allowed computer's browser.
 - **Content:** a manifest with hashes, `devices/<udid>.json`, `pairing/<udid>.json`, the Apple login, the certificate with its key, the profile and the signed app, and Apple's developer disk image, if the master has downloaded it (a runner can also download it). Nothing else is served.
-- **Runner pulls:** on `airswipe sync`, and before `wda up` if the last one is older than `sync.interval`. If the master is off, use the local copy and say so. Never while a phone is in use.
+- **Runner pulls:** on `aircue sync`, and before `wda up` if the last one is older than `sync.interval`. If the master is off, use the local copy and say so. Never while a phone is in use.
 - **Writes:** accept only known paths, download everything to a temporary folder, check the hashes, then rename.
 - **Removals:** the manifest is the full list, and other synced files are deleted. A runner that is offline keeps its copy of the key, so removing a phone doesn't withdraw access.
 - **Own phones:** a computer that set up phones itself refuses to follow a master, because that would delete them.
@@ -340,12 +340,12 @@ This also leaves out ports 8100 and 9100, as a second layer of protection for WD
 ## Files and settings
 
 ```
-~/.config/airswipe/config.toml
-~/.local/share/airswipe/       (macOS: ~/Library/Application Support/airswipe/)
+~/.config/aircue/config.toml
+~/.local/share/aircue/       (macOS: ~/Library/Application Support/aircue/)
   devices/ pairing/ wda/       synced
   image/                       synced, only on runners
   state/sync.json              local only
-~/.cache/airswipe/             daemon log and binary
+~/.cache/aircue/             daemon log and binary
 ```
 
 All secrets are mode 0600 in 0700 folders. Logs must never contain keys, pairing records or request bodies.
@@ -364,24 +364,24 @@ All secrets are mode 0600 in 0700 folders. Logs must never contain keys, pairing
 | `sync.interval` | `10m` |
 | `sync.allow_tags` | `tag:ios-runner` |
 
-Environment variables override these (`AIRSWIPE_MASTER`, `AIRSWIPE_NETWORK`, …). The daemon refuses to start with an unknown setting, so a misspelled `apps.blocked` can't go unnoticed.
+Environment variables override these (`AIRCUE_MASTER`, `AIRCUE_NETWORK`, …). The daemon refuses to start with an unknown setting, so a misspelled `apps.blocked` can't go unnoticed.
 
 ## Releases
 
 - A version tag makes GitHub Actions test, build and publish a release: Mac arm64, Linux arm64 and x64. See `cli/README.md`.
-- `airswipe update` downloads `install.sh` from the new release and runs it. The script only replaces `airswipe` and `airswiped`: everything else is inside them, and the service changes older data itself when it starts (the number in `schema` in the data folder).
-- Both download from `airswipe.dev/releases`, which redirects to GitHub's releases; `AIRSWIPE_RELEASES` points them elsewhere. Updates are never automatic; `doctor` says when there is a newer release.
+- `aircue update` downloads `install.sh` from the new release and runs it. The script only replaces `aircue` and `aircued`: everything else is inside them, and the service changes older data itself when it starts (the number in `schema` in the data folder).
+- Both download from `aircue.dev/releases`, which redirects to GitHub's releases; `AIRCUE_RELEASES` points them elsewhere. Updates are never automatic; `doctor` says when there is a newer release.
 - `cli/licenses.mjs` collects the licenses of everything inside the programs into `LICENSES.txt`.
 
-**For agents:** `airswipe --help` has enough for normal use, and each command's own `--help` has the details. The skill in `skills/airswipe` only says when to be careful and points to the CLI.
+**For agents:** `aircue --help` has enough for normal use, and each command's own `--help` has the details. The skill in `skills/aircue` only says when to be careful and points to the CLI.
 
 ## Known risks
 
 | Risk | What happens |
 | --- | --- |
-| An iOS update changes the pairing protocol | Control from a computer stops until airswipe is updated. Follow go-ios and pymobiledevice3 |
+| An iOS update changes the pairing protocol | Control from a computer stops until aircue is updated. Follow go-ios and pymobiledevice3 |
 | The lock release time differs on other iOS versions | The daemon stops itself after 15 s without the lock, well before the 30 s measured |
-| The certificate exists but its private key isn't on this computer | `airswipe login` stops and explains. Export it from the computer that has it, for `--key`, or choose `--new-certificate`. An agent never revokes it |
+| The certificate exists but its private key isn't on this computer | `aircue login` stops and explains. Export it from the computer that has it, for `--key`, or choose `--new-certificate`. An agent never revokes it |
 | A runner is compromised | Its pairing record gives full developer access, and it has the Apple login. Pair again with `--new-key`. Keep runners few and trusted |
 | One daemon serves every phone, so a crash for one phone stops all | The phones free their locks after about 30 s |
 

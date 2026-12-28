@@ -1,4 +1,4 @@
-// Prints the licenses of everything inside airswipe and airswiped, for the releases: node licenses.mjs > LICENSES.txt
+// Prints the licenses of everything inside aircue and aircued, for the releases: node licenses.mjs > LICENSES.txt
 // Reads them from the packages that a build uses. Stops at a license that isn't in `fine`: look at what it asks for first.
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 const root = join(import.meta.dirname, "..");
 const fine = new Set(["MIT", "MIT-0", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-1-Clause", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Zlib", "Unlicense", "CC0-1.0", "Unicode-3.0", "CDLA-Permissive-2.0"]);
 // Not permissive, so named one by one. The MPL asks to say where the source of these packages is, and to share changes to
-// them. The list has their addresses, and airswipe uses them unchanged.
+// them. The list has their addresses, and aircue uses them unchanged.
 const checked = { "apple-codesign-quick": "MPL-2.0", "macho-ac": "MPL-2.0" };
 
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, { cwd: join(root, cwd), encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] });
@@ -29,10 +29,10 @@ const spdx = (id) => get(`https://raw.githubusercontent.com/spdx/license-list-da
 
 const parts = []; // { name, license, source, texts }
 
-// Go, in airswiped.
+// Go, in aircued.
 const modules = new Map();
 for (const [os, arch] of [["darwin", "arm64"], ["linux", "arm64"], ["linux", "amd64"]]) {
-  const out = run("daemon", "env", `GOOS=${os}`, `GOARCH=${arch}`, "CGO_ENABLED=0", "go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}{{end}}", "./cmd/airswiped");
+  const out = run("daemon", "env", `GOOS=${os}`, `GOARCH=${arch}`, "CGO_ENABLED=0", "go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}{{end}}", "./cmd/aircued");
   for (const line of out.split("\n").filter(Boolean)) modules.set(line, line.split("\t"));
 }
 for (const [name, version, dir] of modules.values()) {
@@ -44,7 +44,7 @@ for (const [name, version, dir] of modules.values()) {
 const go = run("daemon", "go", "env", "GOVERSION").trim().split(/[ -]/)[0];
 parts.push({ name: `Go ${go}`, license: "BSD-3-Clause", source: "https://go.dev", texts: [await get(`https://raw.githubusercontent.com/golang/go/${go}/LICENSE`)] });
 
-// Rust, in airswipe-apple.
+// Rust, in aircue-apple.
 const crates = new Map();
 for (const target of ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]) {
   const { packages, resolve } = JSON.parse(run("apple", "cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target));
@@ -68,7 +68,7 @@ for (const p of crates.values()) {
 }
 parts.push({ name: "Rust's standard library", license: "MIT OR Apache-2.0", source: "https://github.com/rust-lang/rust", by: "The Rust Project contributors", texts: await Promise.all(["MIT", "Apache-2.0"].map(spdx)) });
 
-// Bun, in airswipe. The CLI has no other packages.
+// Bun, in aircue. The CLI has no other packages.
 const { devDependencies, dependencies } = JSON.parse(readFileSync(join(root, "cli/package.json"), "utf8"));
 if (dependencies) throw Error("the CLI has packages now; add their licenses here");
 parts.push({ name: `Bun ${devDependencies.bun}`, license: "MIT, with parts under other licenses", source: "https://github.com/oven-sh/bun", texts: [await get(`https://raw.githubusercontent.com/oven-sh/bun/bun-v${devDependencies.bun}/LICENSE.md`)] });
@@ -78,11 +78,11 @@ const line = "=".repeat(80);
 const byText = new Map();
 for (const p of parts) for (const t of new Set(p.texts.map(clean))) byText.set(t, [...(byText.get(t) ?? []), p.name]);
 
-console.log(`airswipe is under the Apache License 2.0:
-https://github.com/nicorobinreal/airswipe/blob/main/LICENSE
+console.log(`aircue is under the Apache License 2.0:
+https://github.com/nicorobinreal/aircue/blob/main/LICENSE
 
 Its programs contain the software below, under its own licenses. The list comes first, then the texts.
-apple-codesign-quick and macho-ac are under the Mozilla Public License 2.0. airswipe uses them unchanged. Their source is
+apple-codesign-quick and macho-ac are under the Mozilla Public License 2.0. aircue uses them unchanged. Their source is
 at https://crates.io/crates/apple-codesign-quick and https://crates.io/crates/macho-ac, in the versions listed below.
 
 ${line}

@@ -8,7 +8,7 @@ import (
 
 	"github.com/danielpaulus/go-ios/ios/appservice"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
 )
 
 func TestExplainLaunch(t *testing.T) {

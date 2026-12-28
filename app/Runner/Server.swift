@@ -2,7 +2,7 @@ import Network
 import UIKit
 import XCTest
 
-/// Answers WDA's HTTP API, so the airswipe computer daemon can use this app in place of WebDriverAgent.
+/// Answers WDA's HTTP API, so the aircue computer daemon can use this app in place of WebDriverAgent.
 /// Like WDA it has no password: the daemon tells it to listen on the address of its encrypted tunnel to the
 /// phone (USE_IP, USE_PORT), which nothing else can reach.
 final class Server {
@@ -72,7 +72,7 @@ final class Server {
         init(status: Int = 400, name: String = "invalid argument", message: String) { self.status = status; self.name = name; self.message = message }
     }
 
-    static let session = "airswipe"
+    static let session = "aircue"
 
     // MARK: Endpoints
 
@@ -86,7 +86,7 @@ final class Server {
 
         switch route {
         case "GET /status":
-            return ["ready": true, "message": "airswipe is ready", "state": "success", "build": ["productBundleIdentifier": Hand.me]]
+            return ["ready": true, "message": "aircue is ready", "state": "success", "build": ["productBundleIdentifier": Hand.me]]
         case "POST /session", "POST /":
             return ["sessionId": Self.session, "capabilities": [:] as JSON]
         case "GET /", "DELETE /":
@@ -166,7 +166,7 @@ final class Server {
             return ["ELEMENT": "e\(i)", "element-6066-11e4-a52e-4f735466cecf": "e\(i)"]
         default:
             if parts.count >= 2, parts[0] == "element" { return try await element(method, parts, a) }
-            throw WDAError(status: 404, name: "unknown command", message: "airswipe doesn't do \(method) \(path)")
+            throw WDAError(status: 404, name: "unknown command", message: "aircue doesn't do \(method) \(path)")
         }
         return nil
     }
@@ -191,7 +191,7 @@ final class Server {
             let text = String(quoted[1])
             return s.elements.indices.filter { value.uppercased().contains("CONTAINS") ? s.elements[$0].label.contains(text) : s.elements[$0].label == text }
         default:
-            throw WDAError(message: "airswipe finds elements by \"accessibility id\" or a simple \"predicate string\", not \"\(using)\"")
+            throw WDAError(message: "aircue finds elements by \"accessibility id\" or a simple \"predicate string\", not \"\(using)\"")
         }
     }
 
@@ -223,7 +223,7 @@ final class Server {
         case ("GET", "displayed"), ("GET", "enabled"):
             return true
         default:
-            throw WDAError(status: 404, name: "unknown command", message: "airswipe doesn't do \(method) on elements: \(parts.dropFirst(2).joined(separator: "/"))")
+            throw WDAError(status: 404, name: "unknown command", message: "aircue doesn't do \(method) on elements: \(parts.dropFirst(2).joined(separator: "/"))")
         }
         return nil
     }

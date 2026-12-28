@@ -8,7 +8,7 @@ import ramen from './media/ramen.mp4';
 import ramenFirst from './media/ramen.jpg';
 
 export type Mode = 'rest' | 'listen' | 'work' | 'sound';
-/** When a word shows up in Airswipe, in seconds, and where, in the recording's 720 by 1560. */
+/** When a word shows up in Aircue, in seconds, and where, in the recording's 720 by 1560. */
 export type Heard = [at: number, x: number, y: number];
 
 export interface Say {
@@ -36,7 +36,7 @@ export interface Demo {
   press: number;
   says: Say[];
   modes: [number, Mode][];
-  /** What Airswipe wrote, in English. */
+  /** What Aircue wrote, in English. */
   note?: { lead: string; lines: string[]; at: number[] };
   /** Waiting parts that play faster: from, to, speed. The page says so. */
   fast?: [number, number, number][];
@@ -49,7 +49,7 @@ const mic = (...times: number[]): Heard[] => times.map((t) => [t, 228, 53]);
 export const DEMOS: Demo[] = [
   {
     film: band, first: bandFirst,
-    about: 'Screen recording: Airswipe finds the band Lordi in Apple Music and plays its top song',
+    about: 'Screen recording: Aircue finds the band Lordi in Apple Music and plays its top song',
     stop: 26.5, end: 28.5, size: [66, 36], press: 1.42,
     says: [
       { text: 'Find me this band on Apple Music', up: 18.3, at: [[3.8, 319, 271], [3.8, 408, 271], [4.3, 446, 271], [4.5, 487, 271], [5.0, 538, 271], [5.3, 576, 271], [5.4, 425, 330]] },
@@ -59,7 +59,7 @@ export const DEMOS: Demo[] = [
   },
   {
     film: groceries, first: groceriesFirst,
-    about: 'Screen recording: Airswipe looks at groceries through the camera and adds them to the Groceries list',
+    about: 'Screen recording: Aircue looks at groceries through the camera and adds them to the Groceries list',
     stop: 24.9, end: 27, size: [66, 36], press: 1.42,
     says: [
       { text: 'Add these items to my grocery list', at: [[3.5, 360, 271], [3.8, 403, 271], [4.0, 461, 271], [4.2, 526, 271], [4.5, 547, 271], [4.7, 583, 271], [5.0, 442, 330]] },
@@ -68,7 +68,7 @@ export const DEMOS: Demo[] = [
   },
   {
     film: plant, first: plantFirst,
-    about: 'Screen recording: Airswipe looks at a plant through the camera and adds a weekly reminder to check it',
+    about: 'Screen recording: Aircue looks at a plant through the camera and adds a weekly reminder to check it',
     stop: 32.5, end: 34.5, size: [58, 32], press: 1.46,
     says: [
       {
@@ -80,7 +80,7 @@ export const DEMOS: Demo[] = [
   },
   {
     film: ramen, first: ramenFirst,
-    about: 'Screen recording: Airswipe finds a ramen place in Google Maps, then writes and sends a message about it to Elsa in Swedish',
+    about: 'Screen recording: Aircue finds a ramen place in Google Maps, then writes and sends a message about it to Elsa in Swedish',
     stop: 75, end: 79, size: [46, 28], press: 1.42,
     says: [
       {
@@ -94,7 +94,7 @@ export const DEMOS: Demo[] = [
       { text: 'Send', come: 68.7, below: true, at: mic(70.65) },
     ],
     note: {
-      lead: 'Airswipe writes in Swedish, like the rest of the chat. It says:',
+      lead: 'Aircue writes in Swedish, like the rest of the chat. It says:',
       lines: ['My vote is DanDan Ramen at Odenplan!', 'They have 4.7 out of 5 on Google from 561 reviews.', 'It costs around 100–200 kr per person, and they open at 12.', 'Shall we try it this weekend?'],
       at: [57.6, 58.5, 59.1, 59.9, 60.8],
     },

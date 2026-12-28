@@ -48,12 +48,12 @@ function read(): Table {
   }
 }
 
-const envName = (key: string) => "AIRSWIPE_" + key.replace(".", "_").toUpperCase();
+const envName = (key: string) => "AIRCUE_" + key.replace(".", "_").toUpperCase();
 const split = (v: string) => v.split(/[ ,]+/).filter(Boolean);
 
 function known(key: string): Setting {
   const s = Object.hasOwn(settings, key) ? settings[key] : undefined;
-  if (!s) throw fail("usage", `unknown setting ${key}`, "run `airswipe config` to see all settings");
+  if (!s) throw fail("usage", `unknown setting ${key}`, "run `aircue config` to see all settings");
   return s;
 }
 
@@ -88,7 +88,7 @@ function toToml(all: Table): string {
   const line = ([k, v]: [string, unknown]) => `${k} = ${JSON.stringify(v)}\n`;
   const isTable = (v: unknown) => typeof v === "object" && v !== null && !Array.isArray(v);
   const entries = Object.entries(all);
-  let out = "# Written by `airswipe config set`, which doesn't keep comments.\n";
+  let out = "# Written by `aircue config set`, which doesn't keep comments.\n";
   out += entries.filter(([, v]) => !isTable(v)).map(line).join("");
   for (const [name, t] of entries.filter(([, v]) => isTable(v)) as [string, Table][]) {
     const lines = Object.entries(t).map(line).join("");

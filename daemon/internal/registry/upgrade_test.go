@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
 )
 
 func TestUpgrade(t *testing.T) {

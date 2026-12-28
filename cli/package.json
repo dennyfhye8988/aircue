@@ -1,11 +1,11 @@
 {
-  "name": "airswipe",
+  "name": "aircue",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "./build.sh",
     "check": "tsc",
-    "test": "./build.sh && (cd ../daemon && go build -o ../cli/dist/airswiped-old ./cmd/airswiped) && bun test"
+    "test": "./build.sh && (cd ../daemon && go build -o ../cli/dist/aircued-old ./cmd/aircued) && bun test"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
