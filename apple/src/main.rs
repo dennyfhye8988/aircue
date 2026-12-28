@@ -11,14 +11,14 @@
 //! DIR holds the session, the identity of the "Mac" that Apple trusts, and the signing key. The password is never
 //! saved. Only a person's answer to "full" ever revokes a certificate.
 use isideload::{
-    anisette::{AnisetteDataGenerator, AnisetteProvider, remote_v3::RemoteV3AnisetteProvider},
+    anisette::{AnisetteDataGenerator, AnisetteProvider, remote_v3::{ANISETTE_STATE_KEY, RemoteV3AnisetteProvider}},
     auth::{
         apple_account::{AppToken, AppleAccount, TwoFactorCallbackParams, TwoFactorCallbackResponse},
         grandslam::GrandSlam,
     },
     dev::{app_ids::AppIdsApi, certificates::{CertificatesApi, DevelopmentCertificate}, developer_session::DeveloperSession, devices::DevicesApi, teams::{DeveloperTeam, TeamsApi}},
     sideload::{builder::MaxCertsBehavior, cert_identity::CertificateIdentity},
-    util::{callbacks::MaxCertsCallbackBox, fs_storage::FsStorage},
+    util::{callbacks::MaxCertsCallbackBox, fs_storage::FsStorage, storage::SideloadingStorage},
 };
 use rootcause::prelude::*;
 use rsa::{RsaPrivateKey, pkcs8::{DecodePrivateKey, EncodePrivateKey}};
@@ -74,8 +74,21 @@ fn save(path: &Path, data: &[u8]) -> std::io::Result<()> {
     fs::rename(new, path)
 }
 
-fn anisette(dir: &Path) -> Result<RemoteV3AnisetteProvider, Report> {
-    let p = RemoteV3AnisetteProvider::default_provider()?.set_storage(Box::new(FsStorage::new(dir.to_path_buf())));
+/// The "Mac" that the saved session belongs to, which computers that sync get too. The library names its file
+/// ANISETTE_STATE_KEY, and changes that when Apple may refuse older ones. So a login uses the library's file, and
+/// becomes the session's "Mac" once it has worked. Sessions from before such a change keep theirs.
+const SESSION_MAC: &str = "ani_state";
+struct SessionMac(FsStorage);
+impl SideloadingStorage for SessionMac {
+    fn store(&self, _: &str, value: &str) -> Result<(), Report> { self.0.store(SESSION_MAC, value) }
+    fn retrieve(&self, _: &str) -> Result<Option<String>, Report> { self.0.retrieve(SESSION_MAC) }
+    fn delete(&self, _: &str) -> Result<bool, Report> { self.0.delete(SESSION_MAC) }
+    fn store_data(&self, _: &str, value: &[u8]) -> Result<(), Report> { self.0.store_data(SESSION_MAC, value) }
+    fn retrieve_data(&self, _: &str) -> Result<Option<Vec<u8>>, Report> { self.0.retrieve_data(SESSION_MAC) }
+}
+
+fn anisette(storage: Box<dyn SideloadingStorage>) -> Result<RemoteV3AnisetteProvider, Report> {
+    let p = RemoteV3AnisetteProvider::default_provider()?.set_storage(storage);
     Ok(match std::env::var("AIRSWIPE_ANISETTE_URL") { Ok(url) if !url.is_empty() => p.set_url(&url), _ => p })
 }
 
@@ -95,20 +108,24 @@ async fn login(dir: &Path) -> Result<Value, Fail> {
         if a["devices"] == true { return Ok(TwoFactorCallbackResponse::SendToDevices); }
         Ok(match a["code"].as_str() { Some(c) => TwoFactorCallbackResponse::SubmitCode(c.trim().to_string()), None => TwoFactorCallbackResponse::Abort })
     };
-    let mut account = AppleAccount::builder(&email).anisette_provider(anisette(dir)?).err_429_retries(Some(2)).login(&password, ask).await.map_err(|e| Coded("login", first_line(&e.into())))?;
+    let mut account = AppleAccount::builder(&email).anisette_provider(anisette(Box::new(FsStorage::new(dir.to_path_buf())))?).err_429_retries(Some(2)).login(&password, ask).await.map_err(|e| {
+        let e = Coded("login", first_line(&e.into()));
+        if e.1.contains("-29004") { let _ = fs::remove_file(dir.join(ANISETTE_STATE_KEY)); } // Apple refuses this "Mac": the next try gets another
+        e
+    })?;
     let t = account.get_app_token("xcode.auth").await.map_err(|e| Coded("login", first_line(&e.into())))?;
     let adsid = account.spd.as_ref().and_then(|d| d.get("adsid")).and_then(|v| v.as_string()).ok_or(Coded("login", "Apple's answer has no account ID".into()))?.to_string();
     let s = Session { adsid, token: t.token, duration: t.duration, expiry: t.expiry };
     // Before it is saved, so that a session that can't be used doesn't replace one that can.
-    let teams = open(dir, &s).await?.list_teams().await?;
+    let teams = open(anisette(Box::new(FsStorage::new(dir.to_path_buf())))?, &s).await?.list_teams().await?;
+    save(&dir.join(SESSION_MAC), &fs::read(dir.join(ANISETTE_STATE_KEY))?)?;
     save(&dir.join("session.json"), &serde_json::to_vec(&s)?)?;
     Ok(json!({"teams": teams.iter().map(|t| json!({"id": t.team_id, "name": t.name, "type": t.r#type, "status": t.status})).collect::<Vec<_>>()}))
 }
 
 fn seconds(expiry: u64) -> u64 { if expiry > 100_000_000_000 { expiry / 1000 } else { expiry } }
 
-async fn open(dir: &Path, s: &Session) -> Result<DeveloperSession, Fail> {
-    let p = anisette(dir)?;
+async fn open(p: RemoteV3AnisetteProvider, s: &Session) -> Result<DeveloperSession, Fail> {
     let client = Arc::new(GrandSlam::new(p.get_client_info().await?, false, None).await?);
     let token = AppToken { token: s.token.clone(), duration: s.duration, expiry: s.expiry };
     Ok(DeveloperSession::new(token, s.adsid.clone(), client, AnisetteDataGenerator::new(Arc::new(RwLock::new(p)))))
@@ -121,7 +138,7 @@ async fn resume(dir: &Path, team: &str) -> Result<(DeveloperSession, DeveloperTe
     if seconds(s.expiry) <= SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() {
         return Err(Coded("session", "the login to Apple has expired".into()));
     }
-    let mut dev = open(dir, &s).await?;
+    let mut dev = open(anisette(Box::new(SessionMac(FsStorage::new(dir.to_path_buf()))))?, &s).await?;
     let team = dev.list_teams().await?.into_iter().find(|t| t.team_id == team).ok_or(Coded("session", format!("the Apple account has no team {team}")))?;
     Ok((dev, team))
 }

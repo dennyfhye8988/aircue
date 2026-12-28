@@ -343,10 +343,10 @@ index 0000000..5a6d881
 +}
 diff --git a/ios/tunnel/direct.go b/ios/tunnel/direct.go
 new file mode 100644
-index 0000000..b68b55c
+index 0000000..003fb7c
 --- /dev/null
 +++ b/ios/tunnel/direct.go
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,254 @@
 +package tunnel
 +
 +import (
@@ -548,10 +548,14 @@ index 0000000..b68b55c
 +	return nil
 +}
 +
-+func (t *tunnelService) handshakeForVerify() error {
++func (t *tunnelService) handshakeForVerify() error { return t.handshake(true) }
++
++// handshake says whether the host will verify an existing pairing. It must be false before a new
++// pairing: otherwise iOS 27 drops the request without an answer.
++func (t *tunnelService) handshake(attemptPairVerify bool) error {
 +	if err := t.controlChannel.writeRequest(map[string]interface{}{
 +		"handshake": map[string]interface{}{"_0": map[string]interface{}{
-+			"hostOptions":         map[string]interface{}{"attemptPairVerify": true},
++			"hostOptions":         map[string]interface{}{"attemptPairVerify": attemptPairVerify},
 +			"wireProtocolVersion": int64(19),
 +		}},
 +	}); err != nil {
@@ -649,7 +653,7 @@ index 0000000..a473c46
 +}
 diff --git a/ios/tunnel/pair_direct.go b/ios/tunnel/pair_direct.go
 new file mode 100644
-index 0000000..9769cdd
+index 0000000..8157dbd
 --- /dev/null
 +++ b/ios/tunnel/pair_direct.go
 @@ -0,0 +1,107 @@
@@ -682,7 +686,7 @@ index 0000000..9769cdd
 +		pairRecords:    PairRecordManager{selfId: selfIdentity{Identifier: id.Identifier, PrivateKey: id.PrivateKey, PublicKey: public}},
 +		hostName:       hostName,
 +	}
-+	if err := t.handshakeForVerify(); err != nil {
++	if err := t.handshake(false); err != nil {
 +		return fmt.Errorf("Pair: handshake: %w", err)
 +	}
 +	start := newTlvBuffer()
@@ -762,10 +766,10 @@ index 0000000..9769cdd
 +}
 diff --git a/ios/tunnel/pair_direct_test.go b/ios/tunnel/pair_direct_test.go
 new file mode 100644
-index 0000000..76a1a1a
+index 0000000..fbaae18
 --- /dev/null
 +++ b/ios/tunnel/pair_direct_test.go
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,140 @@
 +package tunnel
 +
 +import (
@@ -791,7 +795,16 @@ index 0000000..76a1a1a
 +	event := func(name string) error {
 +		return ch.write(map[string]interface{}{"plain": map[string]interface{}{"_0": map[string]interface{}{"event": map[string]interface{}{"_0": map[string]interface{}{name: map[string]interface{}{}}}}}})
 +	}
-+	if _, err = ch.read(); err != nil { // handshake
++	hello, err := ch.read()
++	if err != nil {
++		return
++	}
++	options, err := getChildMap(hello, "plain", "_0", "request", "_0", "handshake", "_0", "hostOptions")
++	if err != nil {
++		return
++	}
++	if options["attemptPairVerify"] != false { // iOS 27 then ignores the request to pair
++		err = fmt.Errorf("the host announced a verification instead of a new pairing")
 +		return
 +	}
 +	if err = ch.write(map[string]interface{}{"plain": map[string]interface{}{}}); err != nil {
