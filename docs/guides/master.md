@@ -12,6 +12,9 @@ They may not be technical, and only have to do a few things. Do the rest yoursel
 - **Ask before anything opens or changes** on their computer or phone, such as the window for the Apple login.
 - **Keep it plain:** no nested lists, commands, flags or exit codes, unless they ask or must type one.
 - When a step is done, say so in a few words, and go on to the next.
+- **Only write when they have something to do or decide.** Don't report checks, or steps that need nothing from them.
+- **At a milestone, start with the result in bold, then a short numbered list of what is next.** The messages below are
+  examples of that: keep to their length, and answer more only if they ask.
 
 Once airswipe is installed, send a message like this, without the steps that are already done:
 
@@ -77,8 +80,8 @@ still do this first.
 airswipe device onboard --name iphone
 ```
 
-Run it in the background and follow its output on stderr. Lines that start with `→` are for the person: pass them on
-word for word. It continues by itself when they have done it, and waits 10 to 15 minutes for each:
+Run it in the background and follow its output on stderr. Only lines that start with `→` are for the person: pass them on
+word for word, and nothing about the other lines. It continues by itself when they have done it, and waits 10 to 15 minutes for each:
 
 1. Connect the cable, unlock the iPhone, tap Trust and enter the passcode.
 2. Turn on Developer Mode in Settings. The iPhone restarts; then they unlock it and confirm.
@@ -91,36 +94,41 @@ If it stops, do what "fix" says and run the same command again. It continues whe
 
 ## 3. Check
 
-Run `airswipe doctor`, and ask the person whether the app opens.
+Run `airswipe doctor`. If all is well, send a message like this:
+
+> **Airswipe is on your iPhone.** Unplug the cable, open the app and choose the AI it should use.
+>
+> Next steps:
+>
+> 1. Add the airswipe skill, so new sessions can renew and update the app
+> 2. Set up remote access, to renew and update it without the cable (optional)
+>
+> The app works until January 4, and then needs renewing. Shall I add the skill?
+
+Use the date from `airswipe status`. With a paid account it is far away; leave it out.
 
 ## 4. Add the skill
 
 Without it, your next session won't know about airswipe, not even how to renew the app. Install the skill where you keep
-yours, for all projects, also without remote access. Tell the person in a few words, as it changes your own settings.
+yours, for all projects, also without remote access.
 
 ```sh
 airswipe skill --help   # the commands for Claude Code and Codex
 airswipe skill          # prints the skill, for other agents: save it as airswipe/SKILL.md in your skills folder
 ```
 
-Check that the file is there. Then tell the person that airswipe is ready, and what is next, for example:
+Check that the file is there. Then offer remote access:
 
-> Airswipe is on your iPhone, and you can unplug the cable. Open it and choose the AI that it should use.
+> **The skill is added.** The last step is optional: remote access. With it, I can renew and update the app without the
+> cable, also after an iOS update.
 >
-> With a free Apple account the app works for 7 days at a time, until January 4. Before then, connect the cable and ask
-> me to renew it.
->
-> **You can also add remote access**, which needs Tailscale, a free app, on this computer and the iPhone. Then, without
-> the cable, I or another agent that can use Tailscale, such as Hermes or Grok Bot, can:
->
-> - Renew and update the app for you
-> - Repair it after an iOS update
-> - Use the phone for you: see the screen, tap and type
->
-> This computer then gets full access to the phone. Do you want to add it?
+> It needs Tailscale, a free app, on this computer and the iPhone. This computer then gets a key with full access to the
+> iPhone. Do you want to set it up?
 
-Use the date from `airswipe status`, and leave out what doesn't fit, such as the 7 days with a paid account. If they say
-no, the setup is done; they can add it at any time.
+Only talk about renewing and updating here: the person wants the app, and more would confuse them. If they ask what full
+access means, or want you to use the phone for them, say that you could then also see the screen, tap and type.
+
+If they say no, the setup is done. Say that they can add it later, and by when to connect the cable and ask you to renew.
 
 ## 5. Add remote access
 
@@ -142,8 +150,23 @@ airswipe wda screenshot screen.png
 airswipe wda down
 ```
 
-If the agent that should use the phone runs on another computer, that one becomes a runner: go on with step 6, and read
-`airswipe guide runner`. Tell the person that it also gets the Apple login and the signing key.
+If all is well, send a message like this:
+
+> **Remote access works.** I can now renew and update the app without the cable.
+>
+> Next steps, both optional:
+>
+> 1. Let me check every day, and renew the app when it is due
+> 2. Add airswipe to an agent that runs elsewhere, such as Hermes or Grok Bot, so it doesn't depend on this computer
+>
+> Which one do you want, if any?
+
+- **The daily check:** see "Renew on a schedule" below.
+- **Another agent:** its computer becomes a runner, so go on with step 6. It must be able to run airswipe and Tailscale; see
+  `airswipe guide runner`. Before you share anything, tell the person that it gets full access to the iPhone, the Apple
+  login and the signing key, and ask whether they trust it with those. This computer is then only needed for the cable, a
+  new Apple login, or changes to share.
+- One of the two is enough to renew the app.
 
 ## 6. Share with runners
 
