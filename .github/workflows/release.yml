@@ -10,14 +10,42 @@ on:
 permissions:
   contents: write # to create the release
 jobs:
+  # GitHub's Macs can take hours to get. What needs one may be saved already, by mac-parts.sh on someone's own Mac.
+  saved:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.look.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }} # it must be able to write, to see drafts
+          mac: '{ "os": "macos-26", "platform": "darwin-arm64" }'
+          linux: '{ "os": "ubuntu-22.04-arm", "platform": "linux-arm64" }, { "os": "ubuntu-22.04", "platform": "linux-x64" }' # the older system, for its older glibc
+        run: |
+          if ./mac-parts.sh get parts; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "build=[$linux]" >> "$GITHUB_OUTPUT"
+            gh release view "$(./mac-parts.sh name)" -R "$GITHUB_REPOSITORY" --json name,author,createdAt,body --jq '"\(.name) by \(.author.login), \(.createdAt)\n\(.body)"'
+          else
+            echo "build=[$mac, $linux]" >> "$GITHUB_OUTPUT"
+            echo "::notice::The Mac parts aren't saved, so one of GitHub's Macs builds them. If that takes too long: run ./mac-parts.sh, cancel this run and start all its jobs again."
+          fi
+      - if: steps.look.outputs.found
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parts-darwin-arm64
+          path: parts/
+          if-no-files-found: error
   # What the release job can't build: the phone app needs Xcode, and airswipe-apple is built on each system.
   parts:
+    needs: saved
     strategy:
       matrix:
-        include:
-          - { os: macos-26, platform: darwin-arm64 }
-          - { os: ubuntu-22.04-arm, platform: linux-arm64 } # the older system, for its older glibc
-          - { os: ubuntu-22.04, platform: linux-x64 }
+        include: ${{ fromJSON(needs.saved.outputs.build) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:
@@ -37,7 +65,7 @@ jobs:
           path: parts/
           if-no-files-found: error
   release:
-    needs: parts
+    needs: [saved, parts]
     runs-on: ubuntu-24.04 # Go and Bun also sign the Mac programs here, which a Mac needs to run them
     timeout-minutes: 30
     env:
