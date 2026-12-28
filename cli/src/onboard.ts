@@ -46,6 +46,21 @@ async function waitFor<T>(note: (s: string) => void, doing: string, minutes: num
 /** What a person has to do, if that is what went wrong. */
 const askFor = (e: unknown) => (e instanceof CliError && e.failure.code === "needs_human" ? `${e.failure.message}: ${e.failure.fix}` : undefined);
 
+const askConnect = "Connect the iPhone to this computer with a cable, and unlock it.";
+const askTrust = "On the iPhone, tap Trust and enter the passcode. If it doesn't ask, unplug the cable and plug it in again.";
+
+/** What a person has to do if the cable was the problem: it came out, or the phone stopped trusting this computer. */
+async function askForCable(udid: string, e: unknown): Promise<string | undefined> {
+  if (!(e instanceof CliError) || !["tunnel_failed", "unreachable"].includes(e.failure.code)) return undefined;
+  try {
+    const usb = (await call<UsbPhone[]>("GET", "/v1/usb")).find((p) => p.udid === udid);
+    if (usb) return usb.trusted ? undefined : askTrust;
+    return (await call<Phone>("GET", `/v1/devices/${udid}`)).remote ? undefined : askConnect;
+  } catch {
+    return undefined; // the first error says more
+  }
+}
+
 /** Opens the airswipe app. The first time, iOS refuses until a person trusts the developer; this waits for that. */
 export async function openApp(udid: string, note: (s: string) => void, again: string): Promise<void> {
   await waitFor(
@@ -57,7 +72,7 @@ export async function openApp(udid: string, note: (s: string) => void, again: st
         await call("POST", `/v1/devices/${udid}/open`);
         return { done: true };
       } catch (e) {
-        const ask = askFor(e);
+        const ask = askFor(e) ?? (await askForCable(udid, e));
         if (!ask) throw e;
         return { ask };
       }
@@ -81,8 +96,8 @@ export async function onboard(o: Options): Promise<Phone> {
     const all = await onCable();
     if (all.length > 1) throw fail("usage", "several phones are on the cable", "leave only the one to set up");
     const p = all[0];
-    if (!p) return { ask: "Connect the iPhone to this computer with a cable, and unlock it." };
-    if (!p.trusted) return { ask: "On the iPhone, tap Trust and enter the passcode. If it doesn't ask, unplug the cable and plug it in again." };
+    if (!p) return { ask: askConnect };
+    if (!p.trusted) return { ask: askTrust };
     if (p.locked) return { ask: "Unlock the iPhone." };
     return { done: p };
   });
