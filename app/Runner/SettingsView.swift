@@ -34,7 +34,7 @@ struct SettingsPage: View {
             } header: { Head("Voice") }
             Section {
                 // Opens aircue://voice. Shared from Shortcuts as an iCloud link.
-                Link(destination: URL(string: "https://www.icloud.com/shortcuts/7fc9b64d2b8043c1839059ade260a0a8")!) { Out("Add the shortcut") }
+                Link(destination: URL(string: "https://www.icloud.com/shortcuts/fe211799b7e94b8f8e2ecd5c905885ae")!) { Out("Add the shortcut") }
             } header: { Head("Action button and Siri") } footer: { Foot("Opens Aircue and starts listening.") }
             Section {
                 Toggle("Show task details", isOn: $details)
