@@ -1,0 +1,18 @@
+workflows:
+  build-aircue-ipa:
+    name: Build Aircue IPA (Gemini)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    scripts:
+      - name: Check Xcode version
+        script: |
+          xcodebuild -version
+      - name: Build aircue.ipa
+        script: |
+          chmod +x app/package.sh app/runtime.sh
+          app/package.sh
+    artifacts:
+      - app/build/aircue.ipa
+      - app/build/*.log
