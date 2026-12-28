@@ -18,8 +18,13 @@ put them in `parts/` first, as the release workflow does.
 Push a version tag. GitHub Actions then tests, builds and publishes it:
 
 ```sh
+./mac-parts.sh # on a Mac, if app/ or apple/ changed; in the main folder
 git tag v0.1.0 && git push origin v0.1.0
 ```
+
+The first command builds the phone app and `airswipe-apple` on your Mac, and saves them for the workflow. Without it, the
+workflow waits for one of GitHub's Macs, which can take hours. If it is waiting already: run the command, cancel the
+run, and start all its jobs again.
 
 To try all of that without publishing: `gh workflow run release.yml --ref BRANCH`. The archives stay with
 the run for a week.
