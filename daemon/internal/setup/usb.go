@@ -119,7 +119,7 @@ func pair(ctx context.Context, d ios.DeviceEntry, identifier, name string) ([]by
 	}
 	err = tunnel.Pair(ctx, conn.Conn(), tunnel.HostIdentity{Identifier: identifier, PrivateKey: key}, name, nil)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return nil, fault.New(fault.NeedsHuman, "the phone did not answer the pairing request", "unlock the phone and try again")
+		return nil, fault.New(fault.NeedsHuman, "the phone did not answer the pairing request", "check that the phone is unlocked and shows no question, then try again")
 	}
 	if err != nil {
 		return nil, err
