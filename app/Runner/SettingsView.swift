@@ -137,7 +137,7 @@ struct AccountPage: View {
                             VStack(alignment: .leading, spacing: 2) { Text(p.name).font(.headline); Text(works ? about(p) : "Needs iOS 27").font(.subheadline).foregroundStyle(Look.soft) }
                             Spacer()
                             if agent.provider == p { Image(systemName: "checkmark").fontWeight(.semibold) }
-                            else if works { Text(p.ready ? "Use" : p == .openai || p == .anthropic ? "Add" : "Sign in").font(.callout.weight(.semibold)).foregroundStyle(Look.work) }
+                            else if works { Text(p.ready ? "Use" : p == .openai || p == .anthropic || p == .gemini ? "Add" : "Sign in").font(.callout.weight(.semibold)).foregroundStyle(Look.work) }
                         }
                         .foregroundStyle(Look.ink).contentShape(.rect)
                     }
@@ -149,8 +149,8 @@ struct AccountPage: View {
             if let p = agent.provider {
                 Section {
                     Link(destination: p.usage) { Out("Manage usage") }
-                    if p == .openai || p == .anthropic { NavigationLink("Replace the key", value: Page.key(p)) }
-                    Button(p == .openai || p == .anthropic ? "Remove the key" : "Sign out", role: .destructive) { leave(p) }.foregroundStyle(Look.danger).disabled(state.busy)
+                    if p == .openai || p == .anthropic || p == .gemini { NavigationLink("Replace the key", value: Page.key(p)) }
+                    Button(p == .openai || p == .anthropic || p == .gemini ? "Remove the key" : "Sign out", role: .destructive) { leave(p) }.foregroundStyle(Look.danger).disabled(state.busy)
                 } header: { Head(p.name) } footer: {
                     if p == .claude { Foot("Runs Claude Code, by Anthropic, on this phone. The microphone stays on while it works, so that iOS doesn’t slow it down.") }
                 }
@@ -170,13 +170,13 @@ struct AccountPage: View {
         switch p {
         case .chatgpt: state.chatGPT()
         case .claude: path.append(.claude)
-        case .openai, .anthropic: path.append(.key(p))
+        case .openai, .anthropic, .gemini: path.append(.key(p))
         }
     }
     private func leave(_ p: Provider) {
         switch p {
         case .claude: claude.signOut()
-        case .openai, .anthropic: Key.delete(p); agent.choose(nil)
+        case .openai, .anthropic, .gemini: Key.delete(p); agent.choose(nil)
         case .chatgpt:
             state.busy = true
             agent.stop()

@@ -224,6 +224,7 @@ struct Question: Identifiable {
         defer { Eyes.hold(false) }
         if case .claude = access { return try await Claude.shared.run(task, stats.trace) }
         if case .anthropic(let key) = access { return try await Messages.loop(task, key: key, setup, stats) }
+        if case .gemini(let key) = access { return try await Gemini.loop(task, key: key, setup, stats) }
         if setup.style.isPixel { return try await Pixel.loop(task, access, setup, stats) }
         let note: @Sendable (String) -> Void = { s in Self.record(s); Task { @MainActor in self.add(.step, s) } }
         let model = Model(access: access, setup: setup, note: note)

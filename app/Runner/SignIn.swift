@@ -48,7 +48,7 @@ struct SignIn: View {
                                 if Provider.claude.ready { agent.choose(.claude) } else { path = [.claude] }
                             }
                             .disabled(!Self.claudeWorks)
-                            option("Use an API key", "OpenAI or Anthropic, billed by use", filled: false) { path = [.key(.openai)] }
+                            option("Use an API key", "OpenAI, Anthropic or Gemini, billed by use", filled: false) { path = [.key(.openai)] }
                             if let email = agent.account?.email, !email.isEmpty, !Provider.chatgpt.ready {
                                 Button("Use another ChatGPT account than \(email)") { state.chatGPT(another: true) }.font(.footnote).foregroundStyle(Look.soft).frame(minHeight: 44)
                             }
@@ -105,10 +105,10 @@ struct KeyPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                Segments(label: "Provider", all: [(.openai, "OpenAI"), (.anthropic, "Anthropic")], picked: $provider)
+                Segments(label: "Provider", all: [(.openai, "OpenAI"), (.anthropic, "Anthropic"), (.gemini, "Gemini")], picked: $provider)
                 VStack(alignment: .leading, spacing: 10) {
                     Text("\(provider.company) API key").font(.subheadline.weight(.semibold))
-                    SecureField(provider == .openai ? "sk-…" : "sk-ant-…", text: $text)
+                    SecureField(provider == .openai ? "sk-…" : provider == .anthropic ? "sk-ant-…" : "AIza…", text: $text)
                         .textContentType(.password).autocorrectionDisabled().textInputAutocapitalization(.never)
                         .submitLabel(.done).onSubmit { if !key.isEmpty { save() } }.modifier(Outline())
                         .accessibilityLabel("\(provider.company) API key")
@@ -133,7 +133,7 @@ struct KeyPage: View {
         Task {
             defer { busy = false }
             // Only a clear no counts. Some keys may not list models, and the phone may be offline.
-            do { _ = try await p.models(key: key) } catch let e as Provider.Refused where e.code == 401 {
+            do { _ = try await p.models(key: key) } catch let e as Provider.Refused where e.code == 401 || (p == .gemini && (e.code == 400 || e.code == 403)) {
                 problem = "\(p.company) didn't accept this key."
                 return
             } catch {}

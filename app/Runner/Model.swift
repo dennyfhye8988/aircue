@@ -262,7 +262,7 @@ struct Model {
                 let token: String
                 switch access {
                 case .key(let k): token = k
-                case .claude, .anthropic: throw Failed(error: PhoneError.failed("Claude has its own loop"))
+                case .claude, .anthropic, .gemini: throw Failed(error: PhoneError.failed("This provider has its own loop"))
                 case .plan: do { token = try await Login.shared.token(refused: refused) } catch let e as Login.Ended { throw Failed(error: e) }
                 }
                 req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -323,7 +323,7 @@ struct Model {
         var b: JSON = ["model": setup.model, "store": false, "stream": true, "instructions": setup.style.instructions, "tools": setup.style.tools, "tool_choice": "required",
                        "reasoning": ["effort": setup.effort], "include": ["reasoning.encrypted_content"], "input": input]
         switch access {
-        case .key, .claude, .anthropic: b["max_output_tokens"] = 6000
+        case .key, .claude, .anthropic, .gemini: b["max_output_tokens"] = 6000
         // The plan takes no limit, and functions only in a namespace.
         case .plan: b["tools"] = [["type": "namespace", "name": "phone", "description": "Controls the owner's iPhone.", "tools": setup.style.tools] as JSON]
         }

@@ -8,6 +8,7 @@ enum Access {
     /// An OpenAI key.
     case key(String)
     case anthropic(String)
+    case gemini(String)
     /// The owner's ChatGPT plan, through Sign in with ChatGPT.
     case plan
     /// Claude Code on this phone, with its own sign-in.
@@ -19,6 +20,7 @@ enum Access {
         case .chatgpt: .plan
         case .openai: Key.load(.openai).map { .key($0) }
         case .anthropic: Key.load(.anthropic).map { .anthropic($0) }
+        case .gemini: Key.load(.gemini).map { .gemini($0) }
         case nil: nil
         }
     }

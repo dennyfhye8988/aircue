@@ -2,7 +2,7 @@ import Foundation
 
 /// What pays for the model. The owner picks one, and tasks never move to another by themselves.
 enum Provider: String, CaseIterable, Identifiable {
-    case claude, chatgpt, openai, anthropic
+    case claude, chatgpt, openai, anthropic, gemini
     var id: String { rawValue }
 
     var name: String {
@@ -11,23 +11,31 @@ enum Provider: String, CaseIterable, Identifiable {
         case .chatgpt: "ChatGPT"
         case .openai: "OpenAI key"
         case .anthropic: "Anthropic key"
+        case .gemini: "Gemini key"
         }
     }
     var about: String {
         switch self {
         case .claude: "Uses your Claude account"
         case .chatgpt: "Uses your ChatGPT plan"
-        case .openai, .anthropic: "Billed by use"
+        case .openai, .anthropic, .gemini: "Billed by use"
         }
     }
     /// Who sells the key.
-    var company: String { self == .anthropic || self == .claude ? "Anthropic" : "OpenAI" }
+    var company: String {
+        switch self {
+        case .anthropic, .claude: "Anthropic"
+        case .gemini: "Google"
+        case .chatgpt, .openai: "OpenAI"
+        }
+    }
     var usage: URL {
         let s = switch self {
         case .claude: UserDefaults.standard.bool(forKey: "claudeConsole") ? "https://platform.claude.com/usage" : "https://claude.ai/settings/usage"
         case .chatgpt: "https://chatgpt.com/settings/usage"
         case .openai: "https://platform.openai.com/usage"
         case .anthropic: "https://platform.claude.com/usage"
+        case .gemini: "https://aistudio.google.com/usage"
         }
         return URL(string: s)!
     }
@@ -37,7 +45,7 @@ enum Provider: String, CaseIterable, Identifiable {
         switch self {
         case .claude: Claude.signedIn
         case .chatgpt: Login.saved?.signedIn == true
-        case .openai, .anthropic: Key.load(self) != nil
+        case .openai, .anthropic, .gemini: Key.load(self) != nil
         }
     }
 
@@ -63,6 +71,7 @@ enum Provider: String, CaseIterable, Identifiable {
         switch self {
         case .claude, .anthropic: Choice(id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6")
         case .chatgpt, .openai: Choice(id: "gpt-6.2-sol", name: "GPT-6.2 Sol")
+        case .gemini: Choice(id: "gemini-2.5-flash", name: "Gemini 2.5 Flash")
         }
     }
     /// The owner's own choice. Nil means the standard one, also when an update changes it.
@@ -103,6 +112,9 @@ enum Provider: String, CaseIterable, Identifiable {
             req = URLRequest(url: URL(string: "https://api.anthropic.com/v1/models?limit=1000")!)
             req.setValue(key ?? Key.load(self) ?? "", forHTTPHeaderField: "x-api-key")
             req.setValue(Messages.version, forHTTPHeaderField: "anthropic-version")
+        case .gemini:
+            req = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000")!)
+            req.setValue(key ?? Key.load(self) ?? "", forHTTPHeaderField: "x-goog-api-key")
         }
         req.timeoutInterval = 20
         let (data, res) = try await URLSession.shared.data(for: req)
@@ -133,6 +145,18 @@ enum Provider: String, CaseIterable, Identifiable {
             return all.filter { can($0, "image_input") && can($0, "effort") && $0["lifecycle"] as? String ?? "active" == "active" }.compactMap { m in
                 (m["id"] as? String).map { Choice(id: $0, name: m["display_name"] as? String ?? $0) }
             }
+        case .gemini:
+            return all.compactMap { m -> Choice? in
+                guard let raw = m["name"] as? String,
+                      let methods = m["supportedGenerationMethods"] as? [String],
+                      methods.contains("generateContent") else { return nil }
+                let id = raw.hasPrefix("models/") ? String(raw.dropFirst(7)) : raw
+                guard id.hasPrefix("gemini-"),
+                      id.range(of: #"embedding|imagen|veo|tts|audio|robotics|aqa|gemma|bisect|computer-use"#, options: .regularExpression) == nil
+                else { return nil }
+                return Choice(id: id, name: m["displayName"] as? String ?? id)
+            }
+            .sorted { $0.id > $1.id }
         }
     }
 }

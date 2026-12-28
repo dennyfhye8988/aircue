@@ -194,3 +194,159 @@ struct Messages {
         throw PhoneError.failed("stopped: not done after 25 turns")
     }
 }
+
+/// The loop of Pixel.swift with a Google Gemini API key (generativelanguage.googleapis.com/v1beta).
+struct Gemini {
+    let key: String
+    let setup: Setup
+
+    struct Reply {
+        var parts: [JSON] = []
+        var finish = ""
+        var sent = 0, cached = 0, received = 0
+        var calls: [Call] {
+            parts.compactMap { part in
+                guard let fc = part["functionCall"] as? JSON, let name = fc["name"] as? String else { return nil }
+                return Call(id: fc["id"] as? String ?? "", name: name, args: fc["args"] as? JSON ?? [:])
+            }
+        }
+        var text: String {
+            parts.compactMap { part in
+                guard part["thought"] as? Bool != true else { return nil }
+                return part["text"] as? String
+            }.joined()
+        }
+    }
+
+    func body(_ contents: [JSON]) -> JSON {
+        let decls: [JSON] = Pixel.tools(setup.style).map {
+            ["name": $0["name"] ?? "", "description": $0["description"] ?? "", "parametersJsonSchema": $0["parameters"] ?? JSON()]
+        }
+        return [
+            "systemInstruction": ["parts": [["text": Pixel.instructions(setup.style)]] as [JSON]] as JSON,
+            "tools": [["functionDeclarations": decls] as JSON] as [JSON],
+            "generationConfig": ["maxOutputTokens": 8192] as JSON,
+            "contents": contents,
+        ]
+    }
+
+    func next(_ contents: [JSON]) async throws -> Reply {
+        let modelID = setup.model.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? setup.model
+        var req = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(modelID):generateContent")!, timeoutInterval: 90)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body(contents), options: .sortedKeys)
+        for attempt in 1... {
+            try Task.checkCancellation()
+            var code = 0, why = "no reply", after: Double?
+            do {
+                let (data, res) = try await URLSession.shared.data(for: req)
+                let http = res as? HTTPURLResponse
+                code = http?.statusCode ?? 0
+                after = Double(http?.value(forHTTPHeaderField: "retry-after") ?? "")
+                let json = (try? JSONSerialization.jsonObject(with: data)) as? JSON
+                if code == 200, let json {
+                    var r = Reply()
+                    if let u = json["usageMetadata"] as? JSON {
+                        r.sent = u["promptTokenCount"] as? Int ?? 0
+                        r.cached = u["cachedContentTokenCount"] as? Int ?? 0
+                        r.received = (u["candidatesTokenCount"] as? Int ?? 0) + (u["thoughtsTokenCount"] as? Int ?? 0)
+                    }
+                    if let first = (json["candidates"] as? [JSON])?.first {
+                        r.finish = first["finishReason"] as? String ?? ""
+                        r.parts = (first["content"] as? JSON)?["parts"] as? [JSON] ?? []
+                        return r
+                    }
+                    let block = (json["promptFeedback"] as? JSON)?["blockReason"] as? String
+                    throw PhoneError.failed(block.map { "Gemini blocked the request (\($0))." } ?? "Gemini returned no answer.")
+                }
+                why = (json?["error"] as? JSON)?["message"] as? String ?? "no reason given"
+            } catch let e as PhoneError {
+                throw e
+            } catch {
+                if Task.isCancelled { throw CancellationError() }
+                code = 0
+                why = error.localizedDescription
+            }
+            if code == 401 || code == 403 { throw PhoneError.failed("Google didn't accept the key (HTTP \(code)): \(why)") }
+            guard attempt < 6, code == 0 || code == 429 || code >= 500 else { throw PhoneError.failed("the model refused (HTTP \(code)): \(why)") }
+            let wait = min(after ?? Double(attempt * (code == 429 ? 5 : 2)), 60)
+            Agent.record("waiting \(Int(wait)) s for Gemini (\(code == 0 ? "connection" : "HTTP \(code)"))")
+            try await Task.sleep(for: .seconds(wait))
+        }
+        fatalError()
+    }
+
+    private static func shot(_ style: Style, _ trace: Recorder?) async throws -> [JSON] {
+        let (image, names) = try await Pixel.look(style, trace)
+        return [["inlineData": ["mimeType": "image/jpeg", "data": image] as JSON]] + (names.map { [text($0)] } ?? [])
+    }
+    private static func text(_ s: String) -> JSON { ["text": s] }
+    private static func heard(_ s: [String]) -> JSON { text(Words.said(s)) }
+
+    static func loop(_ task: String, key: String, _ setup: Setup, _ stats: Agent.Stats) async throws -> (Bool, String) {
+        Hand.hidden = []
+        let model = Gemini(key: key, setup: setup)
+        func check() async throws {
+            if let block = stats.block, block(try await Agent.phone { try Hand.read() }) { throw PhoneError.failed("stopped: this screen must not be sent in this test") }
+        }
+        try await check()
+        var contents: [JSON] = [["role": "user", "parts": [text("Task: \(task)\n\nScreenshot now:")] + (try await shot(setup.style, stats.trace))]]
+        for _ in 1...25 {
+            stats.turns += 1
+            let asked = Date(), runner = Pixel.Runner(stats.trace, listed: setup.style.lists)
+            stats.trace?.turn()
+            let reply = try await model.next(contents)
+            let calls = reply.calls
+            stats.trace?.replied(calls.isEmpty ? ["answer"] : calls.map(\.name), sent: reply.sent, cached: reply.cached, received: reply.received)
+            stats.sent += reply.sent; stats.cached += reply.cached; stats.received += reply.received
+            if calls.isEmpty {
+                if ["SAFETY", "RECITATION", "PROHIBITED_CONTENT", "SPII"].contains(reply.finish) {
+                    throw PhoneError.failed("Gemini declined this task (\(reply.finish)).")
+                }
+                let late = Voice.take()
+                guard !late.isEmpty, !reply.parts.isEmpty else { return (true, reply.text.isEmpty ? "Done." : reply.text) }
+                Voice.putBack(late)
+                contents.append(["role": "model", "parts": reply.parts])
+                var follow: [JSON] = [heard(Voice.take())]
+                follow += [text("Screenshot now:")] + (try await shot(setup.style, stats.trace))
+                contents.append(["role": "user", "parts": follow])
+                continue
+            }
+            contents.append(["role": "model", "parts": reply.parts])
+            for c in calls where c.name == "act" {
+                let all = c.args["steps"] as? [JSON] ?? []
+                for raw in all {
+                    if let s = Pixel.parse(raw) { runner.add(s) } else { Agent.record("not a step: \(raw)") }
+                }
+            }
+            await runner.finished()
+            var said = Voice.take()
+            if let c = calls.first, c.name == "finish", said.isEmpty {
+                return (c.args["done"] as? Bool ?? false, c.args["result"] as? String ?? "")
+            }
+            try await Task.sleep(for: .milliseconds(150))
+            said += Voice.take()
+            let report = runner.report()
+            var userParts: [JSON] = []
+            for (i, c) in calls.enumerated() {
+                let out = c.name != "finish" ? (report.isEmpty ? "done" : report)
+                    : i == 0 ? "Not finished: the owner said something while you were finishing." : "not done: look at the new screenshot first"
+                var fr: JSON = ["name": c.name, "response": ["result": out] as JSON]
+                if !c.id.isEmpty { fr["id"] = c.id }
+                userParts.append(["functionResponse": fr])
+            }
+            if !said.isEmpty { userParts.append(heard(said)) }
+            stats.steps += runner.count
+            Agent.record("turn \(stats.turns): \(runner.count) steps done after \(String(format: "%.2f", -asked.timeIntervalSinceNow)) s")
+            try await check()
+            for p in runner.photos {
+                userParts += [text(Pixel.seen), ["inlineData": ["mimeType": "image/jpeg", "data": p.base64EncodedString()] as JSON]]
+            }
+            userParts += [text("Screenshot now:")] + (try await shot(setup.style, stats.trace))
+            contents.append(["role": "user", "parts": userParts])
+        }
+        throw PhoneError.failed("stopped: not done after 25 turns")
+    }
+}
