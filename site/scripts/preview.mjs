@@ -1,7 +1,7 @@
 // Draws the picture in link previews: node scripts/preview.mjs
 //   public/preview.png             1200 by 630, for the website
 //   ../assets/social-preview.png   1280 by 640, for GitHub (Settings > General > Social preview)
-// Designed on the canvas "Airswipe social preview" in Claude Design.
+// Designed on the canvas "Aircue social preview" in Claude Design.
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
@@ -21,7 +21,7 @@ const key = (left, top, height, color = '#5d6468') => `<div style="left: ${left}
 const html = `<style>
   body { margin: 0; overflow: hidden; background: #edf2f2; color: #0d1b20; font-family: Inter, system-ui, sans-serif; }
   .all { position: absolute; left: 50%; top: 0; width: 1280px; height: 640px; margin-left: -640px; transform-origin: 50% 0; }
-  h1, p { position: absolute; left: 88px; margin: 0; } h1 { top: 152px; } h1 svg { display: block; width: 520px; height: 143px; }
+  h1, p { position: absolute; left: 88px; margin: 0; } h1 { top: 152px; } h1 svg { display: block; width: 418px; height: 143px; }
   p { top: 321px; font-size: 36px; line-height: 44px; font-weight: 600; letter-spacing: -0.03em; }
   .phone { position: absolute; left: 816px; top: 62px; width: 455px; height: 950px; transform: scale(0.74); transform-origin: 0 0; }
   .phone div { position: absolute; }

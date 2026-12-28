@@ -50,7 +50,7 @@ struct Orb: View {
     }
 }
 
-/// The disk and its rings. They show what airswipe does: at rest, hearing you, or swiping by itself.
+/// The disk and its rings. They show what aircue does: at rest, hearing you, or swiping by itself.
 struct Rings: View {
     enum Mode { case idle, listening, working, asking }
     var mode: Mode

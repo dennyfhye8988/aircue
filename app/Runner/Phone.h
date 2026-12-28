@@ -20,7 +20,7 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)openApp:(NSString *)bundleID;
 /// Ends pretending to be in the background, and says what happened at startup.
 + (NSArray<NSString *> *)startupDone;
-/// Links opened since the last call, like airswipe://voice.
+/// Links opened since the last call, like aircue://voice.
 + (NSArray<NSURL *> *)takeLinks;
 /// The bundle ID of a running app, from its path.
 + (nullable NSString *)bundleOfProcess:(pid_t)pid NS_SWIFT_NAME(bundle(ofProcess:));

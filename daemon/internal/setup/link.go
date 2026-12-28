@@ -9,11 +9,11 @@ import (
 
 	"github.com/danielpaulus/go-ios/ios/tunnel"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/config"
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/network"
-	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/config"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/network"
+	"github.com/nicorobinreal/aircue/daemon/internal/phone"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
 )
 
 // Link finds the phone in Tailscale by connecting to the iPhones there with the phone's own

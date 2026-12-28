@@ -19,7 +19,7 @@ func TestLoad(t *testing.T) {
 		}
 	}
 	write("master = \"mac\"\n[timeouts]\nwda_idle = \"2m\"\n[apps]\nblocked = [\"a\"]\n[sync]\ninterval = \"1m\"\n")
-	t.Setenv("AIRSWIPE_TIMEOUTS_TUNNEL_GRACE", "5s")
+	t.Setenv("AIRCUE_TIMEOUTS_TUNNEL_GRACE", "5s")
 	c, err := Load(path)
 	if err != nil || c.Timeouts.WDAIdle.Duration != 2*time.Minute || c.Timeouts.TunnelGrace.Duration != 5*time.Second || !slices.Equal(c.Apps.Blocked, []string{"a"}) {
 		t.Fatalf("%+v, %v", c, err)

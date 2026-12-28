@@ -10,9 +10,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/files"
+	"github.com/nicorobinreal/aircue/daemon/internal/apple"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/files"
 )
 
 // Device is devices/<udid>.json.
@@ -22,7 +22,7 @@ type Device struct {
 	TailscaleID string `json:"tailscale_id,omitempty"` // stable; the IP can change
 	IP          string `json:"ip,omitempty"`           // last known Tailscale IP; "" without remote access
 	Port        int    `json:"port"`                   // pairing port
-	WDABundleID string `json:"-"`                      // of the airswipe app; "" before `airswipe login`
+	WDABundleID string `json:"-"`                      // of the aircue app; "" before `aircue login`
 }
 
 // Remote reports whether this computer can control the phone over Tailscale. Otherwise the
@@ -136,7 +136,7 @@ func (r Registry) Find(name string) (Device, error) {
 	case 1:
 		return matches[0], nil
 	case 0:
-		return Device{}, fault.New(fault.Usage, fmt.Sprintf("no phone called %q", name), "run `airswipe status` to see all phones")
+		return Device{}, fault.New(fault.Usage, fmt.Sprintf("no phone called %q", name), "run `aircue status` to see all phones")
 	}
 	return Device{}, fault.New(fault.Usage, fmt.Sprintf("%q matches several phones", name), "use more of the UDID, or an alias")
 }

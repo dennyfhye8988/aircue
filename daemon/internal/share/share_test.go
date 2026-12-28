@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/config"
-	"github.com/nicorobinreal/airswipe/daemon/internal/network"
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/config"
+	"github.com/nicorobinreal/aircue/daemon/internal/network"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
 )
 
 func caller(user int64, tags ...string) network.Caller {

@@ -2,6 +2,6 @@
   "name": "airswipe-site",
   "compatibility_date": "2026-12-01",
   "main": "worker.js",
-  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/assets/*.mp4"] },
-  "routes": [{ "pattern": "airswipe.dev", "custom_domain": true }]
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/", "/index.html", "/setup.md", "/assets/*.mp4"] },
+  "routes": [{ "pattern": "aircue.dev", "custom_domain": true }, { "pattern": "airswipe.dev", "custom_domain": true }]
 }

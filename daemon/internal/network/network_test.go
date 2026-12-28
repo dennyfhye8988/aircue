@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
 )
 
 func TestDialerMode(t *testing.T) {

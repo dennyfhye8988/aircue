@@ -1,4 +1,4 @@
-// Package apple signs the airswipe app for a phone, with an Apple account that `airswipe login`
+// Package apple signs the aircue app for a phone, with an Apple account that `aircue login`
 // saved here. Free accounts work too; their profiles last 7 days.
 package apple
 
@@ -20,9 +20,9 @@ import (
 	"github.com/danielpaulus/go-ios/ios/signing"
 	"software.sslmate.com/src/go-pkcs12"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/parts"
-	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/parts"
+	"github.com/nicorobinreal/aircue/daemon/internal/phone"
 )
 
 const (
@@ -31,7 +31,7 @@ const (
 	p12Password = "airswipe"
 	// A new profile this long before the old one ends, so the app doesn't stop in the middle of something.
 	renewBefore = 48 * time.Hour
-	loginFix    = "run `airswipe login`"
+	loginFix    = "run `aircue login`"
 )
 
 // Signer signs the app. Its folder also has the login and the signing key.
@@ -58,7 +58,7 @@ type Signed struct {
 	Warning    string
 }
 
-// Pin returns the version of the app that this airswipe installs.
+// Pin returns the version of the app that this aircue installs.
 func (s *Signer) Pin() (int, error) {
 	app, err := parts.App()
 	if err != nil {
@@ -66,7 +66,7 @@ func (s *Signer) Pin() (int, error) {
 	}
 	pin, err := phone.AppPin(app)
 	if err != nil {
-		return 0, fault.Wrap(fault.NotConfigured, err, "the airswipe app in this installation is unreadable", "install airswipe again with install.sh")
+		return 0, fault.Wrap(fault.NotConfigured, err, "the aircue app in this installation is unreadable", "install aircue again with install.sh")
 	}
 	return pin, nil
 }
@@ -107,7 +107,7 @@ func (s *Signer) Sign(ctx context.Context, udid string, force bool) (Signed, err
 				return out, err
 			}
 			if problem, ok := needsProfile(profile, account+"."+bundleID, udid, cert.Raw, time.Now()); !ok {
-				return out, fault.New(fault.WDANotSigned, "Apple's new profile can't be used: "+problem, "run `airswipe login`, then try again")
+				return out, fault.New(fault.WDANotSigned, "Apple's new profile can't be used: "+problem, "run `aircue login`, then try again")
 			}
 			out.NewProfile = why
 		} else if force || !usable {
@@ -127,13 +127,13 @@ func (s *Signer) Sign(ctx context.Context, udid string, force bool) (Signed, err
 		return out, err
 	}
 	defer os.RemoveAll(work)
-	made := filepath.Join(work, "airswipe.ipa")
+	made := filepath.Join(work, "aircue.ipa")
 	app, err := parts.App()
 	if err != nil {
 		return out, err
 	}
 	if err := signing.ResignApp(app, made, p12, p12Password, raw, bundleID); err != nil {
-		return out, fault.Wrap(fault.Internal, err, "can't sign the airswipe app", "")
+		return out, fault.Wrap(fault.Internal, err, "can't sign the aircue app", "")
 	}
 	if out.SignedApp, err = phone.ReadSignedApp(made); err != nil {
 		return out, err
@@ -289,7 +289,7 @@ func (s *Signer) run(ctx context.Context, command string, args ...string) error 
 		return err
 	}
 	cmd := exec.CommandContext(ctx, helper, append([]string{command, s.Dir}, args...)...)
-	cmd.Env = append(os.Environ(), "AIRSWIPE_ANISETTE_URL="+s.AnisetteURL)
+	cmd.Env = append(os.Environ(), "AIRCUE_ANISETTE_URL="+s.AnisetteURL)
 	out, err := cmd.Output()
 	var last struct{ Event, Code, Message string }
 	lines := bufio.NewScanner(bytes.NewReader(out))
@@ -306,5 +306,5 @@ func (s *Signer) run(ctx context.Context, command string, args ...string) error 
 	case last.Event == "error":
 		return fault.New(fault.Internal, "Apple refused: "+last.Message, "try again. If it keeps failing, "+loginFix)
 	}
-	return fmt.Errorf("airswipe-apple stopped: %v", err)
+	return fmt.Errorf("aircue-apple stopped: %v", err)
 }

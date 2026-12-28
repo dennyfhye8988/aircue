@@ -28,9 +28,9 @@ export async function share(ready: (address: string, phones: number) => void, no
     }
   });
   const code = await new Promise<number | null>((resolve, reject) => {
-    p.on("error", (e) => reject(fail("error", `can't start the service: ${e.message}`, "install airswipe again")));
+    p.on("error", (e) => reject(fail("error", `can't start the service: ${e.message}`, "install aircue again")));
     p.on("close", resolve);
   });
   if (asked || code === 0) return;
-  throw failure(last) ?? fail("error", last.replace(/^airswiped: /, "") || `sharing stopped with code ${code}`);
+  throw failure(last) ?? fail("error", last.replace(/^aircued: /, "") || `sharing stopped with code ${code}`);
 }

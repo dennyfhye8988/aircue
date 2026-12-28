@@ -158,7 +158,7 @@ type SignedApp struct {
 	BundleID string
 	Build    string
 	Expires  time.Time
-	Pin      int    // the version of the airswipe app
+	Pin      int    // the version of the aircue app
 	Profile  string // its UUID
 }
 
@@ -184,7 +184,7 @@ func ReadProfile(raw []byte) (Profile, error) {
 	return p, err
 }
 
-// AppPin returns the version of an airswipe app that needn't be signed yet.
+// AppPin returns the version of an aircue app that needn't be signed yet.
 func AppPin(file string) (int, error) {
 	raw, err := readFromApp(file, "Info.plist")
 	if err != nil {
@@ -249,9 +249,9 @@ func readFromApp(file, name string) ([]byte, error) {
 	return nil, fmt.Errorf("%s: %w", name, os.ErrNotExist)
 }
 
-// AirswipePins returns the version of every airswipe app on the phone, by bundle ID: other Apple
+// AircuePins returns the version of every aircue app on the phone, by bundle ID: other Apple
 // accounts give it other IDs. Older apps, from Xcode, have no version and are left out.
-func (s *Session) AirswipePins(ctx context.Context) (map[string]int, error) {
+func (s *Session) AircuePins(ctx context.Context) (map[string]int, error) {
 	apps, err := s.userApps(ctx)
 	if err != nil {
 		return nil, err

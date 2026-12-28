@@ -16,9 +16,9 @@ import (
 	"github.com/danielpaulus/go-ios/ios/tunnel"
 	"github.com/google/uuid"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/phone"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
 )
 
 // USBPhone is a phone on the cable.

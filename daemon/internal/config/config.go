@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/nicorobinreal/aircue/daemon/internal/files"
 )
 
 type Duration struct{ time.Duration }
@@ -53,24 +55,22 @@ type Paths struct {
 	Data   string // devices/, pairing/, apple/, state/
 }
 
-// DefaultPaths returns the normal locations. AIRSWIPE_CONFIG and AIRSWIPE_DATA override them.
+// DefaultPaths returns the normal locations. AIRCUE_CONFIG and AIRCUE_DATA override them.
 func DefaultPaths() (Paths, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return Paths{}, err
 	}
-	p := Paths{
-		Config: filepath.Join(home, ".config", "airswipe", "config.toml"),
-		Data:   filepath.Join(home, ".local", "share", "airswipe"),
+	p := Paths{Config: os.Getenv("AIRCUE_CONFIG"), Data: os.Getenv("AIRCUE_DATA")}
+	if p.Config == "" {
+		p.Config = filepath.Join(files.Folder(filepath.Join(home, ".config")), "config.toml")
 	}
-	if runtime.GOOS == "darwin" {
-		p.Data = filepath.Join(home, "Library", "Application Support", "airswipe")
-	}
-	if v := os.Getenv("AIRSWIPE_CONFIG"); v != "" {
-		p.Config = v
-	}
-	if v := os.Getenv("AIRSWIPE_DATA"); v != "" {
-		p.Data = v
+	if p.Data == "" {
+		parent := filepath.Join(home, ".local", "share")
+		if runtime.GOOS == "darwin" {
+			parent = filepath.Join(home, "Library", "Application Support")
+		}
+		p.Data = files.Folder(parent)
 	}
 	return p, nil
 }
@@ -95,10 +95,10 @@ func Load(path string) (Config, error) {
 		}
 	}
 	for name, d := range map[string]*Duration{
-		"AIRSWIPE_TIMEOUTS_WDA_IDLE":     &c.Timeouts.WDAIdle,
-		"AIRSWIPE_TIMEOUTS_TUNNEL_GRACE": &c.Timeouts.TunnelGrace,
-		"AIRSWIPE_TIMEOUTS_DAEMON_GRACE": &c.Timeouts.DaemonGrace,
-		"AIRSWIPE_SYNC_INTERVAL":         &c.Sync.Interval,
+		"AIRCUE_TIMEOUTS_WDA_IDLE":     &c.Timeouts.WDAIdle,
+		"AIRCUE_TIMEOUTS_TUNNEL_GRACE": &c.Timeouts.TunnelGrace,
+		"AIRCUE_TIMEOUTS_DAEMON_GRACE": &c.Timeouts.DaemonGrace,
+		"AIRCUE_SYNC_INTERVAL":         &c.Sync.Interval,
 	} {
 		if v := os.Getenv(name); v != "" {
 			if err := d.UnmarshalText([]byte(v)); err != nil {
@@ -106,19 +106,19 @@ func Load(path string) (Config, error) {
 			}
 		}
 	}
-	if v := os.Getenv("AIRSWIPE_NETWORK"); v != "" {
+	if v := os.Getenv("AIRCUE_NETWORK"); v != "" {
 		c.Network = v
 	}
-	if v := os.Getenv("AIRSWIPE_MASTER"); v != "" {
+	if v := os.Getenv("AIRCUE_MASTER"); v != "" {
 		c.Master = v
 	}
-	if v := os.Getenv("AIRSWIPE_IMAGE_DIR"); v != "" {
+	if v := os.Getenv("AIRCUE_IMAGE_DIR"); v != "" {
 		c.ImageDir = v
 	}
-	if v := os.Getenv("AIRSWIPE_SIGNING_ANISETTE_URL"); v != "" {
+	if v := os.Getenv("AIRCUE_SIGNING_ANISETTE_URL"); v != "" {
 		c.Signing.AnisetteURL = v
 	}
-	for name, list := range map[string]*[]string{"AIRSWIPE_APPS_BLOCKED": &c.Apps.Blocked, "AIRSWIPE_SYNC_ALLOW_TAGS": &c.Sync.AllowTags} {
+	for name, list := range map[string]*[]string{"AIRCUE_APPS_BLOCKED": &c.Apps.Blocked, "AIRCUE_SYNC_ALLOW_TAGS": &c.Sync.AllowTags} {
 		if v, ok := os.LookupEnv(name); ok {
 			*list = strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
 		}

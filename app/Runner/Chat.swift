@@ -48,7 +48,7 @@ struct Root: View {
         .onChange(of: agent.question?.id) { if agent.question != nil { path = []; typing = false } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in voice.refresh() }
         .alert("You're using your ChatGPT plan", isPresented: $signIn.welcome) { Button("Got it") {} } message: {
-            Text("Tasks in Airswipe use your ChatGPT plan. You can manage this in ChatGPT's settings.")
+            Text("Tasks in Aircue use your ChatGPT plan. You can manage this in ChatGPT's settings.")
         }
     }
 }

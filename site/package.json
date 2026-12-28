@@ -1,5 +1,5 @@
 {
-  "name": "airswipe-site",
+  "name": "aircue-site",
   "private": true,
   "type": "module",
   "scripts": {
@@ -7,7 +7,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "npm run build && playwright test",
-    "deploy": "SITE_URL=https://airswipe.dev npm run build && wrangler deploy",
+    "deploy": "SITE_URL=https://aircue.dev npm run build && wrangler deploy",
     "media": "scripts/media.sh"
   },
   "devDependencies": {

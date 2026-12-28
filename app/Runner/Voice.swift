@@ -334,7 +334,7 @@ import Speech
                     let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
                     c.send(content: Data(reply.utf8), completion: .contentProcessed { _ in c.cancel() })
                 }
-                guard line.hasPrefix("GET /voice") else { return answer("airswipe") }
+                guard line.hasPrefix("GET /voice") else { return answer("aircue") }
                 Task { @MainActor in
                     let v = Voice.shared
                     Self.record("called from Shortcuts")

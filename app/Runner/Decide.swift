@@ -1,7 +1,7 @@
 import Foundation
 
 /// A test: OpenAI's Decisions API picks the next tap from the names on the screen, instead of a model that writes steps.
-/// https://developers.openai.com/api/docs/guides/decisions   Started from a computer with AIRSWIPE_DECIDE. Needs the OpenAI key.
+/// https://developers.openai.com/api/docs/guides/decisions   Started from a computer with AIRCUE_DECIDE. Needs the OpenAI key.
 enum Decide {
     static let scroll = "(scroll down)", done = "(the task is done)", other = "(none of these)"
     struct Answer { var choice = "", confidence = 0.0, second = "", ms = 0, tokens = 0 }

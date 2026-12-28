@@ -1,3 +1,4 @@
+import "./env.ts"; // first
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -12,7 +13,7 @@ import { share } from "./share.ts";
 import * as settings from "./settings.ts";
 import masterGuide from "../../docs/guides/master.md" with { type: "text" };
 import runnerGuide from "../../docs/guides/runner.md" with { type: "text" };
-import skill from "../../skills/airswipe/SKILL.md" with { type: "text" };
+import skill from "../../skills/aircue/SKILL.md" with { type: "text" };
 import { checkUpdates, update } from "./update.ts";
 import { version } from "./version.ts";
 import { opened } from "./window.ts";
@@ -55,7 +56,7 @@ function print(value: unknown, text: string): void {
 const phonePath = (name: string) => `/v1/devices/${encodeURIComponent(name)}`;
 
 const noPhone = () =>
-  fail("not_configured", "no phone is set up on this computer", settings.get("master").value ? "run `airswipe sync`" : "run `airswipe device onboard`, or on a runner `airswipe config set master NAME`");
+  fail("not_configured", "no phone is set up on this computer", settings.get("master").value ? "run `aircue sync`" : "run `aircue device onboard`, or on a runner `aircue config set master NAME`");
 
 /** The phone called name, or the only one, or the only one with remote access. Starts the service. */
 async function findPhone(name?: string): Promise<Phone> {
@@ -102,7 +103,7 @@ const steps: Record<string, string> = {
   install: "installing or renewing the app if needed",
   ddi: "installing Apple's developer disk image if needed",
   apps: "checking which app is open",
-  ready: "starting airswipe on the phone",
+  ready: "starting aircue on the phone",
 };
 
 /** Shows the steps of a longer request. */
@@ -124,7 +125,7 @@ async function progress(path: string): Promise<void> {
   } finally {
     stop();
   }
-  throw fail("lost", "the background service stopped", "run `airswipe logs`, then try again");
+  throw fail("lost", "the background service stopped", "run `aircue logs`, then try again");
 }
 
 /** The phone to install on: the one called name, the one on the cable, which is added if it is new, or the only one. */
@@ -153,12 +154,12 @@ const commands: Record<string, Command> = {
     flags: ["key", "new-certificate", "wait", "timeout"],
     async run(_, flags) {
       const [, n, unit] = /^(\d+)(s|m|h)$/.exec(flags.timeout ?? "10m") ?? [];
-      if (!unit) throw fail("usage", "--timeout is a time such as 90s or 10m", "airswipe login --wait --timeout 10m");
+      if (!unit) throw fail("usage", "--timeout is a time such as 90s or 10m", "aircue login --wait --timeout 10m");
       const timeout = Number(n) * { s: 1000, m: 60_000, h: 3_600_000 }[unit as "s" | "m" | "h"];
-      if (flags.wait && (flags.key !== undefined || flags["new-certificate"])) throw fail("usage", "--wait only waits for a login that was already asked for", "airswipe login --wait");
+      if (flags.wait && (flags.key !== undefined || flags["new-certificate"])) throw fail("usage", "--wait only waits for a login that was already asked for", "aircue login --wait");
       const t = flags.wait ? await apple.waitForLogin(timeout) : await apple.login(note, { key: flags.key, newCertificate: flags["new-certificate"], timeout });
       if (opened()) return note(`\n${bold("Done.")} You can close this window. Your agent continues.`);
-      print({ team: t?.team, name: t?.name }, `Logged in, and ready to sign${t ? ` for ${t.name ?? t.team}` : ""}. Next: airswipe install, with the iPhone on the cable.`);
+      print({ team: t?.team, name: t?.name }, `Logged in, and ready to sign${t ? ` for ${t.name ?? t.team}` : ""}. Next: aircue install, with the iPhone on the cable.`);
     },
   },
 
@@ -170,9 +171,9 @@ const commands: Record<string, Command> = {
       const p = await phoneToInstall(name);
       await install(p, !!flags["new-profile"]);
       // Only wait for a person if one is watching.
-      if (process.stderr.isTTY) await openApp(p.udid, note, "airswipe install");
+      if (process.stderr.isTTY) await openApp(p.udid, note, "aircue install");
       else await call("POST", `${phonePath(p.udid)}/open`);
-      print({ udid: p.udid, installed: true }, `airswipe is installed and open on ${nameOf(p)}.`);
+      print({ udid: p.udid, installed: true }, `aircue is installed and open on ${nameOf(p)}.`);
     },
   },
 
@@ -219,10 +220,10 @@ const commands: Record<string, Command> = {
     maxArgs: 0,
     flags: ["name", "remote", "new-key"],
     async run(_, flags) {
-      if (flags["new-key"] && !flags.remote) throw fail("usage", "--new-key replaces the key for remote access", "airswipe device onboard --remote --new-key");
+      if (flags["new-key"] && !flags.remote) throw fail("usage", "--new-key replaces the key for remote access", "aircue device onboard --remote --new-key");
       await ensure();
       const p = await onboard({ name: flags.name, remote: !!flags.remote, newKey: !!flags["new-key"], up: (p) => up(p, {}), install: (p) => install(p, false), note });
-      const next = flags.remote ? "Try: airswipe wda up" : p.remote ? "Remote access is still on." : "To control this phone from your computer, run `airswipe device onboard --remote`.";
+      const next = flags.remote ? "Try: aircue wda up" : p.remote ? "Remote access is still on." : "To control this phone from your computer, run `aircue device onboard --remote`.";
       print({ udid: p.udid, alias: p.alias, remote: p.remote, ready: true }, `\n${nameOf(p)} is ready. ${next}`);
     },
   },
@@ -230,12 +231,12 @@ const commands: Record<string, Command> = {
   "device remove": {
     maxArgs: 1,
     async run([name]) {
-      if (!name) throw fail("usage", "say which phone", "airswipe device remove PHONE");
+      if (!name) throw fail("usage", "say which phone", "aircue device remove PHONE");
       await ensure();
       const p = await during("removing the phone", () => call<Phone>("DELETE", phonePath(name)));
       print(
         { udid: p.udid, removed: true },
-        `${nameOf(p)} is removed from this computer.` + (!p.remote ? " The app stays on the phone." : ` Copies of its pairing key on other computers still work. To end those, run \`airswipe device onboard --remote --new-key\` before removing it.`),
+        `${nameOf(p)} is removed from this computer.` + (!p.remote ? " The app stays on the phone." : ` Copies of its pairing key on other computers still work. To end those, run \`aircue device onboard --remote --new-key\` before removing it.`),
       );
     },
   },
@@ -250,7 +251,7 @@ const commands: Record<string, Command> = {
         { udid: p.udid, cleared },
         cleared
           ? `Cleared what earlier runs left on ${nameOf(p)}. If it still lags, restart it.`
-          : `There was nothing to clear on ${nameOf(p)}, so airswipe isn't what makes it lag.`,
+          : `There was nothing to clear on ${nameOf(p)}, so aircue isn't what makes it lag.`,
       );
     },
   },
@@ -272,7 +273,7 @@ const commands: Record<string, Command> = {
         print({ address, phones }, `Sharing ${phones} ${phones === 1 ? "phone" : "phones"} at ${address}.`);
         const tags = (settings.get("sync.allow_tags").value as string[]).join(", ");
         note(`Computers of your own Tailscale user${tags ? `, and those tagged ${tags},` : ""} can get the pairing keys, and the Apple login and signing key if there are any.`);
-        note(`On the other computer: airswipe config set master ${address.split(":")[0]}, then airswipe sync. Ctrl-C stops sharing.`);
+        note(`On the other computer: aircue config set master ${address.split(":")[0]}, then aircue sync. Ctrl-C stops sharing.`);
       }, note);
     },
   },
@@ -287,7 +288,7 @@ const commands: Record<string, Command> = {
       const basePath = `/d/${p.udid}`;
       print(
         { udid: p.udid, state: "up", socket: socketPath(), base_path: basePath },
-        `${nameOf(p)} is up. Next: airswipe wda screenshot FILE, or airswipe wda request METHOD PATH [JSON]. When done: airswipe wda down`,
+        `${nameOf(p)} is up. Next: aircue wda screenshot FILE, or aircue wda request METHOD PATH [JSON]. When done: aircue wda down`,
       );
     },
   },
@@ -296,7 +297,7 @@ const commands: Record<string, Command> = {
     maxArgs: 1,
     phone: "option",
     async run([file], flags) {
-      if (!file) throw fail("usage", "say where to save it", "airswipe wda screenshot FILE");
+      if (!file) throw fail("usage", "say where to save it", "aircue wda screenshot FILE");
       const p = await findPhone(flags.phone);
       const image = Buffer.from(String(await during("taking a screenshot", () => wda(p.udid, "GET", "/screenshot"))), "base64");
       writeFileSync(file, image, { mode: 0o600 });
@@ -308,12 +309,12 @@ const commands: Record<string, Command> = {
     maxArgs: 3,
     phone: "option",
     async run([method, path, body], flags) {
-      const usage = (message: string) => fail("usage", message, `airswipe wda request METHOD PATH [JSON], such as: airswipe wda request POST /session '{"capabilities":{}}'`);
+      const usage = (message: string) => fail("usage", message, `aircue wda request METHOD PATH [JSON], such as: aircue wda request POST /session '{"capabilities":{}}'`);
       if (!method || !path) throw usage("say which method and path");
       method = method.toUpperCase();
       if (!/^(GET|POST|DELETE)$/.test(method)) throw usage("the method must be GET, POST or DELETE");
       if (!/^\/[!-~]*$/.test(path)) throw usage("the path must start with / and have no spaces or special characters");
-      if (/^\/mjpeg\b/.test(path)) throw fail("usage", "the video stream never ends", "read it from the socket; see airswipe --help");
+      if (/^\/mjpeg\b/.test(path)) throw fail("usage", "the video stream never ends", "read it from the socket; see aircue --help");
       if (body !== undefined) {
         try {
           JSON.parse(body);
@@ -356,7 +357,7 @@ const commands: Record<string, Command> = {
         print({ udid: p.udid, url: e.detail, mjpeg_url: `${e.detail}/mjpeg` }, `${nameOf(p)}: ${e.detail} (video: ${e.detail}/mjpeg)`);
         if (flags.detach) return;
       }
-      throw fail("lost", "the background service stopped", "run `airswipe logs`, then try again");
+      throw fail("lost", "the background service stopped", "run `aircue logs`, then try again");
     },
   },
 
@@ -391,7 +392,7 @@ const commands: Record<string, Command> = {
     maxArgs: 1,
     async run([name]) {
       const guide = { master: masterGuide, runner: runnerGuide }[name ?? ""];
-      if (!guide) throw fail("usage", name ? `there is no guide ${name}` : "say which guide", "airswipe guide master, for the computer that iPhones are set up on, or airswipe guide runner, for others that control them");
+      if (!guide) throw fail("usage", name ? `there is no guide ${name}` : "say which guide", "aircue guide master, for the computer that iPhones are set up on, or aircue guide runner, for others that control them");
       print({ guide }, guide.trimEnd());
     },
   },
@@ -417,7 +418,7 @@ const commands: Record<string, Command> = {
   "config get": {
     maxArgs: 1,
     async run([key]) {
-      if (!key) throw fail("usage", "say which setting", "airswipe config get KEY");
+      if (!key) throw fail("usage", "say which setting", "aircue config get KEY");
       const { value } = settings.get(key);
       print({ [key]: value }, Array.isArray(value) ? value.join(",") : String(value));
     },
@@ -425,7 +426,7 @@ const commands: Record<string, Command> = {
   "config set": {
     maxArgs: 2,
     async run([key, value]) {
-      if (!key || value === undefined) throw fail("usage", "say which setting and its value", "airswipe config set KEY VALUE");
+      if (!key || value === undefined) throw fail("usage", "say which setting and its value", "aircue config set KEY VALUE");
       settings.set(key, value);
       await changed(key);
     },
@@ -433,7 +434,7 @@ const commands: Record<string, Command> = {
   "config unset": {
     maxArgs: 1,
     async run([key]) {
-      if (!key) throw fail("usage", "say which setting", "airswipe config unset KEY");
+      if (!key) throw fail("usage", "say which setting", "aircue config unset KEY");
       settings.set(key, undefined);
       await changed(key);
     },
@@ -445,7 +446,7 @@ async function changed(key: string): Promise<void> {
   const applied = !(await running()) || (await stop());
   const { value, source } = settings.get(key);
   if (source === "environment") note("An environment variable overrides this setting.");
-  print({ [key]: value, applied }, applied ? "Saved." : "Saved. A phone is in use, so this applies after `airswipe wda down`.");
+  print({ [key]: value, applied }, applied ? "Saved." : "Saved. A phone is in use, so this applies after `aircue wda down`.");
 }
 
 // The log is JSON lines, but a crash writes plain text.
@@ -472,7 +473,7 @@ async function main(): Promise<void> {
   try {
     parsed = parseArgs({ options, allowPositionals: true });
   } catch (e) {
-    throw fail("usage", (e as Error).message, "run `airswipe --help`");
+    throw fail("usage", (e as Error).message, "run `aircue --help`");
   }
   const flags = parsed.values as Flags;
   const words = parsed.positionals;
@@ -485,11 +486,11 @@ async function main(): Promise<void> {
   const name = Object.hasOwn(commands, two) && words.length > 1 ? two : words[0] ?? "";
   if (flags.help || words.length === 0) return void process.stdout.write(Object.hasOwn(help.commands, name) ? help.commands[name] + "\n" : help.main);
   const command = Object.hasOwn(commands, name) ? commands[name] : undefined;
-  if (!command) throw fail("usage", `unknown command: ${two}`, "run `airswipe --help`");
+  if (!command) throw fail("usage", `unknown command: ${two}`, "run `aircue --help`");
   const args = words.slice(name.split(" ").length);
-  if (args.length > command.maxArgs) throw fail("usage", `unexpected argument: ${args[command.maxArgs]}`, "run `airswipe --help`");
+  if (args.length > command.maxArgs) throw fail("usage", `unexpected argument: ${args[command.maxArgs]}`, "run `aircue --help`");
   for (const f of Object.keys(flags) as (keyof Flags)[])
-    if (f !== "json" && !(f === "phone" && command.phone) && !command.flags?.includes(f)) throw fail("usage", `${name} has no option --${f}`, "run `airswipe --help`");
+    if (f !== "json" && !(f === "phone" && command.phone) && !command.flags?.includes(f)) throw fail("usage", `${name} has no option --${f}`, "run `aircue --help`");
   if (flags.phone !== undefined && command.phone === "argument") {
     if (args.length) throw fail("usage", "the phone is given twice", "use only --phone");
     args.push(flags.phone);

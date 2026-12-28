@@ -1,8 +1,8 @@
-name: Airswipe
+name: Aircue
 options:
   deploymentTarget: {iOS: "26.0"}
 targets:
-  Airswipe:
+  Aircue:
     type: bundle.ui-testing
     platform: iOS
     sources:
@@ -17,6 +17,6 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: Runner/Phone.h
         TEST_HOST: ""
 schemes:
-  Airswipe:
-    build: {targets: {Airswipe: [test]}}
-    test: {targets: [Airswipe]}
+  Aircue:
+    build: {targets: {Aircue: [test]}}
+    test: {targets: [Aircue]}

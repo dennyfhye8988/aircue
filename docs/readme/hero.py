@@ -75,6 +75,6 @@ base=f'''.g,.w,.m,.r{{animation-duration:{T}s;animation-iteration-count:infinite
 @media (prefers-reduced-motion:reduce){{.g,.w,.m,.r{{animation:none}}.later{{display:none}}}}'''
 style=base+'\n'+'\n'.join(css)
 body=f'<defs>{defs}</defs>{"".join(texts)}{rings}<g class="m"><circle cx="{CX}" cy="{CY}" r="{R}" fill="url(#d)"/><circle cx="{CX}" cy="{CY}" r="{R}" fill="url(#l)"/></g>'
-ALT='Requests, such as “Find me this band on Apple Music”, fly word by word into the Airswipe disk, which then swipes'
+ALT='Requests, such as “Find me this band on Apple Music”, fly word by word into the Aircue disk, which then swipes'
 for name,ink,dim,live in (('light','#0D1B20','#A9B5B9','#F2481B'),('dark','#EAF1F1','#4A5A60','#FF6A3D')):
     open(os.path.join(os.path.dirname(os.path.abspath(__file__)),f'hero-{name}.svg'),'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="{ALT}"><style>svg{{--ink:{ink};--dim:{dim};--live:{live}}}\n{style}</style>{body}</svg>\n')

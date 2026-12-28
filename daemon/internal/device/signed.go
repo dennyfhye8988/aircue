@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/apple"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/phone"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
 )
 
 // signer signs the app for a phone. Tests replace it.
@@ -21,13 +21,13 @@ type signer interface {
 
 // appPhone is what installing the app needs from a phone.
 type appPhone interface {
-	AirswipePins(ctx context.Context) (map[string]int, error)
+	AircuePins(ctx context.Context) (map[string]int, error)
 	Profiles(ctx context.Context) ([]phone.Profile, error)
 	InstallProfile(ctx context.Context, raw []byte) error
 	Install(ctx context.Context, file string) error
 }
 
-// prepareSigned makes sure that the phone has this computer's version of the airswipe app and a
+// prepareSigned makes sure that the phone has this computer's version of the aircue app and a
 // profile for it, with the least work: nothing, only a new profile, or an installation. save gets
 // a note for knownSigned.
 func prepareSigned(ctx context.Context, l appPhone, s signer, dev registry.Device, save func(string)) (detail string, skipped bool, err error) {
@@ -35,7 +35,7 @@ func prepareSigned(ctx context.Context, l appPhone, s signer, dev registry.Devic
 	if err != nil {
 		return "", false, err
 	}
-	pins, err := l.AirswipePins(ctx)
+	pins, err := l.AircuePins(ctx)
 	if err != nil {
 		return "", false, err
 	}
@@ -84,11 +84,11 @@ func prepareSigned(ctx context.Context, l appPhone, s signer, dev registry.Devic
 	return done(app.Expires, version+", valid until "+app.Expires.Local().Format("2006-01-02 15:04"), false)
 }
 
-// refuseNewer stops an older airswipe from replacing a newer app.
+// refuseNewer stops an older aircue from replacing a newer app.
 func refuseNewer(pins map[string]int, pin int) error {
 	for _, p := range pins {
 		if p > pin {
-			return fault.New(fault.VersionMismatch, fmt.Sprintf("the phone has a newer airswipe app (version %d) than this computer (version %d)", p, pin), "run `airswipe update`, then try again")
+			return fault.New(fault.VersionMismatch, fmt.Sprintf("the phone has a newer aircue app (version %d) than this computer (version %d)", p, pin), "run `aircue update`, then try again")
 		}
 	}
 	return nil

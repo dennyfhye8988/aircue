@@ -6,7 +6,7 @@ import { CliError, fail, type Failure } from "./errors.ts";
 import { cacheDir, dataDir } from "./paths.ts";
 
 // A login needs a person at a terminal. An agent has none, so it opens a window, and a file says how
-// the login there goes. The same file tells `airswipe login --wait`.
+// the login there goes. The same file tells `aircue login --wait`.
 
 type State =
   | { state: "asked" } // nobody has started it
@@ -20,7 +20,7 @@ export interface Result {
 }
 
 /** Whether this is the window that was opened for an agent. */
-export const opened = () => !!process.env.AIRSWIPE_WINDOW;
+export const opened = () => !!process.env.AIRCUE_WINDOW;
 
 const file = () => join(dataDir(), "apple", "login.json");
 
@@ -48,7 +48,7 @@ function alive(pid: number): boolean {
   }
 }
 
-const command = (args: string[]) => ["airswipe", "login", ...args].map((a) => (/^[\w./=:@%+-]+$/.test(a) ? a : quote(a))).join(" ");
+const command = (args: string[]) => ["aircue", "login", ...args].map((a) => (/^[\w./=:@%+-]+$/.test(a) ? a : quote(a))).join(" ");
 const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -74,14 +74,14 @@ export async function wait(ms: number, loggedIn: boolean): Promise<Result | unde
       if (!s && loggedIn) return undefined; // from before this file existed
       if (s?.state === "running" && !alive(s.pid)) {
         s = read(); // it may have ended normally just now
-        if (s?.state === "running") s = { state: "failed", failure: fail("needs_human", "the login was stopped before it was done", "ask the person, then run `airswipe login` again").failure };
+        if (s?.state === "running") s = { state: "failed", failure: fail("needs_human", "the login was stopped before it was done", "ask the person, then run `aircue login` again").failure };
       }
       if (s?.state === "done") return { team: s.team, name: s.name };
       if (s?.state === "failed") {
         write({ state: "asked" }); // said once; the next wait is for the next try
         throw new CliError(s.failure);
       }
-      if (Date.now() >= end) throw fail("needs_human", "nobody finished the login to Apple in time", "ask the person, then run `airswipe login --wait` to wait longer");
+      if (Date.now() >= end) throw fail("needs_human", "nobody finished the login to Apple in time", "ask the person, then run `aircue login --wait` to wait longer");
       await sleep(Math.min(300, Math.max(1, end - Date.now())));
     }
   });
@@ -119,16 +119,16 @@ export async function inWindow(args: string[], ms: number): Promise<Result | und
   const now = read();
   if (now?.state === "running" && alive(now.pid)) {
     if (now.args.join("\0") === args.join("\0")) return wait(ms, false);
-    throw fail("busy", `another login is going on: ${command(now.args)}`, "wait for it with `airswipe login --wait`");
+    throw fail("busy", `another login is going on: ${command(now.args)}`, "wait for it with `aircue login --wait`");
   }
   write({ state: "asked" });
   // The window doesn't get this program's environment.
-  const env = Object.entries(process.env).filter(([k]) => k.startsWith("AIRSWIPE_") && k !== "AIRSWIPE_WINDOW").map(([k, v]) => `export ${k}=${quote(v!)}\n`);
+  const env = Object.entries(process.env).filter(([k]) => k.startsWith("AIRCUE_") && k !== "AIRCUE_WINDOW").map(([k, v]) => `export ${k}=${quote(v!)}\n`);
   const script = join(cacheDir(), "login.command");
   mkdirSync(cacheDir(), { recursive: true });
   // On a Mac the window stays open by itself.
   const stay = process.platform === "darwin" ? "" : `printf '\\nPress Return to close this window. '\nread -r _\n`;
-  writeFileSync(script, `#!/bin/sh\n${env.join("")}export AIRSWIPE_WINDOW=1\n${[process.execPath, "login", ...args].map(quote).join(" ")}\n${stay}`, { mode: 0o700 });
+  writeFileSync(script, `#!/bin/sh\n${env.join("")}export AIRCUE_WINDOW=1\n${[process.execPath, "login", ...args].map(quote).join(" ")}\n${stay}`, { mode: 0o700 });
   for (const argv of terminals(script)) {
     if (!(await start(argv))) continue;
     // A window can fail to open without an error, so only trust the login itself.
@@ -139,5 +139,5 @@ export async function inWindow(args: string[], ms: number): Promise<Result | und
     }
     break; // it may still come; a second window would only confuse
   }
-  throw fail("needs_human", "logging in to Apple needs a person, and no terminal window could be opened for them here", `ask them to run \`${command(args)}\` in a terminal on this computer; \`airswipe login --wait\` returns when they are done`);
+  throw fail("needs_human", "logging in to Apple needs a person, and no terminal window could be opened for them here", `ask them to run \`${command(args)}\` in a terminal on this computer; \`aircue login --wait\` returns when they are done`);
 }

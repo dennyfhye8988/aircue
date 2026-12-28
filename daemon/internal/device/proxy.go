@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/wda"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/wda"
 )
 
 const maxBody = 32 << 20
@@ -99,11 +99,11 @@ func (d *Device) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func notUpError() *fault.Error {
-	return fault.New(fault.NotUp, "WDA isn't running", "run `airswipe wda up`")
+	return fault.New(fault.NotUp, "WDA isn't running", "run `aircue wda up`")
 }
 
 func lostError() *fault.Error {
-	return fault.New(fault.Lost, "control of the phone ended during the request", "run `airswipe wda up` and start a new session")
+	return fault.New(fault.Lost, "control of the phone ended during the request", "run `aircue wda up` and start a new session")
 }
 
 var (

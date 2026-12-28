@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/apple"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/phone"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
 )
 
 type signedPhone struct {
@@ -18,9 +18,9 @@ type signedPhone struct {
 	did     string
 }
 
-func (p *signedPhone) AirswipePins(context.Context) (map[string]int, error) { return p.pins, nil }
-func (p *signedPhone) Profiles(context.Context) ([]phone.Profile, error)    { return nil, nil }
-func (p *signedPhone) Install(context.Context, string) error                { p.did += "app "; return nil }
+func (p *signedPhone) AircuePins(context.Context) (map[string]int, error) { return p.pins, nil }
+func (p *signedPhone) Profiles(context.Context) ([]phone.Profile, error)  { return nil, nil }
+func (p *signedPhone) Install(context.Context, string) error              { p.did += "app "; return nil }
 func (p *signedPhone) InstallProfile(context.Context, []byte) error {
 	if p.refuses {
 		return errors.New("refused")

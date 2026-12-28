@@ -18,13 +18,13 @@ let server: ReturnType<typeof Bun.serve> | undefined;
 beforeEach(() => {
   dir = mkdtempSync("/tmp/aw");
   chmodSync(dir, 0o700);
-  before = process.env.AIRSWIPE_SOCKET;
-  process.env.AIRSWIPE_SOCKET = join(dir, "d.sock");
+  before = process.env.AIRCUE_SOCKET;
+  process.env.AIRCUE_SOCKET = join(dir, "d.sock");
 });
 afterEach(() => {
   server?.stop(true);
-  if (before === undefined) delete process.env.AIRSWIPE_SOCKET;
-  else process.env.AIRSWIPE_SOCKET = before;
+  if (before === undefined) delete process.env.AIRCUE_SOCKET;
+  else process.env.AIRCUE_SOCKET = before;
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -32,7 +32,7 @@ afterEach(() => {
 async function asked(answers: (() => Response)[], usb: object[], remote = false): Promise<string> {
   const said: string[] = [];
   server = Bun.serve({
-    unix: process.env.AIRSWIPE_SOCKET!,
+    unix: process.env.AIRCUE_SOCKET!,
     fetch(r) {
       const path = new URL(r.url).pathname;
       if (path === "/v1/usb") return Response.json(usb);
@@ -40,7 +40,7 @@ async function asked(answers: (() => Response)[], usb: object[], remote = false)
       return Response.json({ udid, remote, state: "down" });
     },
   });
-  await openApp(udid, (s) => said.push(s), "airswipe device onboard");
+  await openApp(udid, (s) => said.push(s), "aircue device onboard");
   expect(answers).toEqual([]);
   return said.join();
 }

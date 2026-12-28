@@ -27,15 +27,15 @@ struct SettingsPage: View {
                 }
             }
             Section {
-                Toggle("Listen when Airswipe opens", isOn: $listen)
+                Toggle("Listen when Aircue opens", isOn: $listen)
                 Toggle("Microphone sounds", isOn: $sounds)
                 NavigationLink(value: Page.language) { LabeledContent("Language") { Text(LanguagePage.name(language)).foregroundStyle(Look.soft) } }
                 NavigationLink("Vocabulary", value: Page.words)
             } header: { Head("Voice") }
             Section {
-                // Opens airswipe://voice. Shared from Shortcuts as an iCloud link.
-                Link(destination: URL(string: "https://www.icloud.com/shortcuts/7fc9b64d2b8043c1839059ade260a0a8")!) { Out("Add the shortcut") }
-            } header: { Head("Action button and Siri") } footer: { Foot("Opens Airswipe and starts listening.") }
+                // Opens aircue://voice. Shared from Shortcuts as an iCloud link.
+                Link(destination: URL(string: "https://www.icloud.com/shortcuts/fe211799b7e94b8f8e2ecd5c905885ae")!) { Out("Add the shortcut") }
+            } header: { Head("Action button and Siri") } footer: { Foot("Opens Aircue and starts listening.") }
             Section {
                 Toggle("Show task details", isOn: $details)
                 Toggle("Tap by name", isOn: $byName).onChange(of: byName) { if agent.usesClaude { Claude.shared.configure() } }
@@ -145,7 +145,7 @@ struct AccountPage: View {
                 }
                 if let email = agent.account?.email, !email.isEmpty, !Provider.chatgpt.ready { Button("Use another ChatGPT account") { state.chatGPT(another: true) }.disabled(state.busy) }
                 if !state.problem.isEmpty { Text(state.problem).foregroundStyle(Look.danger) }
-            } header: { Head("Use for tasks") } footer: { Foot("Tasks only use the one you pick. Airswipe never switches by itself.") }
+            } header: { Head("Use for tasks") } footer: { Foot("Tasks only use the one you pick. Aircue never switches by itself.") }
             if let p = agent.provider {
                 Section {
                     Link(destination: p.usage) { Out("Manage usage") }
@@ -181,7 +181,7 @@ struct AccountPage: View {
             state.busy = true
             agent.stop()
             Task {
-                if !(await Login.shared.signOut()) { state.problem = "Signed out on this phone, but ChatGPT couldn't be told. You can disconnect Airswipe in ChatGPT's settings." }
+                if !(await Login.shared.signOut()) { state.problem = "Signed out on this phone, but ChatGPT couldn't be told. You can disconnect Aircue in ChatGPT's settings." }
                 agent.account = Login.saved
                 state.busy = false
                 agent.choose(nil)
@@ -201,7 +201,7 @@ struct LanguagePage: View {
             Group {
             Section {
                 ForEach(all, id: \.self) { id in Pick(name: Self.name(id), on: id == picked) { picked = id; Voice.language = id } }
-            } footer: { Foot("For speech, the main screen and answers. Speech changes the next time you start talking. To end a task and close Airswipe, say “\(Words.of(picked).stop)”.") }
+            } footer: { Foot("For speech, the main screen and answers. Speech changes the next time you start talking. To end a task and close Aircue, say “\(Words.of(picked).stop)”.") }
             }.listRowBackground(Look.surface).listRowSeparatorTint(Look.line)
         }
         .rows().page("Language")

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/files"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/files"
 )
 
 // upgrades change the data folder of older versions, in order. The file "schema" in the folder has
@@ -21,7 +21,7 @@ var upgrades = []func(dir string) error{
 }
 
 // Upgrade brings the data folder to this version, and refuses one of a newer version. Whatever
-// uses the folder calls it first, so it doesn't matter how airswipe was updated.
+// uses the folder calls it first, so it doesn't matter how aircue was updated.
 func (r Registry) Upgrade() error { return upgrade(r.Dir, upgrades) }
 
 func upgrade(dir string, steps []func(string) error) error {
@@ -68,7 +68,7 @@ func schema(path string, known int) (int, error) {
 		return 0, fault.New(fault.Internal, path+" is damaged: it must have a number", "")
 	}
 	if n > known {
-		return 0, fault.New(fault.VersionMismatch, fmt.Sprintf("a newer airswipe has used %s (its data has version %d, this airswipe knows %d)", filepath.Dir(path), n, known), "run `airswipe update`")
+		return 0, fault.New(fault.VersionMismatch, fmt.Sprintf("a newer aircue has used %s (its data has version %d, this aircue knows %d)", filepath.Dir(path), n, known), "run `aircue update`")
 	}
 	return n, nil
 }

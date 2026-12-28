@@ -1,10 +1,10 @@
 import UIKit
 
-/// Keeps the screen bright while a person uses airswipe. While a test runs, iOS shows "Automation Running" (its
+/// Keeps the screen bright while a person uses aircue. While a test runs, iOS shows "Automation Running" (its
 /// app AutomationModeUI) and dims the screen 3 seconds after the last touch. Turning the idle timer off doesn't
 /// change that, but the app's own touches count, so it taps a spot that does nothing.
 ///
-/// AutomationModeUI has a bug: its timer survives the end of a test. If airswipe is closed and opened again within
+/// AutomationModeUI has a bug: its timer survives the end of a test. If aircue is closed and opened again within
 /// 3 seconds, the old timer dims the new run, and then touches only brighten the screen after 3 seconds without
 /// any. So after a quick restart, wait for such a pause before the first tap.
 @MainActor final class Bright {

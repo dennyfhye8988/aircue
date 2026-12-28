@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/phone"
+	"github.com/nicorobinreal/aircue/daemon/internal/phone"
 )
 
 func TestNeedsProfile(t *testing.T) {

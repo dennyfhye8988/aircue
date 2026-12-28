@@ -6,7 +6,7 @@ import (
 
 	"github.com/danielpaulus/go-ios/ios/appservice"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
 )
 
 // Launch opens an app. If it is open already, it only comes to the front. It starts the app in the
@@ -30,18 +30,18 @@ func (s *Session) Launch(ctx context.Context, bundleID string) error {
 	return ExplainLaunch(err)
 }
 
-// ExplainLaunch says what to do if iOS refused to open the airswipe app. Other errors stay as they are.
+// ExplainLaunch says what to do if iOS refused to open the aircue app. Other errors stay as they are.
 func ExplainLaunch(err error) error {
 	const domain = "FBSOpenApplicationErrorDomain"
 	var e *appservice.Error
 	switch {
 	case !errors.As(err, &e):
 		return err
-	case e.Has(domain, 3): // "Security". Also for a bad signature, but airswipe checks that itself
-		return fault.New(fault.NeedsHuman, "the iPhone doesn't trust the developer of the airswipe app yet",
-			"on the iPhone, open Settings > General > VPN & Device Management, tap the Apple account under Developer App, and tap Trust. The iPhone needs internet for that. If it is trusted already, run `airswipe install`")
+	case e.Has(domain, 3): // "Security". Also for a bad signature, but aircue checks that itself
+		return fault.New(fault.NeedsHuman, "the iPhone doesn't trust the developer of the aircue app yet",
+			"on the iPhone, open Settings > General > VPN & Device Management, tap the Apple account under Developer App, and tap Trust. The iPhone needs internet for that. If it is trusted already, run `aircue install`")
 	case e.Has(domain, 7):
 		return fault.New(fault.NeedsHuman, "the phone is locked", "unlock the phone and try again")
 	}
-	return fault.New(fault.Internal, "iOS didn't open the airswipe app: "+e.Error(), "run `airswipe doctor`")
+	return fault.New(fault.Internal, "iOS didn't open the aircue app: "+e.Error(), "run `aircue doctor`")
 }

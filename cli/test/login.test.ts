@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { generateKeyPairSync } from "node:crypto";
 import { dirname, join } from "node:path";
 
-const bin = join(import.meta.dir, "..", "dist", "airswipe");
+const bin = join(import.meta.dir, "..", "dist", "aircue");
 let dir: string;
 let env: Record<string, string>;
 
@@ -19,14 +19,14 @@ beforeEach(() => {
     PATH: `${join(dir, "bin")}:${process.env.PATH}`,
     HOME: dir,
     DISPLAY: ":99",
-    AIRSWIPE_DATA: join(dir, "data's"), // needs quoting
-    AIRSWIPE_CONFIG: join(dir, "config.toml"),
-    AIRSWIPE_CACHE: dir,
-    AIRSWIPE_DAEMON: join(dir, "bin", "airswiped"),
+    AIRCUE_DATA: join(dir, "data's"), // needs quoting
+    AIRCUE_CONFIG: join(dir, "config.toml"),
+    AIRCUE_CACHE: dir,
+    AIRCUE_DAEMON: join(dir, "bin", "aircued"),
   };
-  program("airswiped", `#!/bin/sh\nif [ "$1" = helper ]; then echo "${dir}/bin/airswipe-apple"; else exec "${dirname(bin)}/airswiped" "$@"; fi\n`);
+  program("aircued", `#!/bin/sh\nif [ "$1" = helper ]; then echo "${dir}/bin/aircue-apple"; else exec "${dirname(bin)}/aircued" "$@"; fi\n`);
   program(
-    "airswipe-apple",
+    "aircue-apple",
     `#!/bin/sh
 echo "$1 $4" >> "${dir}/calls"
 case "$1 $4" in
@@ -82,7 +82,7 @@ test("logs in in a window", async () => {
   expect(screen).not.toContain("pw"); // hidden
   expect(screen).toContain("\x1b[1mSign in to Apple\x1b[0m");
   expect(screen).toContain("You can close this window");
-  expect(screen).not.toContain("airswipe install"); // the agent does that
+  expect(screen).not.toContain("aircue install"); // the agent does that
 });
 
 test("no colors if the person doesn't want them", async () => {
@@ -112,7 +112,7 @@ test("notices a closed window", async () => {
 test("no window", async () => {
   env.SSH_CONNECTION = "1";
   const r = await login("--key", "/etc/hosts");
-  expect([r.exit, r.fix]).toEqual([12, expect.stringContaining("`airswipe login --key /etc/hosts`")]);
+  expect([r.exit, r.fix]).toEqual([12, expect.stringContaining("`aircue login --key /etc/hosts`")]);
   expect(existsSync(join(dir, "calls"))).toBe(false);
 });
 
@@ -137,7 +137,7 @@ test("a key from a file", async () => {
   expect((await login("--key", join(dir, "my key.pem"))).team).toBe("T1");
   expect(calls()[1]).toBe("certificate key");
   expect(Number(calls()[2])).toBeGreaterThan(1100);
-  const apple = join(env.AIRSWIPE_DATA!, "apple");
+  const apple = join(env.AIRCUE_DATA!, "apple");
   expect(readdirSync(apple).sort()).toEqual(["account.json", "login.json"]); // the copy is gone
   expect(statSync(join(apple, "login.json")).mode & 0o777).toBe(0o600);
 

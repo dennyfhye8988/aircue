@@ -1,6 +1,6 @@
 import Foundation
 
-/// Compares models and styles on harmless tasks that change nothing. Started from a computer with AIRSWIPE_BENCH.
+/// Compares models and styles on harmless tasks that change nothing. Started from a computer with AIRCUE_BENCH.
 enum Bench {
     struct Job {
         let name: String

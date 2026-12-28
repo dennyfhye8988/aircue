@@ -1,4 +1,4 @@
-// Command airswiped is the background service. It keeps phones connected between commands, releases
+// Command aircued is the background service. It keeps phones connected between commands, releases
 // them when nobody uses them, and exits when idle.
 package main
 
@@ -19,15 +19,15 @@ import (
 
 	"github.com/danielpaulus/go-ios/ios/golog"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/apple"
-	"github.com/nicorobinreal/airswipe/daemon/internal/config"
-	"github.com/nicorobinreal/airswipe/daemon/internal/device"
-	"github.com/nicorobinreal/airswipe/daemon/internal/fault"
-	"github.com/nicorobinreal/airswipe/daemon/internal/files"
-	"github.com/nicorobinreal/airswipe/daemon/internal/parts"
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
-	"github.com/nicorobinreal/airswipe/daemon/internal/server"
-	"github.com/nicorobinreal/airswipe/daemon/internal/share"
+	"github.com/nicorobinreal/aircue/daemon/internal/apple"
+	"github.com/nicorobinreal/aircue/daemon/internal/config"
+	"github.com/nicorobinreal/aircue/daemon/internal/device"
+	"github.com/nicorobinreal/aircue/daemon/internal/fault"
+	"github.com/nicorobinreal/aircue/daemon/internal/files"
+	"github.com/nicorobinreal/aircue/daemon/internal/parts"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/server"
+	"github.com/nicorobinreal/aircue/daemon/internal/share"
 )
 
 var version = "dev"
@@ -40,7 +40,7 @@ func main() {
 			raw, _ := json.Marshal(f)
 			text = string(raw)
 		}
-		fmt.Fprintln(os.Stderr, "airswiped:", text)
+		fmt.Fprintln(os.Stderr, "aircued:", text)
 		if errors.Is(err, server.ErrRunning) {
 			os.Exit(3)
 		}
@@ -51,6 +51,7 @@ func main() {
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	files.OldEnv()
 	paths, err := config.DefaultPaths()
 	if err != nil {
 		return err
@@ -68,17 +69,17 @@ func run() error {
 	if err := reg.Upgrade(); err != nil {
 		return err
 	}
-	if len(os.Args) == 2 && os.Args[1] == "helper" { // airswipe login runs it itself
+	if len(os.Args) == 2 && os.Args[1] == "helper" { // aircue login runs it itself
 		path, err := parts.Helper()
 		if err == nil {
 			fmt.Println(path)
 		}
 		return err
 	}
-	if len(os.Args) == 4 && os.Args[1] == "key" { // airswipe login --key; the password is on stdin
+	if len(os.Args) == 4 && os.Args[1] == "key" { // aircue login --key; the password is on stdin
 		return readKey(os.Args[2], os.Args[3])
 	}
-	if len(os.Args) == 2 && os.Args[1] == "share" { // airswipe sync serve
+	if len(os.Args) == 2 && os.Args[1] == "share" { // aircue sync serve
 		if err := share.Serve(ctx, cfg, reg, log, func(addr string, phones int) {
 			_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"address": addr, "phones": phones})
 		}); err != nil {
@@ -123,7 +124,7 @@ func run() error {
 	return nil
 }
 
-// readKey saves the private key in a file, for airswipe-apple.
+// readKey saves the private key in a file, for aircue-apple.
 func readKey(from, to string) error {
 	raw, err := os.ReadFile(from)
 	if err != nil {

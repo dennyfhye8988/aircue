@@ -3,7 +3,7 @@ package setup
 import (
 	"testing"
 
-	"github.com/nicorobinreal/airswipe/daemon/internal/registry"
+	"github.com/nicorobinreal/aircue/daemon/internal/registry"
 )
 
 func TestSaveKeepsRemoteAccess(t *testing.T) {

@@ -24,7 +24,7 @@ export interface Options {
 }
 
 /** Waits for a person. Says what to do once, and again when that changes. doing is shown until there is something to do. */
-async function waitFor<T>(note: (s: string) => void, doing: string, minutes: number, look: () => Promise<{ done: T } | { ask: string }>, pause = 1000, again = "airswipe device onboard"): Promise<T> {
+async function waitFor<T>(note: (s: string) => void, doing: string, minutes: number, look: () => Promise<{ done: T } | { ask: string }>, pause = 1000, again = "aircue device onboard"): Promise<T> {
   let asked = "";
   let stop = busy(doing);
   try {
@@ -61,11 +61,11 @@ async function askForCable(udid: string, e: unknown): Promise<string | undefined
   }
 }
 
-/** Opens the airswipe app. The first time, iOS refuses until a person trusts the developer; this waits for that. */
+/** Opens the aircue app. The first time, iOS refuses until a person trusts the developer; this waits for that. */
 export async function openApp(udid: string, note: (s: string) => void, again: string): Promise<void> {
   await waitFor(
     note,
-    "opening the airswipe app",
+    "opening the aircue app",
     10,
     async () => {
       try {
@@ -121,8 +121,8 @@ export async function onboard(o: Options): Promise<Phone> {
   await call("POST", `${usbPath}/save?${new URLSearchParams({ alias })}`);
 
   await o.install(await call<Phone>("GET", `/v1/devices/${usb.udid}`));
-  await openApp(usb.udid, note, "airswipe device onboard");
-  note("  the airswipe app is installed, and it opens");
+  await openApp(usb.udid, note, "aircue device onboard");
+  note("  the aircue app is installed, and it opens");
   if (!o.remote) return call<Phone>("GET", `/v1/devices/${usb.udid}`);
 
   note("\n→ The iPhone must be on Wi-Fi and connected in the Tailscale app.");

@@ -10,7 +10,7 @@ final class Main: XCTestCase {
     // A failed touch must not end the test, and with it the app.
     override func record(_ issue: XCTIssue) { Agent.record("XCTest: \(issue.compactDescription.prefix(160))") }
 
-    @MainActor func testAirswipe() {
+    @MainActor func testAircue() {
         Agent.record("test started")
         for n in Phone.startupDone() { Agent.record("startup: \(n)") }
         Phone.shortenWaits()
@@ -29,12 +29,12 @@ final class Main: XCTestCase {
         // For a computer, in place of WebDriverAgent.
         Server.shared.start()
         // Switches that are on for this run, such as "byName,quick". Not saved.
-        if let on = ProcessInfo.processInfo.environment["AIRSWIPE_ON"] { UserDefaults.standard.register(defaults: Dictionary(on.split(separator: ",").map { (String($0), true) }) { a, _ in a }) }
-        let task = ProcessInfo.processInfo.environment["AIRSWIPE_TASK"]
+        if let on = ProcessInfo.processInfo.environment["AIRCUE_ON"] { UserDefaults.standard.register(defaults: Dictionary(on.split(separator: ",").map { (String($0), true) }) { a, _ in a }) }
+        let task = ProcessInfo.processInfo.environment["AIRCUE_TASK"]
         var started = false, shot = false // for testing from a computer
         // XCTest starts the app in the background.
         if !Hand.selfInFront { _ = Phone.openApp(Hand.me) }
-        // airswipe://voice, from the Action button: listen. Opening the app from its icon doesn't.
+        // aircue://voice, from the Action button: listen. Opening the app from its icon doesn't.
         func links() {
             for url in Phone.takeLinks() {
                 Agent.record("link \(url.scheme ?? "")://\(url.host ?? "")")
@@ -46,7 +46,7 @@ final class Main: XCTestCase {
                 }
             }
         }
-        NotificationCenter.default.addObserver(forName: Notification.Name("AirswipeLink"), object: nil, queue: .main) { _ in links() }
+        NotificationCenter.default.addObserver(forName: Notification.Name("AircueLink"), object: nil, queue: .main) { _ in links() }
         links()
         // Not while a computer controls the phone.
         if UserDefaults.standard.bool(forKey: "listenOnOpen"), ProcessInfo.processInfo.environment["USE_IP"] == nil, Agent.shared.provider != nil, Voice.shared.permission == .granted {
@@ -57,11 +57,11 @@ final class Main: XCTestCase {
         }
         while true {
             show()
-            if let plan = ProcessInfo.processInfo.environment["AIRSWIPE_BENCH"], Hand.selfInFront, !started { started = true; Bench.run(plan) }
-            if let steps = ProcessInfo.processInfo.environment["AIRSWIPE_STEPS"], Hand.selfInFront, !started { started = true; Bench.steps(steps) }
-            if let plan = ProcessInfo.processInfo.environment["AIRSWIPE_DECIDE"], Hand.selfInFront, !started { started = true; Decide.run(plan) }
-            if let steps = ProcessInfo.processInfo.environment["AIRSWIPE_NAMED"], Hand.selfInFront, !started { started = true; Bench.named(steps) }
-            if ProcessInfo.processInfo.environment["AIRSWIPE_SWITCHTEST"] != nil, Hand.selfInFront, !started {
+            if let plan = ProcessInfo.processInfo.environment["AIRCUE_BENCH"], Hand.selfInFront, !started { started = true; Bench.run(plan) }
+            if let steps = ProcessInfo.processInfo.environment["AIRCUE_STEPS"], Hand.selfInFront, !started { started = true; Bench.steps(steps) }
+            if let plan = ProcessInfo.processInfo.environment["AIRCUE_DECIDE"], Hand.selfInFront, !started { started = true; Decide.run(plan) }
+            if let steps = ProcessInfo.processInfo.environment["AIRCUE_NAMED"], Hand.selfInFront, !started { started = true; Bench.named(steps) }
+            if ProcessInfo.processInfo.environment["AIRCUE_SWITCHTEST"] != nil, Hand.selfInFront, !started {
                 started = true
                 Task.detached {
                     func call(_ path: String) async -> String {
@@ -91,12 +91,12 @@ final class Main: XCTestCase {
                     Agent.record("finished")
                 }
             }
-            if let name = ProcessInfo.processInfo.environment["AIRSWIPE_VOICEFILE"], Hand.selfInFront, !started {
+            if let name = ProcessInfo.processInfo.environment["AIRCUE_VOICEFILE"], Hand.selfInFront, !started {
                 started = true
                 Task { await Voice.shared.start(file: Agent.log.deletingLastPathComponent().appendingPathComponent(name)) }
             }
             if let task, Hand.selfInFront, !started { started = true; Agent.shared.start(task) }
-            if ProcessInfo.processInfo.environment["AIRSWIPE_SHOT"] != nil, started, !Agent.shared.running, Hand.selfInFront, !shot {
+            if ProcessInfo.processInfo.environment["AIRCUE_SHOT"] != nil, started, !Agent.shared.running, Hand.selfInFront, !shot {
                 shot = true
                 DispatchQueue.global().asyncAfter(deadline: .now() + 1) { try? Hand.jpeg().write(to: Agent.log.deletingLastPathComponent().appendingPathComponent("chat.jpg")) }
             }
@@ -115,7 +115,7 @@ final class Main: XCTestCase {
         window = w
         Bright.shared.start(scene)
         Agent.record("chat shown")
-        guard let pages = ProcessInfo.processInfo.environment["AIRSWIPE_SHOW"] else { return }
+        guard let pages = ProcessInfo.processInfo.environment["AIRCUE_SHOW"] else { return }
         // For screenshots from a computer: each of these pages for some seconds.
         Task { @MainActor in
             for p in pages.split(separator: ",").map(String.init) {

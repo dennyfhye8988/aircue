@@ -6,7 +6,7 @@ import { fail } from "./errors.ts";
 import { version } from "./version.ts";
 
 // Redirects to GitHub, see site/public/_redirects. Also in install.sh.
-const releases = process.env.AIRSWIPE_RELEASES || "https://airswipe.dev/releases";
+const releases = process.env.AIRCUE_RELEASES || "https://aircue.dev/releases";
 const fromSource = version.includes("dev");
 
 async function get(path: string): Promise<Response> {
@@ -32,7 +32,7 @@ async function latest(): Promise<string> {
 /** The installer of that release, which knows what the release needs. */
 async function installer(release: string): Promise<string> {
   const script = await (await get(`/download/v${release}/install.sh`)).text();
-  if (!script.startsWith("#!/bin/sh")) throw fail("error", "the answer isn't the installer", "run `airswipe update` again");
+  if (!script.startsWith("#!/bin/sh")) throw fail("error", "the answer isn't the installer", "run `aircue update` again");
   return script;
 }
 
@@ -44,7 +44,7 @@ export async function checkUpdates(): Promise<Check> {
   try {
     const release = await latest();
     if (fromSource) return { name, status: "ok", detail: `this is built from source; the newest release is ${release}` };
-    if (newer(release)) return { name, status: "warn", detail: `${release} is available; this is ${version}`, fix: "run `airswipe update`" };
+    if (newer(release)) return { name, status: "warn", detail: `${release} is available; this is ${version}`, fix: "run `aircue update`" };
     return { name, status: "ok", detail: `${version} is the newest` };
   } catch (e) {
     const { message, fix, code } = (e as ReturnType<typeof fail>).failure;
@@ -54,15 +54,15 @@ export async function checkUpdates(): Promise<Check> {
 
 /** Installs the newest release over this one. Returns undefined if this is the newest. */
 export async function update(): Promise<string | undefined> {
-  if (fromSource) throw fail("usage", "this airswipe is built from source", "update it with git and `npm run build`, or install a release with install.sh");
+  if (fromSource) throw fail("usage", "this aircue is built from source", "update it with git and `npm run build`, or install a release with install.sh");
   const release = await during("looking for a newer version", latest);
   if (!newer(release)) return undefined;
-  if ((await running())?.busy) throw fail("busy", "a phone is in use", "run `airswipe wda down`, then try again");
+  if ((await running())?.busy) throw fail("busy", "a phone is in use", "run `aircue wda down`, then try again");
   const script = await during("downloading the installer", () => installer(release));
-  const p = spawn("sh", ["-s", `v${release}`], { stdio: ["pipe", 2, 2], env: { ...process.env, AIRSWIPE_BIN: dirname(process.execPath) } });
+  const p = spawn("sh", ["-s", `v${release}`], { stdio: ["pipe", 2, 2], env: { ...process.env, AIRCUE_BIN: dirname(process.execPath) } });
   p.stdin!.on("error", () => {}).end(script);
   const code = await new Promise((resolve) => p.on("close", resolve));
-  if (code !== 0) throw fail("error", "the update failed", "see the message above; run `airswipe update` again");
+  if (code !== 0) throw fail("error", "the update failed", "see the message above; run `aircue update` again");
   if (await running()) await stop(); // the next command starts the new one
   return release;
 }

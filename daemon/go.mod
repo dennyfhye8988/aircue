@@ -1,4 +1,4 @@
-module github.com/nicorobinreal/airswipe/daemon
+module github.com/nicorobinreal/aircue/daemon
 
 go 1.26.0
 
