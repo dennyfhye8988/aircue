@@ -6,8 +6,9 @@ import { dirname, join } from "node:path";
 
 const root = join(import.meta.dirname, "..");
 const fine = new Set(["MIT", "MIT-0", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-1-Clause", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Zlib", "Unlicense", "CC0-1.0", "Unicode-3.0", "CDLA-Permissive-2.0"]);
-// Not permissive, so named one by one. It may be used because anyone can change it and build airswipe-apple again.
-const checked = { "apple-codesign-quick": "LGPL-2.1-or-later" };
+// Not permissive, so named one by one. The MPL asks to say where the source of these packages is, and to share changes to
+// them. The list has their addresses, and airswipe uses them unchanged.
+const checked = { "apple-codesign-quick": "MPL-2.0", "macho-ac": "MPL-2.0" };
 
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, { cwd: join(root, cwd), encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] });
 const get = async (url) => {
@@ -81,8 +82,8 @@ console.log(`airswipe is under the Apache License 2.0:
 https://github.com/nicorobinreal/airswipe/blob/main/LICENSE
 
 Its programs contain the software below, under its own licenses. The list comes first, then the texts.
-apple-codesign-quick is under the LGPL. To use a changed one, build airswipe-apple with it: airswipe's source, in the
-folder apple/, has everything for that.
+apple-codesign-quick and macho-ac are under the Mozilla Public License 2.0. airswipe uses them unchanged. Their source is
+at https://crates.io/crates/apple-codesign-quick and https://crates.io/crates/macho-ac, in the versions listed below.
 
 ${line}
 The phone app
